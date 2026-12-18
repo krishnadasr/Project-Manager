@@ -6,6 +6,9 @@ export type Template = 'Scrum' | 'Kanban' | 'BugTracking' | 'Generic' | 'Blank';
 export type Estimates = 'PointsAndHours' | 'PointsOnly' | 'HoursOnly';
 export type Visibility = 'Org' | 'Members';
 export type Category = 'ToDo' | 'InProgress' | 'Done';
+export type Weekday = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
+export type CarryOver = 'Ask' | 'NextSprint' | 'Backlog';
+export type PointScale = 'Fibonacci' | 'Linear' | 'TShirt';
 export type ProjectRole = 'ProjectManager' | 'TeamLead' | 'Developer' | 'Tester' | 'Viewer';
 
 /** Project roles with display labels. */
@@ -59,7 +62,20 @@ export interface Project {
   startDate: string | null;
   targetEnd: string | null;
   sprintLengthWeeks: number;
+  /** Custom length in days; null = weeks. */
+  sprintCustomDays: number | null;
+  /** Default length of a new sprint in days. */
+  sprintLengthDays: number;
+  sprintStartDay: Weekday;
+  workingDays: Weekday[];
+  /** ISO dates. */
+  holidays: string[];
+  sprintNamePattern: string;
+  carryOver: CarryOver;
   estimates: Estimates;
+  pointScale: PointScale;
+  /** Point values the scale allows. */
+  pointValues: number[];
   visibility: Visibility;
   archivedAt: string | null;
   canDeleteAt: string | null;
@@ -182,6 +198,22 @@ export class ProjectsApi {
    */
   resend(id: string, memberId: string): Promise<unknown> {
     return firstValueFrom(this.http.post(`${this.base}/${id}/members/${memberId}/resend`, {}));
+  }
+  /**
+   * Saves the Sprints tab (length, start day, working days, holidays, name pattern, carry-over).
+   * @param id The project id.
+   * @param body The tab's fields.
+   */
+  saveSprintSettings(id: string, body: object): Promise<unknown> {
+    return firstValueFrom(this.http.put(`${this.base}/${id}/sprint-settings`, body));
+  }
+  /**
+   * Saves the Estimation tab (old ticket points are kept; off-scale values are flagged).
+   * @param id The project id.
+   * @param body Estimate mode and point scale.
+   */
+  saveEstimation(id: string, body: { estimates: Estimates; pointScale: PointScale }): Promise<unknown> {
+    return firstValueFrom(this.http.put(`${this.base}/${id}/estimation`, body));
   }
   /**
    * Saves the status list.

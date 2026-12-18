@@ -36,6 +36,11 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             e.Property(x => x.Template).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Estimates).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.SprintStartDay).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.SprintNamePattern).HasMaxLength(40);
+            e.Property(x => x.CarryOver).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.PointScale).HasConversion<string>().HasMaxLength(20);
+            e.Ignore(x => x.SprintLengthDays);
             e.HasIndex(x => new { x.OrgId, x.Key }).IsUnique();
         });
         modelBuilder.Entity<ProjectMember>(e =>

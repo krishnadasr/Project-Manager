@@ -35,6 +35,28 @@ public enum Visibility
     Members,
 }
 
+/// <summary>What happens to unfinished tickets when a sprint is completed (FR-5.5).</summary>
+public enum CarryOverRule
+{
+    /// <summary>The complete-sprint dialog asks each time.</summary>
+    Ask,
+    /// <summary>Move them to the next planned sprint.</summary>
+    NextSprint,
+    /// <summary>Move them back to the backlog.</summary>
+    Backlog,
+}
+
+/// <summary>Allowed story-point values (FR-3.8). Points stay numbers; T-shirt sizes map to points.</summary>
+public enum PointScale
+{
+    /// <summary>1, 2, 3, 5, 8, 13.</summary>
+    Fibonacci,
+    /// <summary>1 to 10.</summary>
+    Linear,
+    /// <summary>XS 1, S 2, M 3, L 5, XL 8.</summary>
+    TShirt,
+}
+
 public enum StatusCategory
 {
     /// <summary>Not started.</summary>
@@ -70,6 +92,23 @@ public sealed class Project : IOrgScoped
     public DateOnly? TargetEnd { get; set; }
     /// <summary>Sprint length in weeks.</summary>
     public int SprintLengthWeeks { get; set; } = 2;
+    /// <summary>Custom sprint length in days (3 to 42); null = use <see cref="SprintLengthWeeks"/>.</summary>
+    public int? SprintCustomDays { get; set; }
+    /// <summary>Day of the week new sprints start on.</summary>
+    public DayOfWeek SprintStartDay { get; set; } = DayOfWeek.Monday;
+    /// <summary>Working days (0 = Sunday … 6 = Saturday); Mon to Fri by default.</summary>
+    public List<int> WorkingDays { get; set; } = [1, 2, 3, 4, 5];
+    /// <summary>Holidays skipped in working-day counts and the burndown.</summary>
+    public List<DateOnly> Holidays { get; set; } = [];
+    /// <summary>Name for new sprints; {n} becomes the sprint number.</summary>
+    public string SprintNamePattern { get; set; } = "Sprint {n}";
+    /// <summary>Where unfinished tickets go when a sprint is completed.</summary>
+    public CarryOverRule CarryOver { get; set; }
+    /// <summary>Allowed story-point values.</summary>
+    public PointScale PointScale { get; set; }
+
+    /// <summary>Default length of a new sprint in days.</summary>
+    public int SprintLengthDays => SprintCustomDays ?? SprintLengthWeeks * 7;
     /// <summary>How tickets are estimated (points or hours).</summary>
     public Estimates Estimates { get; set; }
     /// <summary>Who can see it.</summary>
