@@ -6,6 +6,8 @@ import { Dashboard as Data, DashboardApi, DashboardScope, ProjectSummary, WorkIt
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Card } from '../../shared/ui/card';
 import { Overlays } from '../../shared/ui/overlays';
+import { Burndown } from '../backlog/burndown';
+import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
 import { TicketPanel } from '../tickets/ticket-panel';
 
 /** One day in milliseconds. */
@@ -23,7 +25,7 @@ type Activity = Data['activity'][number];
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Card, RouterLink],
+  imports: [Avatar, Card, RouterLink, Burndown],
   styles: `
     .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -106,6 +108,20 @@ type Activity = Data['activity'][number];
           </app-card>
         }
 
+        @if (d.scope === 'Project') {
+          <app-card>
+            <div class="whead"><h2 class="grow">Sprint progress</h2><a class="small" [routerLink]="['/projects', projectId(), 'backlog']">Backlog</a></div>
+            @if (sprint(); as sp) {
+              <div class="small" style="margin:4px 0 8px">
+                <b>{{ sp.name }}</b> · {{ sp.done }} of {{ sp.committed }} {{ sp.unit }} done · {{ sp.remaining }} remaining · {{ sp.workingDaysLeft }} working day{{ sp.workingDaysLeft === 1 ? '' : 's' }} left@if (sp.blocked) { · {{ sp.blocked }} blocked}
+              </div>
+              <app-burndown [data]="sp" />
+            } @else {
+              <div class="mut small">No sprint is running in this project.</div>
+            }
+          </app-card>
+        }
+
         <div class="grid">
           <app-card>
             <div class="whead"><h2>Status breakdown</h2></div>
@@ -178,7 +194,7 @@ type Activity = Data['activity'][number];
             }
           </app-card>
         </div>
-        <div class="later">Project health score, burn-up, cycle time, milestones, Deep dive, Customize, and the My team / My reports scopes come in January.</div>
+        <div class="later">Project health score, cycle time, milestones, Deep dive, Customize, and the My team / My reports scopes come in January.</div>
       </div>
     } @else {
       <div class="mut">Loading…</div>
@@ -188,6 +204,10 @@ type Activity = Data['activity'][number];
 export class Dashboard {
   /** Dashboard API client. */
   private readonly api = inject(DashboardApi);
+  /** Sprints API client (Project scope sprint widget). */
+  private readonly sprints = inject(SprintsApi);
+  /** Active sprint of the picked project (Project scope); null when none. */
+  protected readonly sprint = signal<ActiveSprint | null>(null);
   /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
   /** Scope tabs, for the template. */
@@ -246,7 +266,9 @@ export class Dashboard {
       return;
     }
     try {
-      const d = await this.api.get(this.scope(), this.scope() === 'Project' ? this.projectId() : undefined);
+      const project = this.scope() === 'Project' ? this.projectId() : undefined;
+      const [d, sprint] = await Promise.all([this.api.get(this.scope(), project), project ? this.sprints.active(project).catch(() => null) : null]);
+      this.sprint.set(sprint);
       if (d.scope === 'Portfolio') this.projectList.set(d.projectRows);
       this.error.set(null);
       this.data.set(d);
