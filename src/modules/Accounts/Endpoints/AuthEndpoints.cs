@@ -11,7 +11,7 @@ using Platform;
 
 namespace Accounts.Endpoints;
 
-public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms);
+public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms, string? InviteCode = null);
 public sealed record SignInRequest(string Email, string Password, bool Remember = true);
 public sealed record EmailRequest(string Email);
 public sealed record VerifyRequest(Guid UserId, string Token);
@@ -42,6 +42,13 @@ public static class AuthEndpoints
         app.MapPost("/api/invites/{token}/accept", AcceptInvite).RequireRateLimiting(RateLimitPolicy);
     }
 
+    /// <summary>Private beta: new workspaces need one of the codes in <c>Beta:SignupCodes</c> (comma-separated, Key Vault). Unset = open sign-up (local dev). Joining by org invite never needs a code.</summary>
+    internal static bool BetaCodeOk(IConfiguration config, string? code)
+    {
+        var codes = (config["Beta:SignupCodes"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return codes.Length == 0 || codes.Contains(code?.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
     private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users, IOrgsApi orgs, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
@@ -58,6 +65,11 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(req.OrgName) || req.OrgName.Length > 100)
         {
             errors["orgName"] = ["Name your organization."];
+        }
+
+        if (!BetaCodeOk(config, req.InviteCode))
+        {
+            errors["inviteCode"] = ["Enter the beta invite code you were sent."];
         }
 
         if (!req.AcceptTerms)

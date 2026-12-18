@@ -27,6 +27,10 @@ import { AuthCard } from './auth-card';
           >Organization name <input appField formControlName="orgName" autocomplete="organization" placeholder="Acme Dev" required />
           <span class="small">Becomes your workspace; you are its Owner.</span>
         </label>
+        <label class="label"
+          >Beta invite code <input appField formControlName="inviteCode" autocomplete="off" />
+          <span class="small">The private beta is by invitation. Joining a teammate's workspace? Use the link in their email instead.</span>
+        </label>
         <label class="check"><input type="checkbox" formControlName="acceptTerms" /> I agree to the Terms and Privacy Policy</label>
         @if (error(); as e) {
           <div class="alert" role="alert">
@@ -50,6 +54,7 @@ export class SignUp {
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(12)]],
     orgName: ['', [Validators.required, Validators.maxLength(100)]],
+    inviteCode: [''],
     acceptTerms: [false, Validators.requiredTrue],
   });
   protected readonly busy = signal(false);

@@ -1,9 +1,12 @@
 using Accounts.Application;
 using Accounts.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Accounts;
 
@@ -13,6 +16,10 @@ public static class AccountsModule
     {
         services.AddDbContext<AccountsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", AccountsDbContext.SchemaName)));
+
+        services.AddDataProtection().SetApplicationName("pm");
+        services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+            new ConfigureOptions<KeyManagementOptions>(o => o.XmlRepository = new DbKeyRepository(sp.GetRequiredService<IServiceScopeFactory>())));
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddAuthorization();

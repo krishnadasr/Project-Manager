@@ -1,4 +1,12 @@
-src/web/node_modules
+# Images build only the .NET hosts; keep host build output, the SPA, secrets and local files out of the context.
 **/bin
 **/obj
+**/node_modules
+src/web
+tests
+docs
 .git
+.github
+.claude
+*.user
+**/appsettings.Development.json

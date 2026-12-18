@@ -45,7 +45,7 @@ export class AuthService {
     this.me.set(null);
   }
 
-  signUp(body: { name: string; email: string; password: string; orgName: string; acceptTerms: boolean }): Promise<unknown> {
+  signUp(body: { name: string; email: string; password: string; orgName: string; acceptTerms: boolean; inviteCode?: string }): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/auth/signup', body));
   }
 

@@ -122,3 +122,7 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - axe WCAG 2.2 A/AA: Sign in + My Day, Board, Dashboard, Notifications, Profile × light/dark × 1280/390 px — 0 violations after fixes.
 - Lighthouse (production build, gzip, local): Sign in mobile 97 / a11y 100 / BP 100, LCP 2.4 s; My Day, Board, Dashboard mobile 95, LCP 2.7 s (slow-4G simulation); desktop 100.
 - Still open for the cloud: Lighthouse on the deployed SWA (HTTP/2, brotli, cache headers), service worker registration, cookie flags and headers on the real domain, data-protection keys surviving a restart, E2E in CI, manual device check (iPhone Safari, Android Chrome).
+
+## Week 2 — Deploy prep (Task 6)
+- Covered weekly: beta code required when set (none, wrong, right with case/spaces); signing keys stored in the DB; `/api/health/ready` 200; CSP hashes checked after build (CI).
+- Cloud only (go-live check in `docs/LAUNCH-CHECKLIST.md`): stay signed in across an API restart; emailed link works after a restart; migrations on first start against an empty Azure DB; readiness probe fails when the DB firewall blocks the app; SWA linked backend keeps `/api` same-origin; headers on the real domain.

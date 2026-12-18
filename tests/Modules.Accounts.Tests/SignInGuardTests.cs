@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Accounts.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TestSupport;
 
 namespace Modules.Accounts.Tests;
@@ -46,5 +49,30 @@ public sealed class SignInGuardTests(TestApp app) : IClassFixture<TestApp>
         var again = await app.Client().PostAsJsonAsync("/api/auth/signup",
             new { name = "Mia Two", email = "MIA@Case.dev", password = TestApp.Password, orgName = "Case Two", acceptTerms = true });
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Beta_sign_up_needs_one_of_the_invite_codes()
+    {
+        using var beta = app.WithWebHostBuilder(b => b.UseSetting("Beta:SignupCodes", "ALPHA-ONE, BRAVO-TWO"));
+        var client = beta.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        object Body(string email, string? code) => new { name = "Bea Beta", email, password = TestApp.Password, orgName = "Beta Co", acceptTerms = true, inviteCode = code };
+
+        var none = await client.PostAsJsonAsync("/api/auth/signup", Body("bea@beta.dev", null));
+        var wrong = await client.PostAsJsonAsync("/api/auth/signup", Body("bea@beta.dev", "guess"));
+        var right = await client.PostAsJsonAsync("/api/auth/signup", Body("bea@beta.dev", " bravo-two "));
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.Accepted), (none.StatusCode, wrong.StatusCode, right.StatusCode));
+        Assert.True((await none.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").TryGetProperty("inviteCode", out _));
+    }
+
+    [Fact]
+    public async Task Signing_keys_live_in_the_database_and_ready_probe_answers()
+    {
+        await app.SignUpAsync("Kim Keys", "kim@keys.dev", "Keys Co");
+        await using var scope = app.Services.CreateAsyncScope();
+        Assert.NotEmpty(await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().DataProtectionKeys.ToListAsync());
+        Assert.Equal(HttpStatusCode.OK, (await app.Client().GetAsync("/api/health/ready")).StatusCode);
     }
 }

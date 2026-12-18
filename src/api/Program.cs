@@ -91,12 +91,16 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-if (app.Environment.IsDevelopment())
+// Cloud: the API applies migrations on start (EF takes a database lock, so replicas wait their turn).
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await MigrateAsync(app.Services);
 }
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Name }));
+// Readiness probe: the database answers. Liveness stays on /api/health so a DB blip doesn't restart the app.
+app.MapGet("/api/health/ready", async (AccountsDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.Problem(statusCode: 503, title: "Database unavailable."));
 app.MapAuthEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
