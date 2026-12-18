@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform;
 using Projects.Domain;
+using Tickets.Application;
 using Tickets.Domain;
 using Tickets.Infrastructure;
 
@@ -14,6 +15,7 @@ public static class TicketsModule
         services.AddDbContext<TicketsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", TicketsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<TicketsDbContext>());
+        services.AddScoped<ITicketsApi, TicketsApi>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();

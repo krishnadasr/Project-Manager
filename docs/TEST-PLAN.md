@@ -86,3 +86,13 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Mobile 390 px: column tabs scroll to the column, swipe snaps one column, Move to menu works, no drag on touch.
 - Keyboard: Move to menu reachable from every card the user can move; title opens the side panel.
 - `/board` opens the last project, else the first, else the empty state.
+
+## Week 2 — Comments, mentions, notifications (FR-6, FR-9, FR-10)
+- Covered weekly: add/edit/delete own comment; can't edit/delete others'; Viewer reads but can't comment; mention → exactly one notification + one email, replay-safe; mention of a non-member dropped; org A gets 404 on org B comments (Smoke); mention parsing picks the longest name (spec).
+- Comment on an archived project → 403; 5000-char limit; blank body rejected; 20 mentions max; self-mention gives nothing.
+- Editing a comment never re-notifies; deleted comment shows "Comment deleted" and keeps its place.
+- Assigned notification: on create with someone else as assignee and on reassign; none when you assign yourself.
+- Notifications: filters All / Mentions / Assigned / Blockers / unread; mark one read; mark all read; another user's id on `/read` changes nothing; list capped at 100.
+- Live: bell updates without reload (SignalR); reconnect after the API restarts; signed-out tab gets 401 on the hub; two tabs both update; several API replicas (cloud) deliver duplicates harmlessly.
+- Email: subject/body text, link opens the ticket, no email to someone who left the org.
+- Screens: ticket comments in panel + full page, Notifications desktop + 390 px, light + dark; @-suggestions with keyboard (↑/↓, Enter, Tab, Escape).

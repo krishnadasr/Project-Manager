@@ -35,7 +35,9 @@
         >
           <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
         </button>
-        <button appButton="icon" type="button" class="desk" aria-label="Notifications"><app-icon name="bell" /></button>
+        <a appButton="icon" class="bell" routerLink="/notifications" [attr.aria-label]="notes.unread() ? 'Notifications, ' + notes.unread() + ' unread' : 'Notifications'"
+          ><app-icon name="bell" />@if (notes.unread()) {<span class="count num" aria-hidden="true">{{ notes.unread() > 99 ? '99+' : notes.unread() }}</span>}</a
+        >
         <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="'Account menu for ' + (auth.me()?.name ?? '')">
           <app-avatar [name]="auth.me()?.name ?? '?'" />
         </button>

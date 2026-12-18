@@ -3,9 +3,13 @@ using System.Threading.RateLimiting;
 using Accounts;
 using Accounts.Endpoints;
 using Accounts.Infrastructure;
+using Comments;
+using Comments.Endpoints;
 using Microsoft.EntityFrameworkCore;
 using Orgs;
 using Orgs.Endpoints;
+using Notifications;
+using Notifications.Endpoints;
 using Platform;
 using Projects;
 using Projects.Endpoints;
@@ -24,6 +28,9 @@ builder.Services.AddAccountsModule(db);
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
 builder.Services.AddTicketsModule(db);
+builder.Services.AddCommentsModule(db);
+builder.Services.AddNotificationsModule(db);
+builder.Services.AddNotificationsRealtime(db);
 
 var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
@@ -67,6 +74,8 @@ app.MapAuthEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
 app.MapTicketEndpoints();
+app.MapCommentEndpoints();
+app.MapNotificationEndpoints();
 
 await app.RunAsync();
 

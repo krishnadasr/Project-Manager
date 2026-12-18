@@ -1,3 +1,5 @@
+using Comments;
+using Notifications;
 using Orgs;
 using Platform;
 using Projects;
@@ -13,6 +15,8 @@ builder.Services.AddPlatform();
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
 builder.Services.AddTicketsModule(db);
+builder.Services.AddCommentsModule(db);
+builder.Services.AddNotificationsModule(db);
 builder.Services.AddHostedService<OutboxWorker>();
 
 await builder.Build().RunAsync();

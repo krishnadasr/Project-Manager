@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { BRAND } from '../brand';
 import { ThemeService } from '../theme/theme.service';
 import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
@@ -45,8 +46,14 @@ export class Shell {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly overlays = inject(Overlays);
+  protected readonly notes = inject(NotificationsService);
+
+  constructor() {
+    void this.notes.start();
+  }
 
   protected async signOut(): Promise<void> {
+    await this.notes.stop();
     await this.auth.signOut();
     await this.router.navigateByUrl('/sign-in');
   }

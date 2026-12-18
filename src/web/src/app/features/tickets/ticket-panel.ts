@@ -11,6 +11,7 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { RichText } from './rich-text';
+import { TicketComments } from './ticket-comments';
 import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from './tickets.api';
 
 /**
@@ -20,7 +21,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 @Component({
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon],
+  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments],
   styles: `
     :host { display: block; }
     .page { max-width: 900px; padding: 20px; }
@@ -142,6 +143,8 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           </section>
         }
 
+        <app-ticket-comments [ticketId]="t.id" [people]="t.people" [canComment]="canEdit()" />
+
         <section aria-label="Activity">
           <h3>Activity</h3>
           @for (a of activity(); track a.id) {
@@ -162,7 +165,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           } @empty {
             <div class="mut small">No activity yet.</div>
           }
-          <div class="later" style="margin-top:8px">Comments and files come next week.</div>
+          <div class="later" style="margin-top:8px">Files on tickets come in January.</div>
         </section>
       } @else if (error()) {
         <div class="alert" role="alert">{{ error() }}</div>

@@ -26,6 +26,15 @@ public sealed class CapturedEmails : IEmailSender
         return Task.CompletedTask;
     }
 
+    /// <summary>Every email sent to this address so far.</summary>
+    public IReadOnlyList<(string To, string Subject, string Body)> To(string to)
+    {
+        lock (_sent)
+        {
+            return _sent.Where(e => e.To.Equals(to, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
     /// <summary>The query string of the link in the latest email to this address.</summary>
     public Dictionary<string, string> LastLink(string to)
     {

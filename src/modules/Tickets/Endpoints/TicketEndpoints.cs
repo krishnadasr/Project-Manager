@@ -108,6 +108,10 @@ public static class TicketEndpoints
         };
         db.Tickets.Add(ticket);
         db.Outbox.Add(new TicketCreated(ticket.Id, projectId, me.Name, ticket.CreatedAt));
+        if (ticket.AssigneeUserId is { } assigned && assigned != me.UserId)
+        {
+            db.Outbox.Add(new TicketAssigned(ticket.Id, $"{access.Key}-{ticket.Number}", title, assigned, me.UserId, me.Name, ticket.CreatedAt));
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Results.Created($"/api/tickets/{access.Key}-{ticket.Number}", new { ticket.Id, Key = $"{access.Key}-{ticket.Number}" });
@@ -286,6 +290,10 @@ public static class TicketEndpoints
 
                     Track("Assignee", NameOf(people, t.AssigneeUserId), NameOf(people, assignee));
                     t.AssigneeUserId = assignee;
+                    if (assignee is { } newAssignee && newAssignee != me.UserId)
+                    {
+                        db.Outbox.Add(new TicketAssigned(t.Id, $"{access.Key}-{t.Number}", t.Title, newAssignee, me.UserId, me.Name, DateTimeOffset.UtcNow));
+                    }
                 }
             }
 

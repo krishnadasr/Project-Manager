@@ -90,4 +90,7 @@ public sealed record FieldChange(string Field, string? From, string? To);
 
 public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorName, DateTimeOffset At);
 
+/// <summary>Someone else assigned the ticket to <paramref name="AssigneeUserId"/> (Notifications listens).</summary>
+public sealed record TicketAssigned(Guid TicketId, string Key, string Title, Guid AssigneeUserId, Guid ActorUserId, string ActorName, DateTimeOffset At);
+
 public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes);

@@ -1,0 +1,182 @@
+using Comments.Domain;
+using Comments.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Platform;
+using Projects.Application;
+using Tickets.Application;
+
+namespace Comments.Endpoints;
+
+public sealed record CommentRequest(string? Body, Guid[]? Mentions);
+
+/// <summary>FR-6: comments on tickets with @mentions. Read = project view; write = ticket edit; edit/delete = your own only.</summary>
+public static class CommentEndpoints
+{
+    public static void MapCommentEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/tickets/{ticketId:guid}/comments", List);
+        app.MapPost("/api/tickets/{ticketId:guid}/comments", Add);
+        app.MapPatch("/api/comments/{id:guid}", Edit);
+        app.MapDelete("/api/comments/{id:guid}", Delete);
+    }
+
+    private static async Task<IResult> List(Guid ticketId, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
+    {
+        if (await CheckAsync(ticketId, null, tickets, access, me, ct) is { Error: { } error })
+        {
+            return error;
+        }
+
+        var rows = await db.Comments.Where(c => c.TicketId == ticketId).OrderBy(c => c.CreatedAt).Take(500).ToListAsync(ct);
+        return Results.Ok(rows.Select(c => View(c, me.UserId)));
+    }
+
+    private static async Task<IResult> Add(
+        Guid ticketId, CommentRequest req, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+    {
+        var check = await CheckAsync(ticketId, Permissions.TicketEdit, tickets, access, me, ct);
+        if (check.Error is { } error)
+        {
+            return error;
+        }
+
+        if (Validate(req.Body) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var (ticket, project) = (check.Ticket!, check.Access!);
+        var comment = new Comment
+        {
+            ProjectId = ticket.ProjectId,
+            TicketId = ticketId,
+            AuthorUserId = me.UserId,
+            AuthorName = me.Name,
+            Body = req.Body!.Trim(),
+            Mentions = await CleanMentionsAsync(req.Mentions, ticket.ProjectId, projects, ct),
+        };
+        db.Comments.Add(comment);
+        db.Outbox.Add(new CommentAdded(
+            comment.Id, ticketId, $"{project.Key}-{ticket.Number}", ticket.Title, me.UserId, me.Name,
+            comment.Body.Length > 140 ? comment.Body[..140] + "…" : comment.Body,
+            comment.Mentions.Where(m => m != me.UserId).ToList(), comment.CreatedAt));
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/comments/{comment.Id}", View(comment, me.UserId));
+    }
+
+    /// <summary>Editing never sends new mention notifications (only the first post does).</summary>
+    private static async Task<IResult> Edit(
+        Guid id, CommentRequest req, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+    {
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null, ct);
+        if (comment is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        var check = await CheckAsync(comment.TicketId, Permissions.TicketEdit, tickets, access, me, ct);
+        if (check.Error is { } error)
+        {
+            return error;
+        }
+
+        if (comment.AuthorUserId != me.UserId)
+        {
+            return Results.Problem(statusCode: 403, title: "You can edit only your own comments.");
+        }
+
+        if (Validate(req.Body) is { } invalid)
+        {
+            return invalid;
+        }
+
+        comment.Body = req.Body!.Trim();
+        comment.Mentions = await CleanMentionsAsync(req.Mentions, check.Ticket!.ProjectId, projects, ct);
+        comment.EditedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(View(comment, me.UserId));
+    }
+
+    private static async Task<IResult> Delete(Guid id, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
+    {
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null, ct);
+        if (comment is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        if (await CheckAsync(comment.TicketId, Permissions.TicketEdit, tickets, access, me, ct) is { Error: { } error })
+        {
+            return error;
+        }
+
+        if (comment.AuthorUserId != me.UserId)
+        {
+            return Results.Problem(statusCode: 403, title: "You can delete only your own comments.");
+        }
+
+        comment.DeletedAt = DateTimeOffset.UtcNow;
+        comment.Body = "";
+        comment.Mentions = [];
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private sealed record Check(IResult? Error, TicketRef? Ticket = null, ProjectAccess? Access = null);
+
+    /// <summary>401 signed out, 404 when the ticket or its project isn't visible, 403 when the permission is missing.</summary>
+    private static async Task<Check> CheckAsync(Guid ticketId, string? permission, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
+    {
+        if (!me.IsAuthenticated)
+        {
+            return new(Results.Problem(statusCode: 401, title: "Sign in first."));
+        }
+
+        var ticket = await tickets.GetAsync(ticketId, ct);
+        var project = ticket is null ? null : await access.GetAsync(ticket.ProjectId, ct);
+        if (ticket is null || project is null)
+        {
+            return new(PermissionFilters.NotFound());
+        }
+
+        if (permission is not null && !project.Can(permission))
+        {
+            return new(project.IsArchived ? PermissionFilters.Archived() : PermissionFilters.Forbidden());
+        }
+
+        return new(null, ticket, project);
+    }
+
+    /// <summary>Only joined project members can be mentioned; anyone else is dropped silently.</summary>
+    private static async Task<List<Guid>> CleanMentionsAsync(Guid[]? mentions, Guid projectId, IProjectsApi projects, CancellationToken ct)
+    {
+        if (mentions is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var members = (await projects.GetPeopleAsync(projectId, ct)).Select(p => p.UserId).ToHashSet();
+        return mentions.Where(members.Contains).Distinct().Take(CommentRules.MaxMentions).ToList();
+    }
+
+    private static IResult? Validate(string? body) =>
+        string.IsNullOrWhiteSpace(body) || body.Trim().Length > CommentRules.MaxLength
+            ? Results.ValidationProblem(new Dictionary<string, string[]> { ["body"] = [$"Write a comment (up to {CommentRules.MaxLength} characters)."] })
+            : null;
+
+    private static object View(Comment c, Guid me) => new
+    {
+        c.Id,
+        c.AuthorUserId,
+        c.AuthorName,
+        c.Body,
+        c.Mentions,
+        c.CreatedAt,
+        c.EditedAt,
+        Deleted = c.DeletedAt is not null,
+        Mine = c.AuthorUserId == me,
+    };
+}
