@@ -50,9 +50,10 @@ a {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Starts just above 0: Chrome never records Largest Contentful Paint for content first painted at opacity 0. */
 @keyframes rise {
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateY(8px);
   }
   to {

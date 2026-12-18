@@ -42,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx ng build
+      - run: npm run check:csp
 
   # Preview deploy from main. Off until the owner adds Azure secrets and sets repo variable DEPLOY_ENABLED=true.
   deploy-preview:
@@ -58,13 +59,6 @@ jobs:
           cache-dependency-path: src/web/package-lock.json
       - run: npm ci && npx ng build
         working-directory: src/web
-      - name: Deploy SPA to Azure Static Web Apps
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: upload
-          app_location: src/web/dist/web/browser
-          skip_app_build: true
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
@@ -72,5 +66,15 @@ jobs:
         run: |
           az acr build -r "${{ vars.ACR_NAME }}" -t api:${{ github.sha }} -f src/api/Dockerfile .
           az acr build -r "${{ vars.ACR_NAME }}" -t worker:${{ github.sha }} -f src/worker/Dockerfile .
-          az containerapp update -n "${{ vars.API_APP }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${{ vars.ACR_NAME }}.azurecr.io/api:${{ github.sha }}"
+          # Worker first: an older worker marks unknown event types done (week-2 DECISIONS #15).
+          # The API migrates the database on start (Database__MigrateOnStartup=true on the API app).
           az containerapp update -n "${{ vars.WORKER_APP }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${{ vars.ACR_NAME }}.azurecr.io/worker:${{ github.sha }}"
+          az containerapp update -n "${{ vars.API_APP }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${{ vars.ACR_NAME }}.azurecr.io/api:${{ github.sha }}"
+      # SPA last, so it never calls API endpoints that are not live yet.
+      - name: Deploy SPA to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: src/web/dist/web/browser
+          skip_app_build: true

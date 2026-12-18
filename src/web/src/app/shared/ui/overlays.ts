@@ -12,6 +12,12 @@ export class Overlays {
   private readonly dialog = inject(Dialog);
   private readonly injector = inject(Injector);
 
+  /**
+   * Opens a centred dialog.
+   * @param component Component to show.
+   * @param data Data passed to it.
+   * @param ariaLabel Accessible name of the dialog.
+   */
   openDialog<R, D, C>(component: ComponentType<C>, data?: D, ariaLabel?: string): DialogRef<R, C> {
     return this.dialog.open<R, D, C>(component, {
       data,
@@ -21,7 +27,12 @@ export class Overlays {
     });
   }
 
-  /** Right-hand side panel (e.g. ticket detail). Full width on mobile. */
+  /**
+   * Right-hand side panel (e.g. ticket detail). Full width on mobile.
+   * @param component Component to show.
+   * @param data Data passed to it.
+   * @param ariaLabel Accessible name of the panel.
+   */
   openSidePanel<R, D, C>(component: ComponentType<C>, data?: D, ariaLabel?: string): DialogRef<R, C> {
     return this.dialog.open<R, D, C>(component, {
       data,

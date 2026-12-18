@@ -11,21 +11,37 @@ public sealed record PersonInfo(Guid UserId, string Name);
 
 public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, int Position, int? WipLimit);
 
+/// <summary>A live (not archived) project the current user can open, with their rights and its statuses.</summary>
+public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses);
+
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
 public interface IProjectsApi
 {
     /// <summary>Live statuses in board order.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<StatusInfo>> GetStatusesAsync(Guid projectId, CancellationToken ct = default);
 
     /// <summary>Resolves a current or former key (MA-142 keeps working after a rename).</summary>
+    /// <param name="key">Project key, e.g. "MA".</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default);
 
     /// <summary>Joined members (an assignee must be one of them).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>Every live project the current user can see (My Day, Pulse, dashboard).</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
 {
+    /// <summary>The current user's role and effective permissions in a project; null if they can't see it.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<ProjectAccess?> GetAsync(Guid projectId, CancellationToken ct = default)
     {
         var orgRole = await me.GetOrgRoleAsync(ct);
@@ -48,23 +64,59 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
         return perms.Count == 0 ? null : new ProjectAccess(project.Id, project.Key, project.Name, project.ArchivedAt is not null, role, projectRole, perms);
     }
 
+    /// <summary>Live statuses in board order.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<IReadOnlyList<StatusInfo>> GetStatusesAsync(Guid projectId, CancellationToken ct = default) =>
         await db.Statuses.Where(s => s.ProjectId == projectId && s.DeletedAt == null).OrderBy(s => s.Position)
             .Select(s => new StatusInfo(s.Id, s.Name, s.Category, s.Position, s.WipLimit)).ToListAsync(ct);
 
+    /// <summary>Project id for a current or former key.</summary>
+    /// <param name="key">Project key, e.g. "MA".</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default)
     {
         var k = key.ToUpperInvariant();
         return await db.Keys.Where(x => x.Key == k).Select(x => (Guid?)x.ProjectId).FirstOrDefaultAsync(ct);
     }
 
+    /// <summary>Joined members of the project.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default) =>
         await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).OrderBy(m => m.Name)
             .Select(m => new PersonInfo(m.UserId!.Value, m.Name)).ToListAsync(ct);
 
+    /// <summary>Every live project the current user can see, with their permissions and statuses.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default)
+    {
+        if (await me.GetOrgRoleAsync(ct) is not { } role)
+        {
+            return [];
+        }
+
+        var userId = me.UserId;
+        var myRoles = await db.Members.Where(m => m.UserId == userId).ToDictionaryAsync(m => m.ProjectId, m => m.Role, ct);
+        var projects = await db.Projects.AsNoTracking().Where(p => p.ArchivedAt == null).OrderBy(p => p.Name).ToListAsync(ct);
+        var ids = projects.Select(p => p.Id).ToList();
+        var statuses = (await db.Statuses.Where(s => ids.Contains(s.ProjectId) && s.DeletedAt == null).OrderBy(s => s.Position).ToListAsync(ct))
+            .ToLookup(s => s.ProjectId, s => new StatusInfo(s.Id, s.Name, s.Category, s.Position, s.WipLimit));
+        return projects
+            .Select(p => (p, r: myRoles.TryGetValue(p.Id, out var r) ? r : (ProjectRole?)null))
+            .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList()))
+            .Where(x => x.Permissions.Count > 0)
+            .ToList();
+    }
+
+    /// <summary>True for 2–10 capitals/digits starting with a letter.</summary>
+    /// <param name="key">Key to check.</param>
     public static bool IsValidKey(string key) => KeyPattern().IsMatch(key);
 
     /// <summary>"Mobile app" → MA, "Payments" → PAY; adds 2, 3 … until unused in this org (old keys count).</summary>
+    /// <param name="db">The module database.</param>
+    /// <param name="name">The project name.</param>
+    /// <param name="ct">Cancels the request.</param>
     public static async Task<string> SuggestKeyAsync(ProjectsDbContext db, string name, CancellationToken ct)
     {
         var words = Regex.Split(name.ToUpperInvariant(), "[^A-Z0-9]+").Where(w => w.Length > 0 && char.IsLetter(w[0])).ToArray();
@@ -89,6 +141,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
         return key;
     }
 
+    /// <summary>Compiled key pattern (source-generated).</summary>
     [GeneratedRegex("^[A-Z][A-Z0-9]{1,9}$")]
     private static partial Regex KeyPattern();
 }
@@ -96,6 +149,10 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
 /// <summary>Someone accepted an org invite: link the pending project seats that were invited by their email.</summary>
 internal sealed class BindPendingMembers(ProjectsDbContext db) : IOutboxHandler<MemberJoined>
 {
+    /// <summary>Links pending seats with the new member's email to their user id.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(MemberJoined message, Guid messageId, CancellationToken ct)
     {
         var pending = await db.Members.Where(m => m.UserId == null && m.Email == message.Email).ToListAsync(ct);

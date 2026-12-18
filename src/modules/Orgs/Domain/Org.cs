@@ -37,6 +37,8 @@ public sealed class Invite : IOrgScoped
     public DateTimeOffset ExpiresAt { get; set; } = DateTimeOffset.UtcNow.Add(Lifetime);
     public DateTimeOffset? AcceptedAt { get; set; }
 
+    /// <summary>True while the invite is unused and not expired.</summary>
+    /// <param name="now">The current time.</param>
     public bool IsPending(DateTimeOffset now) => AcceptedAt is null && ExpiresAt > now;
 }
 

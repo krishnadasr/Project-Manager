@@ -15,6 +15,8 @@ public sealed class OrgsDbContext(DbContextOptions<OrgsDbContext> options, ITena
     public DbSet<OrgMember> Members => Set<OrgMember>();
     public DbSet<Invite> Invites => Set<Invite>();
 
+    /// <summary>Maps orgs, members and invites (unique email per org, token hash index).</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected override void ConfigureModule(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Org>(e =>

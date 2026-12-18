@@ -26,6 +26,8 @@ public sealed class TenantContext(IHttpContextAccessor? http = null) : ITenantCo
 
     public Guid OrgId => _override ?? FromClaims();
 
+    /// <summary>Runs as the given org until the returned handle is disposed.</summary>
+    /// <param name="orgId">The org to act as.</param>
     public IDisposable Use(Guid orgId)
     {
         var previous = _override;
@@ -33,6 +35,7 @@ public sealed class TenantContext(IHttpContextAccessor? http = null) : ITenantCo
         return new Restore(() => _override = previous);
     }
 
+    /// <summary>Org id from the signed-in user's org claim, or Guid.Empty when there is none.</summary>
     private Guid FromClaims()
     {
         var user = http?.HttpContext?.User;
@@ -42,6 +45,7 @@ public sealed class TenantContext(IHttpContextAccessor? http = null) : ITenantCo
 
     private sealed class Restore(Action undo) : IDisposable
     {
+        /// <summary>Puts the previous org back.</summary>
         public void Dispose() => undo();
     }
 }

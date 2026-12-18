@@ -14,6 +14,8 @@ import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, 
 export interface CreateTicketData {
   projectId?: string;
   parent?: { id: string; key: string };
+  /** Board "+ Add" in a column: start in that status. */
+  statusId?: string;
 }
 
 /** Canvas CreateTicket (dialog) and MobileCreateTicket (page at /tickets/new). FR-4.1, FR-4.2. */
@@ -165,6 +167,7 @@ export class CreateTicket implements OnInit {
   /** Sub-task only when there is a parent; a parent can't be picked here. */
   protected readonly types = computed(() => (this.parent ? TYPES.filter((t) => t.value === 'SubTask') : TYPES.filter((t) => t.value !== 'SubTask')));
 
+  /** Loads projects the user may create tickets in and picks the start one. */
   async ngOnInit(): Promise<void> {
     const rows = (await this.projectsApi.list()).filter((p) => p.permissions.includes('ticket.create'));
     this.projects.set(rows);
@@ -177,20 +180,26 @@ export class CreateTicket implements OnInit {
     if (this.parent) this.form.controls.projectId.disable();
   }
 
+  /** Loads the picked project's statuses and members. */
   protected async loadProject(): Promise<void> {
     const id = this.form.controls.projectId.value;
     const [project, members] = await Promise.all([this.projectsApi.get(id), this.projectsApi.members(id)]);
     this.statuses.set(project.statuses);
     this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
-    this.form.controls.statusId.setValue(project.statuses[0]?.id ?? '');
+    this.form.controls.statusId.setValue(this.data?.statusId ?? project.statuses[0]?.id ?? '');
     this.form.controls.assigneeUserId.setValue('');
   }
 
+  /**
+   * Closes the dialog (or leaves the page) and opens the new ticket.
+   * @param key The created ticket's key, if any.
+   */
   protected close(key?: string): void {
     if (this.ref) this.ref.close(key);
     else void this.router.navigateByUrl(key ? `/tickets/${key}` : '/my-day');
   }
 
+  /** Checks the form and creates the ticket. */
   protected async create(): Promise<void> {
     const f = this.form.getRawValue();
     if (!f.title.trim()) {

@@ -5,13 +5,15 @@ public static class Plans
 {
     public const string Free = "Free";
 
-    /// <summary>Members plus pending invites. Null = unlimited.</summary>
+    /// <summary>Most users (members plus pending invites) a plan allows. Null = unlimited.</summary>
+    /// <param name="plan">The org's plan name, e.g. "Free".</param>
     public static int? MaxUsers(string plan) => plan == Free ? 10 : null;
 }
 
 public static class AppUrls
 {
     /// <summary>Base URL of the SPA, for links in emails. Config key App:BaseUrl.</summary>
+    /// <param name="config">App configuration to read App:BaseUrl from.</param>
     public static string Base(Microsoft.Extensions.Configuration.IConfiguration config) =>
         (config["App:BaseUrl"] ?? "http://localhost:4200").TrimEnd('/');
 }

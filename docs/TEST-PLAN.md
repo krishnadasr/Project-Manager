@@ -75,3 +75,54 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Archived project: ticket panel read-only; PATCH → 403 "archived".
 - Activity: replayed outbox message doesn't duplicate entries; changes list labels/points/due date correctly.
 - Side panel: Escape closes, focus returns, "Open full page" keeps context; mobile `/tickets/new` and full page at 390 px.
+
+## Week 2 — Board and List (FR-5)
+- Covered weekly: move changes status and order (API); Viewer can't move (API + Smoke); board moves optimistically, a refused move snaps back, Viewer has no move controls (spec).
+- Developer/Tester can drag only their own tickets; Team Lead/PM any; archived project → no drag, PATCH 403.
+- Reorder inside one column (rank between neighbours), drop on an empty column, drop at top/bottom; many reorders keep a stable order (float precision after ~50 halvings → renumber later).
+- WIP count counts every ticket (filters don't change it); over the limit shows red.
+- Filters combine (assignee, unassigned, type, label, blocked only, search on key and title); filters don't change the WIP total.
+- List: sort by every column both ways, `aria-sort` set; inline status change respects permissions; empty state.
+- Mobile 390 px: column tabs scroll to the column, swipe snaps one column, Move to menu works, no drag on touch.
+- Keyboard: Move to menu reachable from every card the user can move; title opens the side panel.
+- `/board` opens the last project, else the first, else the empty state.
+
+## Week 2 — Comments, mentions, notifications (FR-6, FR-9, FR-10)
+- Covered weekly: add/edit/delete own comment; can't edit/delete others'; Viewer reads but can't comment; mention → exactly one notification + one email, replay-safe; mention of a non-member dropped; org A gets 404 on org B comments (Smoke); mention parsing picks the longest name (spec).
+- Comment on an archived project → 403; 5000-char limit; blank body rejected; 20 mentions max; self-mention gives nothing.
+- Editing a comment never re-notifies; deleted comment shows "Comment deleted" and keeps its place.
+- Assigned notification: on create with someone else as assignee and on reassign; none when you assign yourself.
+- Notifications: filters All / Mentions / Assigned / Blockers / unread; mark one read; mark all read; another user's id on `/read` changes nothing; list capped at 100.
+- Live: bell updates without reload (SignalR); reconnect after the API restarts; signed-out tab gets 401 on the hub; two tabs both update; several API replicas (cloud) deliver duplicates harmlessly.
+- Email: subject/body text, link opens the ticket, no email to someone who left the org.
+- Screens: ticket comments in panel + full page, Notifications desktop + 390 px, light + dark; @-suggestions with keyboard (↑/↓, Enter, Tab, Escape).
+
+## Week 2 — My Day, blockers, QA, home routing (FR-7, FR-9.1)
+- Covered weekly: blocked ticket shows in My Day and Pulse until unblocked (API); QA Fail needs a note and returns to In progress (API); My Day sections + empty state (spec).
+- Block with a reason only; with a blocked-by key; unknown key → 400; blocking a ticket by itself → 400; changing only the blocked-by link logs nothing new; Blocked notification goes to the assignee, not the actor, once per block.
+- QA: Pass moves to the first Done status; Fail without a note → 400; QA on a ticket not in Ready for QA → 409; Developer/Viewer → 403; projects with renamed QA columns.
+- My Day: Due today and N d late use the browser's date (`today` param clamped to ±1 day of UTC); Done tickets never show; Ready for QA shows only for testers; other orgs' tickets never show (Smoke).
+- Pulse: counts match the dashboard; refreshes on navigation and on a notification ping; hidden on phones.
+- Home `/`: Owner/Admin or any project with `ticket.transition.any` → Dashboard; everyone else → My Day.
+- Screens: My Day desktop + 390 px light + dark; ticket panel Blocked and QA sections.
+
+## Week 2 — Super Dashboard, Appearance (FR-8, FR-18)
+- Covered weekly: Project-scope counts for a seeded project; empty project shows zeros; another org's project → 404 (API); glass level → CSS vars, clamped, saved, Reset; reduced transparency → 0 (spec).
+- Portfolio adds up only projects the user can open (private project of someone else not counted); My work counts only my tickets.
+- Done this week: moved into a Done status in 7 days and still Done; reopened tickets drop out.
+- Statuses with the same name add up across projects; custom names keep their category order.
+- Workload: Unassigned row last; former members show "Former member".
+- Live refresh on a notification ping; Project picker lists portfolio projects; no projects → empty message.
+- Appearance: theme switch, presets highlight when both sliders match, sliders keyboard-operable, values survive reload (pre-paint script), disabled with reduced transparency.
+- Screens: Dashboard + Profile desktop, 390 px, light + dark.
+
+## Milestone 1 pass (Task 5, 19 Dec) — done
+- Full suites: `dotnet test` 30 (all projects) and `ng test` 17 — pass. Must-for-beta added: lockout, auth rate limit 429, duplicate email any case, Developer moves only own tickets, CSRF header, cross-org My Day/Pulse/Dashboard, numbering per project, security headers + Secure cookie behind the proxy.
+- E2E (Chromium + WebKit): sign up → verify → project → invite → ticket → Move to → @mention → live bell + Notifications page — pass twice in a row.
+- axe WCAG 2.2 A/AA: Sign in + My Day, Board, Dashboard, Notifications, Profile × light/dark × 1280/390 px — 0 violations after fixes.
+- Lighthouse (production build, gzip, local): Sign in mobile 97 / a11y 100 / BP 100, LCP 2.4 s; My Day, Board, Dashboard mobile 95, LCP 2.7 s (slow-4G simulation); desktop 100.
+- Still open for the cloud: Lighthouse on the deployed SWA (HTTP/2, brotli, cache headers), service worker registration, cookie flags and headers on the real domain, data-protection keys surviving a restart, E2E in CI, manual device check (iPhone Safari, Android Chrome).
+
+## Week 2 — Deploy prep (Task 6)
+- Covered weekly: beta code required when set (none, wrong, right with case/spaces); signing keys stored in the DB; `/api/health/ready` 200; CSP hashes checked after build (CI).
+- Cloud only (go-live check in `docs/LAUNCH-CHECKLIST.md`): stay signed in across an API restart; emailed link works after a restart; migrations on first start against an empty Azure DB; readiness probe fails when the DB firewall blocks the app; SWA linked backend keeps `/api` same-origin; headers on the real domain.

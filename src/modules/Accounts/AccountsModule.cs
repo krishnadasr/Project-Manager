@@ -1,18 +1,28 @@
 using Accounts.Application;
 using Accounts.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Accounts;
 
 public static class AccountsModule
 {
+    /// <summary>Registers Identity, the auth cookie, signing keys in the DB and the accounts DbContext.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddAccountsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<AccountsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", AccountsDbContext.SchemaName)));
+
+        services.AddDataProtection().SetApplicationName("pm");
+        services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+            new ConfigureOptions<KeyManagementOptions>(o => o.XmlRepository = new DbKeyRepository(sp.GetRequiredService<IServiceScopeFactory>())));
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddAuthorization();
@@ -52,6 +62,9 @@ public static class AccountsModule
         return services;
     }
 
+    /// <summary>Answers with a bare status code instead of redirecting (the SPA handles navigation).</summary>
+    /// <param name="response">The response to set.</param>
+    /// <param name="code">HTTP status code.</param>
     private static Task Status(HttpResponse response, int code)
     {
         response.StatusCode = code;

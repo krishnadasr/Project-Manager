@@ -23,6 +23,21 @@ public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task Org_A_cannot_read_or_post_comments_on_an_org_B_ticket()
+    {
+        var a = await app.SignUpAsync("Cal A", "cal@ca.dev", "Comments A");
+        var b = await app.SignUpAsync("Bea B", "bea@cb.dev", "Comments B");
+        var bProject = await TestApp.CreateProjectAsync(b, "B only", "BO");
+        var created = await b.PostAsJsonAsync($"/api/projects/{bProject}/tickets", new { type = "Task", title = "Secret" });
+        var ticketId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await b.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", new { body = "B's note" });
+
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/api/tickets/{ticketId}/comments")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", new { body = "A was here" })).StatusCode);
+        Assert.Equal(0, (await a.GetFromJsonAsync<JsonElement>("/api/notifications/unread-count")).GetProperty("count").GetInt32());
+    }
+
+    [Fact]
     public async Task Guest_sees_only_invited_projects()
     {
         var owner = await app.SignUpAsync("Gia Owner", "gia@g.dev", "Guest Org");
@@ -71,8 +86,11 @@ public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
         var id = ticket.GetProperty("id").GetGuid();
         var edit = await viewer.PatchAsJsonAsync($"/api/tickets/{id}", new { title = "Changed by viewer" });
         var create = await viewer.PostAsJsonAsync($"/api/projects/{projectId}/tickets", new { type = "Task", title = "Nope" });
+        var done = ticket.GetProperty("statuses").EnumerateArray().Last().GetProperty("id").GetGuid();
+        var move = await viewer.PatchAsJsonAsync($"/api/tickets/{id}", new { statusId = done, rank = 0.5 });
 
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, move.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
         Assert.Equal("Read me", (await viewer.GetFromJsonAsync<JsonElement>($"/api/tickets/{key}")).GetProperty("title").GetString());
     }

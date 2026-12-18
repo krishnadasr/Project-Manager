@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { BRAND } from '../brand';
 import { ThemeService } from '../theme/theme.service';
 import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
-import { Avatar } from '../../shared/ui/avatar-badge';
+import { Avatar, initials } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon, IconName } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
@@ -43,14 +44,24 @@ export class Shell {
   protected readonly nav = NAV;
   protected readonly theme = inject(ThemeService);
   protected readonly auth = inject(AuthService);
+  protected readonly initials = initials;
   private readonly router = inject(Router);
   private readonly overlays = inject(Overlays);
+  protected readonly notes = inject(NotificationsService);
 
+  /** Starts live notifications for the signed-in shell. */
+  constructor() {
+    void this.notes.start();
+  }
+
+  /** Stops live notifications, signs out and goes to Sign in. */
   protected async signOut(): Promise<void> {
+    await this.notes.stop();
     await this.auth.signOut();
     await this.router.navigateByUrl('/sign-in');
   }
 
+  /** Opens the New ticket dialog (its code loads on first use). */
   protected newTicket(): void {
     // Lazy: the dialog's code loads only when someone creates a ticket.
     void import('../../features/tickets/create-ticket').then(({ CreateTicket }) => this.overlays.openDialog(CreateTicket, {}, 'New ticket'));

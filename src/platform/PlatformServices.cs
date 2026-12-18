@@ -6,7 +6,8 @@ namespace Platform;
 
 public static class PlatformServices
 {
-    /// <summary>Tenant, outbox dispatcher and the dev email sender. Shared by the API and the worker.</summary>
+    /// <summary>Registers the tenant, outbox dispatcher and dev email sender. Shared by the API and the worker.</summary>
+    /// <param name="services">The DI container to add to.</param>
     public static IServiceCollection AddPlatform(this IServiceCollection services)
     {
         services.AddScoped(sp => new TenantContext(sp.GetService<IHttpContextAccessor>()));

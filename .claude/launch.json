@@ -25,6 +25,58 @@
         "api"
       ],
       "port": 5080
+    },
+    {
+      "name": "api-alt",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/api",
+        "--no-launch-profile",
+        "--urls",
+        "http://localhost:5181"
+      ],
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "UseArtifactsOutput": "true",
+        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art",
+        "Email__DropFolder": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/mail",
+        "RateLimits__Auth__PermitPerMinute": "1000"
+      },
+      "port": 5181
+    },
+    {
+      "name": "worker-alt",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/worker",
+        "--no-launch-profile"
+      ],
+      "env": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "UseArtifactsOutput": "true",
+        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art",
+        "Email__DropFolder": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/mail"
+      },
+      "port": 0
+    },
+    {
+      "name": "web-alt",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "src/web",
+        "start",
+        "--",
+        "--port",
+        "4300",
+        "--proxy-config",
+        "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/proxy.alt.json"
+      ],
+      "port": 4300
     }
   ]
 }

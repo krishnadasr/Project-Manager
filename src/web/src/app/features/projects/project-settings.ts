@@ -361,6 +361,7 @@ export class ProjectSettings {
     estimates: ['PointsAndHours' as Estimates],
   });
 
+  /** Loads the project whenever the route id changes. */
   constructor() {
     effect(() => {
       const id = this.id();
@@ -368,6 +369,7 @@ export class ProjectSettings {
     });
   }
 
+  /** Puts the General form back to the saved values. */
   protected resetGeneral(): void {
     const p = this.project();
     if (!p) return;
@@ -386,6 +388,7 @@ export class ProjectSettings {
     else this.general.disable();
   }
 
+  /** Saves the General tab. */
   protected async saveGeneral(): Promise<void> {
     const f = this.general.getRawValue();
     await this.run(
@@ -402,6 +405,7 @@ export class ProjectSettings {
     );
   }
 
+  /** Adds the typed org member, or invites the email. */
   protected async addMember(): Promise<void> {
     const text = this.who().trim().toLowerCase();
     if (!text) return;
@@ -412,19 +416,36 @@ export class ProjectSettings {
     }
   }
 
+  /**
+   * Changes a seat's role.
+   * @param m The seat.
+   * @param role The new role.
+   */
   protected setRole(m: ProjectMember, role: ProjectRole): Promise<boolean> {
     return this.run(() => this.api.setRole(this.id(), m.id, role), `${m.name} is now ${roleLabel(role)}.`);
   }
 
+  /**
+   * Removes a seat.
+   * @param m The seat.
+   */
   protected removeMember(m: ProjectMember): Promise<boolean> {
     return this.run(() => this.api.removeMember(this.id(), m.id), `${m.name} removed from the project.`);
   }
 
+  /**
+   * Sends a pending seat's invite again.
+   * @param m The seat.
+   */
   protected resend(m: ProjectMember): Promise<boolean> {
     return this.run(() => this.api.resend(this.id(), m.id), `Invite sent again to ${m.email}.`);
   }
 
   // Workflow editor
+  /**
+   * Reorders the status list after a drag.
+   * @param e The CDK drop event.
+   */
   protected drop(e: CdkDragDrop<unknown>): void {
     this.drafts.update((l) => {
       const copy = [...l];
@@ -433,14 +454,27 @@ export class ProjectSettings {
     });
   }
 
+  /**
+   * Changes one status draft.
+   * @param i Row index.
+   * @param change Fields to change.
+   */
   protected edit(i: number, change: Partial<StatusDraft>): void {
     this.drafts.update((l) => l.map((s, j) => (j === i ? { ...s, ...change } : s)));
   }
 
+  /**
+   * Adds a "New status" row.
+   * @param at Row index to insert at.
+   */
   protected insert(at: number): void {
     this.drafts.update((l) => [...l.slice(0, at), { id: null, name: 'New status', category: 'InProgress' as Category, wipLimit: null }, ...l.slice(at)]);
   }
 
+  /**
+   * Removes a status; a saved one must name where its tickets go.
+   * @param i Row index.
+   */
   protected remove(i: number): void {
     const s = this.drafts()[i];
     this.drafts.update((l) => l.filter((_, j) => j !== i));
@@ -451,16 +485,23 @@ export class ProjectSettings {
     this.deletions.update((d) => d.map((x) => (x.moveToId === s.id ? { ...x, moveToId: null } : x)));
   }
 
+  /**
+   * Sets where a deleted status's tickets go.
+   * @param id The deleted status id.
+   * @param to Target status id; empty clears it.
+   */
   protected moveTo(id: string, to: string): void {
     this.deletions.update((d) => d.map((x) => (x.id === id ? { ...x, moveToId: to || null } : x)));
   }
 
+  /** Throws away workflow edits. */
   protected resetWorkflow(): void {
     this.drafts.set((this.project()?.statuses ?? []).map((s) => ({ id: s.id, name: s.name, category: s.category, wipLimit: s.wipLimit })));
     this.deletions.set([]);
     this.error.set(null);
   }
 
+  /** Saves the status list once every deletion has a target. */
   protected async saveWorkflow(): Promise<void> {
     if (this.deletions().some((d) => !d.moveToId)) {
       this.error.set('Choose where to move the tickets of each deleted status.');
@@ -476,6 +517,7 @@ export class ProjectSettings {
     );
   }
 
+  /** Opens the Archive dialog; reloads after. */
   protected archive(): void {
     const p = this.project()!;
     this.overlays
@@ -488,10 +530,12 @@ export class ProjectSettings {
       });
   }
 
+  /** Restores the archived project. */
   protected restore(): Promise<boolean> {
     return this.run(() => this.api.restore(this.id()), 'Project restored.');
   }
 
+  /** Asks, deletes the project for good and goes to Projects. */
   protected async deleteForGood(): Promise<void> {
     const p = this.project()!;
     if (!confirm(`Delete ${p.name} for good? This cannot be undone.`)) return;
@@ -500,6 +544,10 @@ export class ProjectSettings {
     }
   }
 
+  /**
+   * Runs a call with busy state, toast and error text; true on success.
+   * @param call The API call.
+   */
   private async run(call: () => Promise<unknown>, done: string, reload = true): Promise<boolean> {
     this.busy.set(true);
     this.error.set(null);
@@ -517,6 +565,10 @@ export class ProjectSettings {
     }
   }
 
+  /**
+   * Loads the project, its seats and org people.
+   * @param id The project id.
+   */
   private async load(id: string): Promise<void> {
     try {
       const [p, members, people] = await Promise.all([this.api.get(id), this.api.members(id), this.api.orgPeople().catch(() => [])]);

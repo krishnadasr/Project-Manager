@@ -1,9 +1,16 @@
 import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.service';
+import { homeRedirect } from './core/auth/home';
 import { Shell } from './core/layout/shell';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
 
+/**
+ * A route that shows the "coming soon" page.
+ * @param path URL path.
+ * @param title Page title.
+ * @param when When it arrives, shown on the page.
+ */
 const soon = (path: string, title: string, when = 'soon') => ({
   path,
   title,
@@ -19,13 +26,13 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'my-day' },
-      soon('my-day', 'My Day', 'in Week 2'),
-      soon('dashboard', 'Dashboard', 'in Week 2'),
+      { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
+      { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
+      { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
       { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
       { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
       { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
-      soon('board', 'Board', 'in Week 2'),
+      { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
       soon('backlog', 'Backlog and sprints', 'in January'),
       soon('releases', 'Releases'),
       soon('qa', 'QA'),
@@ -33,7 +40,9 @@ export const routes: Routes = [
       soon('workload', 'Workload'),
       soon('timesheet', 'Timesheet', 'in January'),
       soon('settings', 'Settings'),
+      { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
       { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
+      { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
       soon('more', 'More'),
       ...(isDevMode()
         ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]

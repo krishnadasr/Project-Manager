@@ -11,7 +11,7 @@ using Platform;
 
 namespace Accounts.Endpoints;
 
-public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms);
+public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms, string? InviteCode = null);
 public sealed record SignInRequest(string Email, string Password, bool Remember = true);
 public sealed record EmailRequest(string Email);
 public sealed record VerifyRequest(Guid UserId, string Token);
@@ -22,6 +22,8 @@ public static class AuthEndpoints
 {
     public const string RateLimitPolicy = "auth";
 
+    /// <summary>Maps /api/auth/* (sign-up, verify, sign-in/out, reset, me) and the invite endpoints.</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/auth");
@@ -42,6 +44,22 @@ public static class AuthEndpoints
         app.MapPost("/api/invites/{token}/accept", AcceptInvite).RequireRateLimiting(RateLimitPolicy);
     }
 
+    /// <summary>Private beta: new workspaces need one of the codes in <c>Beta:SignupCodes</c> (comma-separated, Key Vault). Unset = open sign-up (local dev). Joining by org invite never needs a code.</summary>
+    /// <param name="config">App configuration.</param>
+    /// <param name="code">The code the person typed (case and spaces ignored).</param>
+    internal static bool BetaCodeOk(IConfiguration config, string? code)
+    {
+        var codes = (config["Beta:SignupCodes"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return codes.Length == 0 || codes.Contains(code?.Trim(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>POST /api/auth/signup: creates the account and its Free org, then emails a verify link.</summary>
+    /// <param name="req">Name, email, password, org name, terms, beta code.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="email">Email sender.</param>
+    /// <param name="config">App configuration (base URL, beta codes).</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users, IOrgsApi orgs, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
@@ -58,6 +76,11 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(req.OrgName) || req.OrgName.Length > 100)
         {
             errors["orgName"] = ["Name your organization."];
+        }
+
+        if (!BetaCodeOk(config, req.InviteCode))
+        {
+            errors["inviteCode"] = ["Enter the beta invite code you were sent."];
         }
 
         if (!req.AcceptTerms)
@@ -98,6 +121,10 @@ public static class AuthEndpoints
         return Results.Accepted(value: new { email = address });
     }
 
+    /// <summary>POST /api/auth/verify-email: confirms the email and signs the user in.</summary>
+    /// <param name="req">User id and token from the email link.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
     private static async Task<IResult> Verify(VerifyRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn)
     {
         var user = await users.FindByIdAsync(req.UserId.ToString());
@@ -110,6 +137,12 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>POST /api/auth/resend-verification: sends a new verify link (same 202 answer either way, so emails can't be probed).</summary>
+    /// <param name="req">The email address.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="email">Email sender.</param>
+    /// <param name="config">App configuration (base URL, beta codes).</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Resend(EmailRequest req, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         if (IsEmail(req.Email) && await users.FindByEmailAsync(req.Email.Trim()) is { EmailConfirmed: false } user)
@@ -120,6 +153,10 @@ public static class AuthEndpoints
         return Results.Accepted(); // same answer either way: no account probing
     }
 
+    /// <summary>POST /api/auth/signin: checks the password (with lockout) and sets the cookie.</summary>
+    /// <param name="req">Email, password, remember me.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
     private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn)
     {
         var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
@@ -144,6 +181,12 @@ public static class AuthEndpoints
             : WrongCredentials();
     }
 
+    /// <summary>POST /api/auth/forgot-password: emails a reset link if the account exists (always 202).</summary>
+    /// <param name="req">The email address.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="email">Email sender.</param>
+    /// <param name="config">App configuration (base URL, beta codes).</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Forgot(EmailRequest req, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         if (IsEmail(req.Email) && await users.FindByEmailAsync(req.Email.Trim()) is { EmailConfirmed: true } user)
@@ -157,6 +200,9 @@ public static class AuthEndpoints
         return Results.Accepted();
     }
 
+    /// <summary>POST /api/auth/reset-password: sets a new password from a reset link.</summary>
+    /// <param name="req">Email, token from the link, new password.</param>
+    /// <param name="users">Identity user store.</param>
     private static async Task<IResult> Reset(ResetRequest req, UserManager<AppUser> users)
     {
         var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
@@ -178,6 +224,11 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>GET /api/auth/me: the signed-in user, their org and role (401 when signed out).</summary>
+    /// <param name="me">The current user.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Me(ICurrentUser me, UserManager<AppUser> users, IOrgsApi orgs, CancellationToken ct)
     {
         if (!me.IsAuthenticated || await users.FindByIdAsync(me.UserId.ToString()) is not { } user)
@@ -198,6 +249,11 @@ public static class AuthEndpoints
         });
     }
 
+    /// <summary>GET /api/invites/{token}: what the invite is for, and whether the email already has an account.</summary>
+    /// <param name="token">Invite token from the email link.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> GetInvite(string token, IOrgsApi orgs, UserManager<AppUser> users, CancellationToken ct)
     {
         var invite = await orgs.GetInviteAsync(token, ct);
@@ -214,6 +270,13 @@ public static class AuthEndpoints
             });
     }
 
+    /// <summary>POST /api/invites/{token}/accept: joins the org (creating the account if new) and signs in.</summary>
+    /// <param name="token">Invite token from the email link.</param>
+    /// <param name="req">Name (new accounts) and password.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> AcceptInvite(
         string token, AcceptInviteRequest req, IOrgsApi orgs, UserManager<AppUser> users, SignInManager<AppUser> signIn, CancellationToken ct)
     {
@@ -264,6 +327,12 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>Emails a verify-email link to the user.</summary>
+    /// <param name="user">The new account.</param>
+    /// <param name="users">Identity user store.</param>
+    /// <param name="email">Email sender.</param>
+    /// <param name="config">App configuration (base URL, beta codes).</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task SendVerificationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
@@ -272,13 +341,21 @@ public static class AuthEndpoints
             $"Hi {user.DisplayName},\n\nConfirm your email to finish creating your workspace: {link}\n\nThe link works for 24 hours.", ct);
     }
 
+    /// <summary>410 problem for an unknown, used or expired invite.</summary>
+    /// <param name="invite">The invite, if it exists (names who to ask for a new one).</param>
     private static IResult Expired(InviteInfo? invite) => Results.Problem(statusCode: 410, type: "invite-expired",
         title: invite is null ? "This invite link is not valid." : $"This invite has expired. Ask {invite.InvitedBy} for a new one.");
 
+    /// <summary>401 problem that doesn't say which part was wrong.</summary>
     private static IResult WrongCredentials() => Results.Problem(statusCode: 401, title: "Email or password is wrong.");
 
+    /// <summary>Turns Identity errors into a validation problem on one form field.</summary>
+    /// <param name="result">The failed Identity result.</param>
+    /// <param name="field">Form field to attach the errors to.</param>
     private static IResult IdentityProblem(IdentityResult result, string field) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = result.Errors.Select(e => e.Description).ToArray() });
 
+    /// <summary>True for a non-empty, valid-looking email address.</summary>
+    /// <param name="value">Text to check.</param>
     private static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && new EmailAddressAttribute().IsValid(value);
 }

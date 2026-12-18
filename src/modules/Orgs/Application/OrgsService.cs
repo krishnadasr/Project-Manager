@@ -10,6 +10,12 @@ namespace Orgs.Application;
 
 internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmailSender email, IConfiguration config) : IOrgsApi
 {
+    /// <summary>Creates a Free org with the user as Owner.</summary>
+    /// <param name="userId">The new user's id.</param>
+    /// <param name="name">Their display name.</param>
+    /// <param name="emailAddress">Their email address.</param>
+    /// <param name="orgName">Name for the new org.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<Guid> CreateOrgWithOwnerAsync(Guid userId, string name, string emailAddress, string orgName, CancellationToken ct = default)
     {
         var org = new Org { Name = orgName.Trim() };
@@ -21,6 +27,10 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return org.Id;
     }
 
+    /// <summary>The preferred org if the user still belongs to it, else their first.</summary>
+    /// <param name="userId">The user signing in.</param>
+    /// <param name="preferredOrgId">The org they used last.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<Guid?> GetDefaultOrgIdAsync(Guid userId, Guid? preferredOrgId, CancellationToken ct = default)
     {
         // System lookup: a user's memberships across orgs, before any org is chosen.
@@ -32,15 +42,27 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return preferredOrgId is { } p && orgIds.Contains(p) ? p : orgIds.Count > 0 ? orgIds[0] : null;
     }
 
+    /// <summary>Name of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
     public Task<string?> GetOrgNameAsync(CancellationToken ct = default) =>
         db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Name).FirstOrDefaultAsync(ct);
 
+    /// <summary>One member of the current org, or null.</summary>
+    /// <param name="userId">The member's user id.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<MemberInfo?> GetMemberAsync(Guid userId, CancellationToken ct = default) =>
         (await db.Members.Where(m => m.UserId == userId).ToListAsync(ct)).Select(ToInfo).FirstOrDefault();
 
+    /// <summary>Every member of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default) =>
         (await db.Members.OrderBy(m => m.Name).ToListAsync(ct)).Select(ToInfo).ToList();
 
+    /// <summary>Creates (or refreshes) an invite and emails the link, unless the plan is full or they already belong.</summary>
+    /// <param name="emailAddress">Address to invite.</param>
+    /// <param name="role">Org role they get on joining.</param>
+    /// <param name="inviterName">Shown in the email.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<InviteOutcome> InviteAsync(string emailAddress, OrgRole role, string inviterName, CancellationToken ct = default)
     {
         var address = Normalize(emailAddress);
@@ -72,6 +94,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return InviteOutcome.Sent;
     }
 
+    /// <summary>Issues a new token for a pending invite and emails it again.</summary>
+    /// <param name="emailAddress">The invited address.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<bool> ResendInviteAsync(string emailAddress, CancellationToken ct = default)
     {
         var address = Normalize(emailAddress);
@@ -89,6 +114,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return true;
     }
 
+    /// <summary>The invite behind a token, or null.</summary>
+    /// <param name="token">Token from the invite link.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<InviteInfo?> GetInviteAsync(string token, CancellationToken ct = default)
     {
         var invite = await FindByTokenAsync(token, ct);
@@ -101,6 +129,11 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return new InviteInfo(invite.Id, invite.OrgId, orgName, invite.Email, invite.Role, invite.InvitedByName, invite.IsPending(DateTimeOffset.UtcNow));
     }
 
+    /// <summary>Joins the invite's org (re-checking the plan limit) and marks the invite used.</summary>
+    /// <param name="token">Token from the invite link.</param>
+    /// <param name="userId">The user accepting.</param>
+    /// <param name="name">Their display name in the org.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<(AcceptOutcome Outcome, Guid OrgId)> AcceptInviteAsync(string token, Guid userId, string name, CancellationToken ct = default)
     {
         var invite = await FindByTokenAsync(token, ct);
@@ -127,6 +160,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return (AcceptOutcome.Joined, invite.OrgId);
     }
 
+    /// <summary>True when the org has reached its plan's user limit.</summary>
+    /// <param name="countPending">Also count open invites (true when inviting, false when accepting).</param>
+    /// <param name="ct">Cancels the request.</param>
     private async Task<bool> IsFullAsync(bool countPending, CancellationToken ct)
     {
         var plan = await db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Plan).FirstAsync(ct);
@@ -141,6 +177,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return used >= max;
     }
 
+    /// <summary>Finds an invite by the hash of its token, across orgs.</summary>
+    /// <param name="token">Token from the invite link.</param>
+    /// <param name="ct">Cancels the request.</param>
     private Task<Invite?> FindByTokenAsync(string token, CancellationToken ct)
     {
         var hash = Hash(token);
@@ -148,6 +187,11 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         return db.Invites.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
     }
 
+    /// <summary>Emails the invite link.</summary>
+    /// <param name="address">Recipient.</param>
+    /// <param name="inviterName">Who invited them.</param>
+    /// <param name="token">Raw token for the link (only its hash is stored).</param>
+    /// <param name="ct">Cancels the request.</param>
     private async Task SendInviteAsync(string address, string inviterName, string token, CancellationToken ct)
     {
         var orgName = await GetOrgNameAsync(ct);
@@ -156,6 +200,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
             $"{inviterName} invited you to join {orgName}.\n\nAccept: {link}\n\nThe link works for 7 days.", ct);
     }
 
+    /// <summary>Gives an invite a new token hash and a fresh 7-day expiry.</summary>
+    /// <param name="invite">The invite to refresh.</param>
+    /// <param name="token">The new raw token.</param>
     private static void Refresh(Invite invite, string token)
     {
         invite.TokenHash = Hash(token);
@@ -163,13 +210,22 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         invite.ExpiresAt = invite.CreatedAt.Add(Invite.Lifetime);
     }
 
+    /// <summary>Member row to its public shape.</summary>
+    /// <param name="m">The member row.</param>
     private static MemberInfo ToInfo(OrgMember m) => new(m.UserId, m.Name, m.Email, m.Role, m.ReportsToUserId, m.JoinedAt);
 
+    /// <summary>Email in stored form: trimmed, lower case.</summary>
+    /// <param name="address">Email address as typed.</param>
     internal static string Normalize(string address) => address.Trim().ToLowerInvariant();
 
+    /// <summary>A random, URL-safe 256-bit token.</summary>
     private static string NewToken() => Base64Url(RandomNumberGenerator.GetBytes(32));
 
+    /// <summary>SHA-256 of a token, hex; what the DB stores.</summary>
+    /// <param name="token">The raw token.</param>
     private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
+    /// <summary>Base64 without padding, safe in URLs.</summary>
+    /// <param name="bytes">Bytes to encode.</param>
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

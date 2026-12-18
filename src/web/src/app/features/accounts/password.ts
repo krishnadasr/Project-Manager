@@ -36,6 +36,7 @@ export class ForgotPassword {
   protected readonly sent = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Requests a reset link for the email. */
   protected async submit(): Promise<void> {
     if (this.form.invalid) {
       this.error.set('Enter a valid email address.');
@@ -90,6 +91,7 @@ export class ResetPassword {
   protected readonly done = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Checks both passwords match and sets the new password. */
   protected async submit(): Promise<void> {
     const { password, confirm } = this.form.getRawValue();
     if (this.form.invalid) {

@@ -43,6 +43,10 @@ public sealed class Ticket : IOrgScoped
     public string? Description { get; set; }
 
     public Guid StatusId { get; set; }
+
+    /// <summary>Order inside a board column (lower = higher up). New tickets get their number, so they go to the bottom.</summary>
+    public double Rank { get; set; }
+
     public Guid? AssigneeUserId { get; set; }
     public Priority Priority { get; set; } = Priority.Medium;
     public decimal? Points { get; set; }
@@ -56,6 +60,11 @@ public sealed class Ticket : IOrgScoped
     public string? Actual { get; set; }
     public string? Environment { get; set; }
     public Severity? Severity { get; set; }
+
+    // Blocked flag (FR-7): a reason, optionally the ticket that blocks this one.
+    public string? BlockedReason { get; set; }
+    public Guid? BlockedByTicketId { get; set; }
+    public DateTimeOffset? BlockedAt { get; set; }
 
     public Guid ReporterUserId { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
@@ -86,4 +95,28 @@ public sealed record FieldChange(string Field, string? From, string? To);
 
 public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorName, DateTimeOffset At);
 
+/// <summary>Someone else assigned the ticket to <paramref name="AssigneeUserId"/> (Notifications listens).</summary>
+public sealed record TicketAssigned(Guid TicketId, string Key, string Title, Guid AssigneeUserId, Guid ActorUserId, string ActorName, DateTimeOffset At);
+
+/// <summary>Someone marked the ticket blocked (Notifications tells the assignee).</summary>
+public sealed record TicketBlocked(Guid TicketId, string Key, string Title, Guid? AssigneeUserId, Guid ActorUserId, string ActorName, string Reason, DateTimeOffset At);
+
 public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes);
+
+/// <summary>QA states live in the project's workflow by name (FR-7). shortcut: matched by status name; a "QA" status category when workflows get custom types.</summary>
+public static class QaStates
+{
+    /// <summary>True for the "Ready for QA" status.</summary>
+    /// <param name="statusName">Status name.</param>
+    public static bool IsReadyForQa(string statusName) => statusName.Equals("Ready for QA", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for the "In review" status.</summary>
+    /// <param name="statusName">Status name.</param>
+    public static bool IsInReview(string statusName) => statusName.Equals("In review", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where a failed ticket goes: "In progress", else the first in-progress status that isn't a QA or review step.</summary>
+    /// <param name="statuses">The project's live statuses.</param>
+    public static Projects.Application.StatusInfo? BackToWork(IReadOnlyList<Projects.Application.StatusInfo> statuses) =>
+        statuses.FirstOrDefault(s => s.Name.Equals("In progress", StringComparison.OrdinalIgnoreCase))
+        ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.InProgress && !IsReadyForQa(s.Name) && !IsInReview(s.Name));
+}

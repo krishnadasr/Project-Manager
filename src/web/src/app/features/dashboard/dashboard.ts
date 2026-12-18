@@ -1,0 +1,317 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { NotificationsService } from '../../core/notifications/notifications.service';
+import { problem } from '../../core/api/api';
+import { Dashboard as Data, DashboardApi, DashboardScope, ProjectSummary, WorkItem, localToday } from '../../core/api/work';
+import { Avatar } from '../../shared/ui/avatar-badge';
+import { Card } from '../../shared/ui/card';
+import { Overlays } from '../../shared/ui/overlays';
+import { TicketPanel } from '../tickets/ticket-panel';
+
+const DAY = 86_400_000;
+const SCOPES: { id: DashboardScope; label: string }[] = [
+  { id: 'Portfolio', label: 'Portfolio' },
+  { id: 'Mine', label: 'My work' },
+  { id: 'Project', label: 'Project' },
+];
+
+type Activity = Data['activity'][number];
+
+/** Canvas DesignDashLight / DesignDashDark (FR-8, beta widgets from real data). */
+@Component({
+  selector: 'app-dashboard',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Avatar, Card, RouterLink],
+  styles: `
+    .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .kpi { gap: 2px; padding: 14px 16px; }
+    .kpi b { font-size: 28px; letter-spacing: -0.02em; }
+    .projects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .pc { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--pri-soft); }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--track); }
+    .meter { flex-grow: 1; height: 8px; border-radius: 4px; background: var(--track); }
+    .meter > div { height: 8px; border-radius: 4px; background: var(--pri); }
+    .srow { display: flex; align-items: center; gap: 10px; }
+    .srow > span:first-child { width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .srow > b { width: 28px; text-align: right; }
+    .list { display: flex; flex-direction: column; margin: 0 -10px; }
+    .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+    .row:hover { background: var(--pri-soft); }
+    .row:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
+    .key { font-weight: 600; color: var(--link); width: 64px; flex-shrink: 0; }
+    .ellip { flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; flex-grow: 1; }
+    .whead { display: flex; align-items: center; gap: 6px; }
+    select { height: 36px; }
+    @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: minmax(0, 1fr); } .seg { overflow-x: auto; max-width: 100%; } }
+  `,
+  template: `
+    <div class="page-head">
+      <div class="grow">
+        <div class="mut small"><span class="dot" style="background:var(--ok);display:inline-block"></span> Live</div>
+        <h1>Super Dashboard</h1>
+      </div>
+    </div>
+    <div class="bar" style="margin-bottom:16px">
+      <div class="seg glass" role="tablist" aria-label="Scope">
+        @for (s of scopes; track s.id) {
+          <button type="button" role="tab" [attr.aria-selected]="scope() === s.id" (click)="setScope(s.id)">{{ s.label }}</button>
+        }
+      </div>
+      @if (scope() === 'Project') {
+        <select class="btn" aria-label="Project" [value]="projectId()" (change)="pick($any($event.target).value)">
+          @for (p of projectList(); track p.id) {
+            <option [value]="p.id" [selected]="p.id === projectId()">{{ p.name }}</option>
+          }
+        </select>
+      }
+    </div>
+
+    @if (error()) {
+      <div class="alert" role="alert">{{ error() }}</div>
+    } @else if (data(); as d) {
+      <div class="stack" style="gap:16px">
+        <div class="kpis">
+          <app-card class="kpi"><span class="mut small">Open tickets</span><b class="num">{{ d.open }}</b><span class="mut small">{{ d.scope === 'Project' ? projectName() : 'across ' + d.projects + (d.projects === 1 ? ' project' : ' projects') }}</span></app-card>
+          <app-card class="kpi" [tint]="d.blocked ? 'block' : undefined"><span class="mut small">Blocked</span><b class="num" [style.color]="d.blocked ? 'var(--block)' : null">{{ d.blocked }}</b><span class="mut small">{{ d.blocked ? 'oldest ' + days(d.oldestBlockedDays) : 'nothing blocked' }}</span></app-card>
+          <app-card class="kpi" [tint]="d.overdue ? 'late' : undefined"><span class="mut small">Overdue</span><b class="num" [style.color]="d.overdue ? 'var(--late)' : null">{{ d.overdue }}</b><span class="mut small">past the due date</span></app-card>
+          <app-card class="kpi"><span class="mut small">Due this week</span><b class="num">{{ d.dueThisWeek }}</b><span class="mut small">{{ d.unassignedDueThisWeek }} unassigned</span></app-card>
+          <app-card class="kpi"><span class="mut small">Done this week</span><b class="num">{{ d.doneThisWeek }}</b><span class="mut small">last 7 days</span></app-card>
+        </div>
+
+        @if (d.scope !== 'Mine') {
+          <app-card [clear]="true">
+            <div class="whead"><h2>Projects</h2><span class="mut small">Health score comes in January</span></div>
+            <div class="projects">
+              @for (p of d.projectRows; track p.id) {
+                <a class="pc" [routerLink]="['/projects', p.id]" style="color:inherit;text-decoration:none">
+                  <div class="bar"><b class="grow">{{ p.name }}</b><span class="mut small">{{ p.key }}</span></div>
+                  <div class="split" role="img" [attr.aria-label]="'Done ' + p.done + ', in flight ' + p.inFlight + ', to do ' + p.toDo">
+                    <div [style.flex]="p.done" style="background:var(--pri)"></div>
+                    <div [style.flex]="p.inFlight" style="background:var(--sand)"></div>
+                    <div [style.flex]="p.toDo" style="background:var(--track)"></div>
+                  </div>
+                  <div class="mut small num">Done {{ p.done }} · In flight {{ p.inFlight }} · To do {{ p.toDo }}</div>
+                  <div class="small">{{ projectNote(p) }}</div>
+                </a>
+              } @empty {
+                <div class="mut small">No projects yet.</div>
+              }
+            </div>
+          </app-card>
+        }
+
+        <div class="grid">
+          <app-card>
+            <div class="whead"><h2>Status breakdown</h2></div>
+            @for (s of d.statuses; track s.name) {
+              <div class="srow">
+                <span>{{ s.name }}</span>
+                <div class="meter"><div [style.width.%]="(s.count / maxStatus()) * 100" [style.background]="s.category === 'Done' ? 'var(--sand)' : null"></div></div>
+                <b class="num">{{ s.count }}</b>
+              </div>
+            } @empty {
+              <div class="mut small">No tickets yet.</div>
+            }
+            <div class="mut small">Statuses with the same name add up across projects</div>
+          </app-card>
+
+          <app-card [tint]="d.blockedList.length ? 'block' : undefined">
+            <div class="whead"><h2>Blockers, oldest first</h2></div>
+            <div class="list">
+              @for (t of d.blockedList; track t.id) {
+                <button type="button" class="row" (click)="open(t)">
+                  <span class="key num">{{ t.key }}</span><span class="ellip">{{ t.blockedReason }}</span>
+                  <span class="badge num" [style.color]="blockedDays(t) >= 2 ? 'var(--block)' : 'var(--risk)'" [style.background]="'color-mix(in srgb, ' + (blockedDays(t) >= 2 ? 'var(--block)' : 'var(--risk)') + ' 12%, transparent)'">{{ days(blockedDays(t)) }}</span>
+                </button>
+              } @empty {
+                <div class="mut small" style="padding:0 10px">Nothing blocked.</div>
+              }
+            </div>
+          </app-card>
+
+          <app-card [tint]="d.overdue ? 'late' : undefined">
+            <div class="whead"><h2>Overdue and due soon</h2></div>
+            <div class="list">
+              @for (t of d.dueList; track t.id) {
+                <button type="button" class="row" (click)="open(t)">
+                  <span class="key num">{{ t.key }}</span><span class="ellip">{{ t.title }}</span>
+                  <span class="badge num" [style.color]="late(t) ? 'var(--late)' : 'var(--risk)'" [style.background]="'color-mix(in srgb, ' + (late(t) ? 'var(--late)' : 'var(--risk)') + ' 12%, transparent)'">{{ dueText(t) }}</span>
+                </button>
+              } @empty {
+                <div class="mut small" style="padding:0 10px">Nothing due this week.</div>
+              }
+            </div>
+            <div class="mut small">Every row opens the ticket in the side panel</div>
+          </app-card>
+
+          <app-card>
+            <div class="whead"><h2>Workload</h2></div>
+            @for (w of d.workload; track w.userId) {
+              <div class="srow">
+                <span>{{ w.name }}</span>
+                <div class="meter"><div [style.width.%]="(w.open / maxLoad()) * 100"></div></div>
+                <b class="num">{{ w.open }}</b>
+              </div>
+              <div class="mut small" style="margin:-8px 0 0 120px">{{ w.points }} pts{{ w.overdue ? ' · ' + w.overdue + ' overdue' : '' }}</div>
+            } @empty {
+              <div class="mut small">No open tickets.</div>
+            }
+            <div class="mut small">Open tickets per person. Hours per day come with the Workload page.</div>
+          </app-card>
+
+          <app-card>
+            <div class="whead"><h2>Recent activity</h2></div>
+            @for (a of d.activity; track $index) {
+              <div class="bar" style="flex-wrap:nowrap">
+                <app-avatar [name]="a.actorName" [size]="28" aria-hidden="true" />
+                <span class="ellip" style="white-space:normal"><b>{{ a.actorName }}</b>&nbsp;<span class="mut">{{ describe(a) }}</span></span>
+                <span class="mut small num" style="white-space:nowrap">{{ ago(a.at) }}</span>
+              </div>
+            } @empty {
+              <div class="mut small">No activity yet.</div>
+            }
+          </app-card>
+        </div>
+        <div class="later">Project health score, burn-up, cycle time, milestones, Deep dive, Customize, and the My team / My reports scopes come in January.</div>
+      </div>
+    } @else {
+      <div class="mut">Loading…</div>
+    }
+  `,
+})
+export class Dashboard {
+  private readonly api = inject(DashboardApi);
+  private readonly overlays = inject(Overlays);
+  protected readonly scopes = SCOPES;
+  protected readonly scope = signal<DashboardScope>('Portfolio');
+  protected readonly projectId = signal<string>('');
+  protected readonly projectList = signal<ProjectSummary[]>([]);
+  protected readonly data = signal<Data | null>(null);
+  protected readonly error = signal<string | null>(null);
+  protected readonly maxStatus = computed(() => Math.max(1, ...(this.data()?.statuses.map((s) => s.count) ?? [])));
+  protected readonly maxLoad = computed(() => Math.max(1, ...(this.data()?.workload.map((w) => w.open) ?? [])));
+  protected readonly projectName = computed(() => this.projectList().find((p) => p.id === this.projectId())?.name ?? '');
+
+  /** Loads now, and again on every live notification. */
+  constructor() {
+    // Live: a notification ping (block, assignment, mention) refreshes the numbers. The effect's first run is the initial load.
+    const notes = inject(NotificationsService);
+    effect(() => {
+      notes.pings();
+      untracked(() => void this.load());
+    });
+  }
+
+  /**
+   * Switches Portfolio / My work / Project and reloads.
+   * @param s The scope.
+   */
+  protected setScope(s: DashboardScope): void {
+    this.scope.set(s);
+    if (s === 'Project' && !this.projectId()) this.projectId.set(this.projectList()[0]?.id ?? '');
+    void this.load();
+  }
+
+  /**
+   * Picks the project for the Project scope.
+   * @param id The project id.
+   */
+  protected pick(id: string): void {
+    this.projectId.set(id);
+    void this.load();
+  }
+
+  /** Loads the dashboard for the current scope. */
+  private async load(): Promise<void> {
+    if (this.scope() === 'Project' && !this.projectId()) {
+      this.data.set(null);
+      this.error.set('No projects to show yet.');
+      return;
+    }
+    try {
+      const d = await this.api.get(this.scope(), this.scope() === 'Project' ? this.projectId() : undefined);
+      if (d.scope === 'Portfolio') this.projectList.set(d.projectRows);
+      this.error.set(null);
+      this.data.set(d);
+    } catch (e) {
+      this.error.set(problem(e).title);
+    }
+  }
+
+  /**
+   * Opens the ticket side panel; reloads when it closes.
+   * @param t The ticket.
+   */
+  protected open(t: WorkItem): void {
+    this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load());
+  }
+
+  /**
+   * 0 → "today", 1 → "1 day", n → "n days".
+   * @param n Number of days.
+   */
+  protected days(n: number): string {
+    return n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`;
+  }
+
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
+  protected blockedDays(t: WorkItem): number {
+    return Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt ?? '')) / DAY) || 0);
+  }
+
+  /**
+   * True when the due date has passed.
+   * @param t The ticket.
+   */
+  protected late(t: WorkItem): boolean {
+    return !!t.dueDate && t.dueDate < localToday();
+  }
+
+  /**
+   * "2 days late", "Today", "Tomorrow" or "In n days".
+   * @param t The ticket.
+   */
+  protected dueText(t: WorkItem): string {
+    const diff = Math.round((Date.parse(t.dueDate ?? '') - Date.parse(localToday())) / DAY);
+    return diff < 0 ? `${-diff} ${diff === -1 ? 'day' : 'days'} late` : diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `In ${diff} days`;
+  }
+
+  /**
+   * Blocked/overdue summary for a project row.
+   * @param p The project row.
+   */
+  protected projectNote(p: ProjectSummary): string {
+    const parts = [p.blocked && `${p.blocked} blocked`, p.overdue && `${p.overdue} overdue`].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'Nothing blocked or overdue';
+  }
+
+  /**
+   * One activity line, e.g. "moved MA-1 to Done".
+   * @param a The activity entry.
+   */
+  protected describe(a: Activity): string {
+    if (a.kind === 'Created') return `created ${a.key}`;
+    const c = a.changes[0];
+    if (!c) return `changed ${a.key}`;
+    if (c.field === 'Status') return `moved ${a.key} to ${c.to}`;
+    if (c.field === 'Blocked') return c.to ? `marked ${a.key} blocked` : `unblocked ${a.key}`;
+    if (c.field === 'QA') return `QA on ${a.key}: ${c.to}`;
+    return `changed ${c.field.toLowerCase()} on ${a.key}`;
+  }
+
+  /**
+   * Short age: "now", "5 min", "3 h", "2 d".
+   * @param at ISO time.
+   */
+  protected ago(at: string): string {
+    const m = Math.floor((Date.now() - Date.parse(at)) / 60_000);
+    return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`;
+  }
+}

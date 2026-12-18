@@ -11,6 +11,7 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { RichText } from './rich-text';
+import { TicketComments } from './ticket-comments';
 import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from './tickets.api';
 
 /**
@@ -20,7 +21,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 @Component({
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon],
+  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments],
   styles: `
     :host { display: block; }
     .page { max-width: 900px; padding: 20px; }
@@ -33,6 +34,8 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
     .sub { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
     .act { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
     h3 { font-size: 14px; margin: 6px 0; }
+    .blocker.on { padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--block) 8%, transparent); }
+    .qa { padding: 12px; border-radius: 12px; background: var(--sub); }
     @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .page { padding: 12px; } }
   `,
   template: `
@@ -122,6 +125,46 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           </div>
         }
 
+        <section class="blocker" [class.on]="!!t.blockedReason" aria-label="Blocked">
+          @if (t.blockedReason) {
+            <div class="row-wrap">
+              <app-badge tone="block">Blocked {{ blockedDays(t) }}d</app-badge>
+              <span class="grow">{{ t.blockedReason }}</span>
+              @if (canEdit()) {
+                <button appButton="flat" type="button" (click)="save({ blockedReason: null })">Unblock</button>
+              }
+            </div>
+            @if (t.blockedBy) {
+              <div class="small">Blocked by <a [routerLink]="['/tickets', t.blockedBy.key]" (click)="ref?.close()">{{ t.blockedBy.key }} {{ t.blockedBy.title }}</a></div>
+            }
+          } @else if (canEdit()) {
+            @if (blocking()) {
+              <div class="grid">
+                <label class="label">Why is it blocked?<input appField #reason (input)="0" maxlength="500" placeholder="Waiting for the client's API keys" /></label>
+                <label class="label">Blocked by ticket (optional)<input appField #byKey maxlength="30" placeholder="PAY-12" /></label>
+              </div>
+              <div class="row-wrap">
+                <button appButton="primary" type="button" [disabled]="!reason.value.trim()" (click)="block(reason.value, byKey.value)">Mark blocked</button>
+                <button appButton="flat" type="button" (click)="blocking.set(false)">Cancel</button>
+              </div>
+            } @else {
+              <div><button appButton="flat" type="button" (click)="blocking.set(true)"><app-icon name="flag" [size]="16" />Mark blocked</button></div>
+            }
+          }
+        </section>
+
+        @if (canQa() && statusName(t.statusId).toLowerCase() === 'ready for qa') {
+          <section class="qa" aria-label="QA result">
+            <h3>QA result</h3>
+            <div class="row-wrap">
+              <button appButton="primary" type="button" (click)="qa(t, 'Pass')"><app-icon name="check" [size]="16" />Pass</button>
+              <input appField #failNote (input)="0" class="grow" aria-label="What failed" maxlength="1000" placeholder="What failed? (needed to fail)" />
+              <button appButton="danger" type="button" [disabled]="!failNote.value.trim()" (click)="qa(t, 'Fail', failNote.value)">Fail</button>
+            </div>
+            <div class="mut small">Pass moves it to Done; Fail sends it back to In progress with your note.</div>
+          </section>
+        }
+
         @if (t.type !== 'SubTask') {
           <section>
             <div class="row-wrap">
@@ -141,6 +184,8 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
             }
           </section>
         }
+
+        <app-ticket-comments [ticketId]="t.id" [people]="t.people" [canComment]="canEdit()" />
 
         <section aria-label="Activity">
           <h3>Activity</h3>
@@ -162,7 +207,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           } @empty {
             <div class="mut small">No activity yet.</div>
           }
-          <div class="later" style="margin-top:8px">Comments and files come next week.</div>
+          <div class="later" style="margin-top:8px">Files on tickets come in January.</div>
         </section>
       } @else if (error()) {
         <div class="alert" role="alert">{{ error() }}</div>
@@ -196,6 +241,8 @@ export class TicketPanel {
   private readonly mine = computed(() => this.ticket()?.assigneeUserId === this.auth.me()?.userId);
   protected readonly canEdit = computed(() => this.can('ticket.edit'));
   protected readonly canMove = computed(() => this.canEdit() && (this.can('ticket.transition.any') || (this.mine() && this.can('ticket.transition.own'))));
+  protected readonly canQa = computed(() => this.can('ticket.qa'));
+  protected readonly blocking = signal(false);
   protected readonly canAssign = computed(() => this.canEdit() && (this.can('ticket.assign.any') || this.can('ticket.assign.self')));
   /** Without assign.any you can only pick yourself (or keep the current assignee shown). */
   protected readonly assignable = computed(() => {
@@ -204,6 +251,7 @@ export class TicketPanel {
     return this.can('ticket.assign.any') ? t.people : t.people.filter((p) => p.userId === this.auth.me()?.userId || p.userId === t.assigneeUserId);
   });
 
+  /** Loads the ticket whenever its key changes. */
   constructor() {
     effect(() => {
       const key = this.data?.key ?? this.key();
@@ -211,28 +259,87 @@ export class TicketPanel {
     });
   }
 
+  /**
+   * A status name, or "—".
+   * @param id Status id.
+   */
   protected statusName(id: string): string {
     return this.ticket()?.statuses.find((s) => s.id === id)?.name ?? '—';
   }
 
+  /**
+   * Badge tone for a status.
+   * @param id Status id.
+   */
   protected statusTone(id: string): 'ok' | 'watch' | undefined {
     const c = this.ticket()?.statuses.find((s) => s.id === id)?.category;
     return c === 'Done' ? 'ok' : c === 'InProgress' ? 'watch' : undefined;
   }
 
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
+  protected blockedDays(t: Ticket): number {
+    return t.blockedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt)) / 86_400_000)) : 0;
+  }
+
+  /**
+   * Marks the ticket blocked.
+   * @param reason Why it is blocked.
+   * @param byKey Key of the blocking ticket (optional).
+   */
+  protected async block(reason: string, byKey: string): Promise<void> {
+    await this.save({ blockedReason: reason.trim(), blockedByKey: byKey.trim() || null });
+    this.blocking.set(!this.ticket()?.blockedReason); // stays open if the server refused
+  }
+
+  /**
+   * Records QA pass or fail.
+   * @param t The ticket.
+   * @param result Pass or Fail.
+   * @param note Why it failed.
+   */
+  protected async qa(t: Ticket, result: 'Pass' | 'Fail', note?: string): Promise<void> {
+    try {
+      await this.api.qa(t.id, result, note?.trim());
+      this.toasts.show(result === 'Pass' ? `${t.key} passed QA.` : `${t.key} sent back to In progress.`);
+      await this.load(t.key);
+      setTimeout(() => void this.api.activity(t.id).then((a) => this.activity.set(a)), 2500);
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /**
+   * Number from an input, or null when empty.
+   * @param e The input event.
+   */
   protected num(e: Event): number | null {
     const v = (e.target as HTMLInputElement).value;
     return v === '' ? null : +v;
   }
 
+  /**
+   * Comma-separated input to labels.
+   * @param e The input event.
+   */
   protected splitLabels(e: Event): string[] {
     return (e.target as HTMLInputElement).value.split(',').map((l) => l.trim()).filter(Boolean);
   }
 
+  /**
+   * Saves the description if it changed.
+   * @param html Editor HTML.
+   */
   protected saveDescription(html: string): Promise<void> | void {
     if ((html || null) !== (this.ticket()?.description ?? null)) return this.save({ description: html || null });
   }
 
+  /**
+   * Saves fields, reloads, and refreshes the history a moment later.
+   * @param changes Fields to change.
+   */
   protected async save(changes: object): Promise<void> {
     const t = this.ticket()!;
     try {
@@ -246,12 +353,20 @@ export class TicketPanel {
     }
   }
 
+  /**
+   * Opens New sub-task under this ticket.
+   * @param t The ticket.
+   */
   protected addSubTask(t: Ticket): void {
     this.overlays
       .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: t.projectId, parent: { id: t.id, key: t.key } }, 'New sub-task')
       .closed.subscribe(() => void this.load(t.key));
   }
 
+  /**
+   * Loads the ticket and its history.
+   * @param key The ticket key.
+   */
   private async load(key: string): Promise<void> {
     try {
       const t = await this.api.get(key);

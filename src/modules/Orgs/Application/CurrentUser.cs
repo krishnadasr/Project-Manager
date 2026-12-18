@@ -22,6 +22,8 @@ internal sealed class CurrentUser(IHttpContextAccessor http, ITenantContext tena
 
     public string Name => Principal?.FindFirstValue("name") ?? Principal?.Identity?.Name ?? "";
 
+    /// <summary>The user's role in the current org, read from the DB once per request (null if not a member).</summary>
+    /// <param name="ct">Cancels the lookup.</param>
     public async Task<OrgRole?> GetOrgRoleAsync(CancellationToken ct = default)
     {
         if (!_loaded && IsAuthenticated && OrgId != Guid.Empty)

@@ -19,12 +19,18 @@ public sealed class OutboxMessage
 /// <summary>Queues an event in the module's DbContext so it commits in the same transaction as the change.</summary>
 public interface IOutbox
 {
+    /// <summary>Queues an event.</summary>
+    /// <param name="message">The event payload.</param>
     void Add<T>(T message) where T : notnull;
 }
 
 /// <summary>Handles one event type. Runs in its own scope with the tenant set to the event's org. Must be idempotent.</summary>
 public interface IOutboxHandler<in T>
 {
+    /// <summary>Handles one event.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id; use it to skip replays.</param>
+    /// <param name="ct">Cancels the work.</param>
     Task HandleAsync(T message, Guid messageId, CancellationToken ct);
 }
 
@@ -32,6 +38,8 @@ public sealed record OutboxRoute(string TypeName, Type MessageType);
 
 public static class OutboxRegistration
 {
+    /// <summary>Registers a handler for one event type.</summary>
+    /// <param name="services">The DI container to add to.</param>
     public static IServiceCollection AddOutboxHandler<TMessage, THandler>(this IServiceCollection services)
         where THandler : class, IOutboxHandler<TMessage>
     {
@@ -46,6 +54,9 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IEnumerable<Ou
 {
     private readonly Dictionary<string, Type> _types = routes.GroupBy(r => r.TypeName).ToDictionary(g => g.Key, g => g.First().MessageType);
 
+    /// <summary>Deserializes the message and runs its handlers; unknown types are skipped.</summary>
+    /// <param name="message">The outbox row to handle.</param>
+    /// <param name="ct">Cancels the work.</param>
     public async Task DispatchAsync(OutboxMessage message, CancellationToken ct)
     {
         if (!_types.TryGetValue(message.Type, out var type))
@@ -73,6 +84,10 @@ public static class OutboxProcessor
     /// Claims up to <paramref name="batchSize"/> due messages (SKIP LOCKED, so several workers are safe), dispatches each,
     /// and marks it processed. A failing message keeps its lock-free retry count and error; after MaxAttempts it is parked.
     /// </summary>
+    /// <param name="db">The module context whose outbox to read.</param>
+    /// <param name="dispatch">Runs the handlers for one message.</param>
+    /// <param name="batchSize">Most messages to claim.</param>
+    /// <param name="ct">Cancels the batch.</param>
     public static async Task<IReadOnlyList<OutboxMessage>> ProcessBatchAsync(
         ModuleDbContext db, Func<OutboxMessage, CancellationToken, Task> dispatch, int batchSize, CancellationToken ct)
     {
@@ -103,6 +118,8 @@ public static class OutboxProcessor
     }
 
     /// <summary>Processes every module's outbox until empty. Used by tests; the worker loops the same call.</summary>
+    /// <param name="services">Root service provider.</param>
+    /// <param name="ct">Cancels the drain.</param>
     public static async Task<int> DrainAsync(IServiceProvider services, CancellationToken ct = default)
     {
         var total = 0;

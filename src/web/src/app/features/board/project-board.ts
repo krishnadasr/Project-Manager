@@ -1,0 +1,308 @@
+import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { problem } from '../../core/api/api';
+import { AuthService } from '../../core/auth/auth.service';
+import { Avatar, Badge } from '../../shared/ui/avatar-badge';
+import { Button, Field } from '../../shared/ui/button';
+import { Icon } from '../../shared/ui/icon';
+import { Overlays } from '../../shared/ui/overlays';
+import { Toasts } from '../../shared/ui/toast';
+import { Project, ProjectsApi, Status } from '../projects/projects.api';
+import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
+import { TicketPanel } from '../tickets/ticket-panel';
+import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
+
+export const LAST_PROJECT_KEY = 'pm.board.lastProject';
+
+/**
+ * A rank between two neighbours (either may be missing).
+ * @param before Rank of the card above, if any.
+ * @param after Rank of the card below, if any.
+ */
+export function rankBetween(before?: number, after?: number): number {
+  if (before === undefined && after === undefined) return 1;
+  if (before === undefined) return after! - 1;
+  if (after === undefined) return before + 1;
+  return (before + after) / 2;
+}
+
+type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'dueDate';
+
+/** Canvas Board, ListView and MobileBoard (FR-5.1, FR-5.3). Project page: Board or List of its tickets. */
+@Component({
+  selector: 'app-project-board',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon],
+  styleUrl: './project-board.scss',
+  templateUrl: './project-board.html',
+})
+export class ProjectBoard {
+  readonly id = input.required<string>();
+  readonly view = input<'board' | 'list'>('board');
+
+  private readonly projectsApi = inject(ProjectsApi);
+  private readonly api = inject(TicketsApi);
+  private readonly overlays = inject(Overlays);
+  private readonly toasts = inject(Toasts);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  protected readonly types = TYPES;
+  protected readonly typeLabel = typeLabel;
+
+  protected readonly project = signal<Project | null>(null);
+  protected readonly tickets = signal<TicketRow[]>([]);
+  protected readonly people = signal<Person[]>([]);
+  protected readonly error = signal<string | null>(null);
+
+  // Filters
+  protected readonly assignee = signal('');
+  protected readonly type = signal('');
+  protected readonly label = signal('');
+  protected readonly blockedOnly = signal(false);
+  protected readonly q = signal('');
+  protected readonly sort = signal<{ key: SortKey; dir: 1 | -1 }>({ key: 'key', dir: -1 });
+
+  /** Phones: one column at a time (swipe), cards move with the Move to menu instead of drag (canvas MobileBoard). */
+  protected readonly narrow = signal(false);
+  protected readonly activeColumn = signal<string | null>(null);
+
+  private readonly names = computed(() => new Map(this.people().map((p) => [p.userId, p.name])));
+  protected readonly labels = computed(() => [...new Set(this.tickets().flatMap((t) => t.labels))].sort());
+
+  protected readonly filtered = computed(() => {
+    const q = this.q().trim().toLowerCase();
+    const [assignee, type, label, blocked] = [this.assignee(), this.type(), this.label(), this.blockedOnly()];
+    return this.tickets().filter(
+      (t) =>
+        (!assignee || (assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
+        (!type || t.type === type) &&
+        (!label || t.labels.includes(label)) &&
+        (!blocked || !!t.blockedReason) &&
+        (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q)),
+    );
+  });
+
+  protected readonly columns = computed(() =>
+    (this.project()?.statuses ?? []).map((status) => ({
+      status,
+      // WIP counts every ticket in the column, filters or not.
+      total: this.tickets().filter((t) => t.statusId === status.id).length,
+      items: this.filtered()
+        .filter((t) => t.statusId === status.id)
+        .sort((a, b) => a.rank - b.rank),
+    })),
+  );
+
+  protected readonly rows = computed(() => {
+    const { key, dir } = this.sort();
+    const value = (t: TicketRow): string | number => {
+      switch (key) {
+        case 'key':
+          return Number(t.key.split('-').pop());
+        case 'status':
+          return this.project()?.statuses.findIndex((s) => s.id === t.statusId) ?? 0;
+        case 'assignee':
+          return this.person(t.assigneeUserId) ?? '￿';
+        case 'points':
+          return t.points ?? -1;
+        case 'dueDate':
+          return t.dueDate ?? '9999';
+        default:
+          return t[key].toLowerCase();
+      }
+    };
+    return [...this.filtered()].sort((a, b) => (value(a) < value(b) ? -dir : value(a) > value(b) ? dir : 0));
+  });
+
+  /** Loads the board when the project changes and tracks the phone layout. */
+  constructor() {
+    effect(() => void this.load(this.id()));
+    const mq = matchMedia('(max-width: 767px)');
+    this.narrow.set(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
+    mq.addEventListener('change', onChange);
+    inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onChange));
+  }
+
+  /**
+   * True when the user has this project permission.
+   * @param p Permission name.
+   */
+  protected can(p: string): boolean {
+    return this.project()?.permissions.includes(p) ?? false;
+  }
+
+  /**
+   * Same rule as the server: any ticket with transition.any, your own with transition.own.
+   * @param t The ticket.
+   */
+  protected canMove(t: TicketRow): boolean {
+    return this.can('ticket.transition.any') || (this.can('ticket.transition.own') && t.assigneeUserId === this.auth.me()?.userId);
+  }
+
+  /**
+   * Display name of an assignee.
+   * @param id User id, or null when unassigned.
+   */
+  protected person(id: string | null): string | undefined {
+    return id ? (this.names().get(id) ?? 'Former member') : undefined;
+  }
+
+  /**
+   * A status name, or "—".
+   * @param id Status id.
+   */
+  protected statusName(id: string): string {
+    return this.project()?.statuses.find((s) => s.id === id)?.name ?? '—';
+  }
+
+  /**
+   * Badge tone for a status: "ok" when done, "watch" in progress.
+   * @param id Status id.
+   */
+  protected tone(id: string): 'ok' | 'watch' | undefined {
+    const c = this.project()?.statuses.find((s) => s.id === id)?.category;
+    return c === 'Done' ? 'ok' : c === 'InProgress' ? 'watch' : undefined;
+  }
+
+  /**
+   * Card meta line: "Bug · 3 pts · 4 h".
+   * @param t The ticket.
+   */
+  protected estimate(t: TicketRow): string {
+    const parts = [t.type === 'Bug' ? 'Bug' : '', t.points != null ? `${t.points} pt${t.points === 1 ? '' : 's'}` : '', t.hours != null ? `${t.hours} h` : ''];
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
+  protected blockedDays(t: TicketRow): number {
+    return t.blockedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt)) / 86_400_000)) : 0;
+  }
+
+  /**
+   * Switches board/list (kept in the URL).
+   * @param view Board or list.
+   */
+  protected setView(view: 'board' | 'list'): void {
+    void this.router.navigate([], { queryParams: { view: view === 'board' ? null : view }, replaceUrl: true });
+  }
+
+  /**
+   * Sorts the list by a column; again flips the direction.
+   * @param key Column to sort by.
+   */
+  protected sortBy(key: SortKey): void {
+    this.sort.update((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : 1 }));
+  }
+
+  /**
+   * aria-sort value for a column header.
+   * @param key Column.
+   */
+  protected ariaSort(key: SortKey): string | null {
+    const s = this.sort();
+    return s.key === key ? (s.dir === 1 ? 'ascending' : 'descending') : null;
+  }
+
+  /**
+   * Scrolls a column into view (phone column tabs).
+   * @param statusId The column's status id.
+   */
+  protected showColumn(statusId: string): void {
+    this.activeColumn.set(statusId);
+    document.getElementById(`col-${statusId}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'start', block: 'nearest' });
+  }
+
+  /**
+   * Drag-drop end: places the card between its new neighbours.
+   * @param event The CDK drop event.
+   */
+  protected drop(event: CdkDragDrop<Status, Status, TicketRow>): void {
+    const t = event.item.data;
+    const status = event.container.data;
+    if (event.previousContainer === event.container && event.previousIndex === event.currentIndex) return;
+    const others = this.columns()
+      .find((c) => c.status.id === status.id)!
+      .items.filter((x) => x.id !== t.id);
+    const i = event.currentIndex;
+    void this.move(t, status.id, rankBetween(others[i - 1]?.rank, others[i]?.rank));
+  }
+
+  /**
+   * Move to menu (phones, keyboard): goes to the bottom of that column.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   */
+  protected moveTo(t: TicketRow, statusId: string): void {
+    const ranks = this.tickets()
+      .filter((x) => x.statusId === statusId && x.id !== t.id)
+      .map((x) => x.rank);
+    void this.move(t, statusId, rankBetween(ranks.length ? Math.max(...ranks) : undefined, undefined));
+  }
+
+  /**
+   * Optimistic: the card moves at once; on failure it goes back and a toast says why.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   * @param rank New position in the column.
+   */
+  async move(t: TicketRow, statusId: string, rank: number): Promise<void> {
+    const before = this.tickets();
+    this.tickets.update((list) => list.map((x) => (x.id === t.id ? { ...x, statusId, rank } : x)));
+    try {
+      await this.api.update(t.id, statusId === t.statusId ? { rank } : { statusId, rank });
+    } catch (e) {
+      this.tickets.set(before);
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /**
+   * Opens the ticket side panel; reloads when it closes.
+   * @param t The ticket.
+   */
+  protected open(t: TicketRow): void {
+    this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load(this.id()));
+  }
+
+  /**
+   * Opens New ticket for this project; reloads after.
+   * @param statusId Column to create in (optional).
+   */
+  protected newTicket(statusId?: string): void {
+    this.overlays
+      .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId }, 'New ticket')
+      .closed.subscribe(() => void this.load(this.id()));
+  }
+
+  /**
+   * List view status change; keeps the rank.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   */
+  protected async changeStatus(t: TicketRow, statusId: string): Promise<void> {
+    await this.move(t, statusId, t.rank);
+  }
+
+  /**
+   * Loads the project, its tickets and members.
+   * @param id The project id.
+   */
+  private async load(id: string): Promise<void> {
+    try {
+      const [p, tickets, members] = await Promise.all([this.projectsApi.get(id), this.api.list(id), this.projectsApi.members(id)]);
+      this.project.set(p);
+      this.tickets.set(tickets);
+      this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
+      this.activeColumn.update((c) => c ?? p.statuses[0]?.id ?? null);
+      localStorage.setItem(LAST_PROJECT_KEY, id);
+    } catch (e) {
+      this.error.set(problem(e).status === 404 ? 'This project doesn’t exist or you don’t have access.' : problem(e).title);
+    }
+  }
+}

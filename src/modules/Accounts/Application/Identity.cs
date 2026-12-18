@@ -14,6 +14,8 @@ internal sealed class OrgClaimsFactory(
     UserManager<AppUser> users, IOptions<IdentityOptions> options, IOrgsApi orgs)
     : UserClaimsPrincipalFactory<AppUser>(users, options)
 {
+    /// <summary>Builds the cookie claims: Identity's own plus display name and org.</summary>
+    /// <param name="user">The user signing in.</param>
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
     {
         var identity = await base.GenerateClaimsAsync(user);
@@ -37,6 +39,7 @@ internal sealed class ResetTokenProvider(
 
 internal sealed class ResetTokenOptions : DataProtectionTokenProviderOptions
 {
+    /// <summary>Sets the provider name and the 30-minute lifespan.</summary>
     public ResetTokenOptions()
     {
         Name = ResetTokenProvider.ProviderName;

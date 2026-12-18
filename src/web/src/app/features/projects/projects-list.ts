@@ -132,20 +132,30 @@ export class ProjectsList implements OnInit {
     return f ? this.all().filter((p) => p.name.toLowerCase().includes(f) || p.key.toLowerCase().includes(f)) : this.all();
   });
 
+  /** Loads the list. */
   ngOnInit(): Promise<void> {
     return this.load();
   }
 
+  /** Switches between live and archived projects. */
   protected toggleArchived(): Promise<void> {
     this.archived.update((a) => !a);
     return this.load();
   }
 
+  /**
+   * Stars or unstars a project.
+   * @param p The project row.
+   */
   protected async star(p: ProjectRow): Promise<void> {
     await this.api.star(p.id, !p.starred);
     await this.load();
   }
 
+  /**
+   * Opens the Archive dialog; reloads after.
+   * @param p The project row.
+   */
   protected archive(p: ProjectRow): void {
     this.overlays
       .openDialog<boolean, object, ArchiveDialog>(ArchiveDialog, { id: p.id, key: p.key, name: p.name }, 'Archive project')
@@ -157,6 +167,10 @@ export class ProjectsList implements OnInit {
       });
   }
 
+  /**
+   * Restores an archived project.
+   * @param p The project row.
+   */
   protected async restore(p: ProjectRow): Promise<void> {
     try {
       await this.api.restore(p.id);
@@ -167,6 +181,7 @@ export class ProjectsList implements OnInit {
     }
   }
 
+  /** Loads projects and their open ticket counts. */
   private async load(): Promise<void> {
     const rows = await this.api.list(this.archived());
     this.all.set(rows);

@@ -5,6 +5,8 @@
   </Folder>
   <Folder Name="/src/modules/">
     <Project Path="src/modules/Accounts/Accounts.csproj" />
+    <Project Path="src/modules/Comments/Comments.csproj" />
+    <Project Path="src/modules/Notifications/Notifications.csproj" />
     <Project Path="src/modules/Orgs/Orgs.csproj" />
     <Project Path="src/modules/Projects/Projects.csproj" />
     <Project Path="src/modules/Tickets/Tickets.csproj" />
@@ -17,6 +19,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Modules.Accounts.Tests/Modules.Accounts.Tests.csproj" />
+    <Project Path="tests/Modules.Comments.Tests/Modules.Comments.Tests.csproj" />
+    <Project Path="tests/Modules.Notifications.Tests/Modules.Notifications.Tests.csproj" />
     <Project Path="tests/Modules.Orgs.Tests/Modules.Orgs.Tests.csproj" />
     <Project Path="tests/Modules.Projects.Tests/Modules.Projects.Tests.csproj" />
     <Project Path="tests/Modules.Tickets.Tests/Modules.Tickets.Tests.csproj" />

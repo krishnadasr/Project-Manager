@@ -6,6 +6,6 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <ProjectReference Include="..\modules\Projects\Projects.csproj" />
     <ProjectReference Include="..\modules\Accounts\Accounts.csproj" />
-    <ProjectReference Include="..\modules\Tickets\Tickets.csproj" />
+    <ProjectReference Include="..\modules\Notifications\Notifications.csproj" />
   </ItemGroup>
 </Project>

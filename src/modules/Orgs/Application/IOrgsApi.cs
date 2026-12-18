@@ -24,27 +24,53 @@ public enum AcceptOutcome
 public interface IOrgsApi
 {
     /// <summary>Sign-up: new org on the Free plan with the user as Owner. Runs without a tenant.</summary>
+    /// <param name="userId">The new user's id.</param>
+    /// <param name="name">Their display name.</param>
+    /// <param name="email">Their email address.</param>
+    /// <param name="orgName">Name for the new org.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<Guid> CreateOrgWithOwnerAsync(Guid userId, string name, string email, string orgName, CancellationToken ct = default);
 
     /// <summary><paramref name="preferredOrgId"/> if the user is still a member there, else their first org. System lookup across orgs.</summary>
+    /// <param name="userId">The user signing in.</param>
+    /// <param name="preferredOrgId">The org they used last, if any.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<Guid?> GetDefaultOrgIdAsync(Guid userId, Guid? preferredOrgId, CancellationToken ct = default);
 
+    /// <summary>Name of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
     Task<string?> GetOrgNameAsync(CancellationToken ct = default);
 
-    /// <summary>A member of the current org.</summary>
+    /// <summary>A member of the current org, or null.</summary>
+    /// <param name="userId">The member's user id.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<MemberInfo?> GetMemberAsync(Guid userId, CancellationToken ct = default);
 
+    /// <summary>Every member of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default);
 
     /// <summary>Invite to the current org (checks the plan's user limit) and email the link.</summary>
+    /// <param name="email">Address to invite.</param>
+    /// <param name="role">Org role they get on joining.</param>
+    /// <param name="inviterName">Shown in the email.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<InviteOutcome> InviteAsync(string email, OrgRole role, string inviterName, CancellationToken ct = default);
 
     /// <summary>New token and expiry for a pending invite to this email. False if there is none.</summary>
+    /// <param name="email">The invited address.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<bool> ResendInviteAsync(string email, CancellationToken ct = default);
 
     /// <summary>Looks up an invite by its token. Runs without a tenant.</summary>
+    /// <param name="token">Token from the invite link.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<InviteInfo?> GetInviteAsync(string token, CancellationToken ct = default);
 
     /// <summary>Adds the user to the invite's org. Runs without a tenant.</summary>
+    /// <param name="token">Token from the invite link.</param>
+    /// <param name="userId">The user accepting.</param>
+    /// <param name="name">Their display name in the org.</param>
+    /// <param name="ct">Cancels the request.</param>
     Task<(AcceptOutcome Outcome, Guid OrgId)> AcceptInviteAsync(string token, Guid userId, string name, CancellationToken ct = default);
 }

@@ -4,6 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\modules\Projects\Projects.csproj" />
-    <ProjectReference Include="..\modules\Tickets\Tickets.csproj" />
+    <ProjectReference Include="..\modules\Notifications\Notifications.csproj" />
   </ItemGroup>
 </Project>

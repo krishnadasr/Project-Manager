@@ -17,6 +17,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<TicketActivity> Activity => Set<TicketActivity>();
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<int> NextNumberAsync(Guid projectId, CancellationToken ct)
     {
         const string sql = """
@@ -27,6 +29,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
         return (await Database.SqlQueryRaw<int>(sql, projectId, CurrentOrgId).ToListAsync(ct)).Single();
     }
 
+    /// <summary>Maps tickets, per-project number counters and activity.</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected override void ConfigureModule(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Ticket>(e =>

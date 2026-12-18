@@ -18,10 +18,15 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 {
     public const string SchemaName = "accounts";
 
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>Identity tables plus the signing-key table, in the "accounts" schema.</summary>
+    /// <param name="builder">EF model builder.</param>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(SchemaName);
         builder.Entity<AppUser>().Property(u => u.DisplayName).HasMaxLength(100);
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
     }
 }

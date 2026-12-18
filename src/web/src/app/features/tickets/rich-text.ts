@@ -51,20 +51,27 @@ export class RichText {
 
   private readonly sanitizer = inject(DomSanitizer);
 
+  /** Puts the sanitized starting HTML into the editor after first render. */
   constructor() {
     // Stored HTML may come from another user: sanitize exactly as [innerHTML] would before putting it in the DOM.
     afterNextRender(() => (this.area().nativeElement.innerHTML = this.sanitizer.sanitize(SecurityContext.HTML, this.value() ?? '') ?? ''));
   }
 
+  /**
+   * Applies bold, italic or a bullet list.
+   * @param command The formatting command.
+   */
   protected format(command: 'bold' | 'italic' | 'insertUnorderedList'): void {
     document.execCommand(command);
     this.emit();
   }
 
+  /** Sends the current HTML out. */
   protected emit(): void {
     this.changed.emit(this.html());
   }
 
+  /** Editor HTML, or "" when there is no text. */
   private html(): string {
     const el = this.area().nativeElement;
     return el.textContent?.trim() ? el.innerHTML : '';

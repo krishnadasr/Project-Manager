@@ -35,13 +35,16 @@
         >
           <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
         </button>
-        <button appButton="icon" type="button" class="desk" aria-label="Notifications"><app-icon name="bell" /></button>
-        <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="'Account menu for ' + (auth.me()?.name ?? '')">
+        <a appButton="icon" class="bell" routerLink="/notifications" [attr.aria-label]="notes.unread() ? 'Notifications, ' + notes.unread() + ' unread' : 'Notifications'"
+          ><app-icon name="bell" />@if (notes.unread()) {<span class="count num" aria-hidden="true">{{ notes.unread() > 99 ? '99+' : notes.unread() }}</span>}</a
+        >
+        <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="initials(auth.me()?.name ?? '') + ', account menu for ' + (auth.me()?.name ?? '')">
           <app-avatar [name]="auth.me()?.name ?? '?'" />
         </button>
         <ng-template #meMenu>
           <div cdkMenu class="menu">
             <div class="menu-head"><b>{{ auth.me()?.name }}</b><span class="mut small">{{ auth.me()?.orgName }} · {{ auth.me()?.orgRole }}</span></div>
+            <a cdkMenuItem class="menu-item" routerLink="/profile"><app-icon name="sliders" [size]="16" />Profile and appearance</a>
             @if (auth.can('org.members.view')) {
               <a cdkMenuItem class="menu-item" routerLink="/admin/members"><app-icon name="workload" [size]="16" />Members</a>
             }
@@ -63,7 +66,7 @@
   <a class="tab" routerLink="/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
   <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
   <a class="tab" routerLink="/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
-  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="more" [size]="23" /><span>More</span></a>
+  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page" aria-label="More pages"><app-icon name="more" [size]="23" /><span>More</span></a>
 </nav>
 
 <app-toast-host />
