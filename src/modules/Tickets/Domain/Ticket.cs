@@ -61,6 +61,11 @@ public sealed class Ticket : IOrgScoped
     public string? Environment { get; set; }
     public Severity? Severity { get; set; }
 
+    // Blocked flag (FR-7): a reason, optionally the ticket that blocks this one.
+    public string? BlockedReason { get; set; }
+    public Guid? BlockedByTicketId { get; set; }
+    public DateTimeOffset? BlockedAt { get; set; }
+
     public Guid ReporterUserId { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -93,4 +98,20 @@ public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorNa
 /// <summary>Someone else assigned the ticket to <paramref name="AssigneeUserId"/> (Notifications listens).</summary>
 public sealed record TicketAssigned(Guid TicketId, string Key, string Title, Guid AssigneeUserId, Guid ActorUserId, string ActorName, DateTimeOffset At);
 
+/// <summary>Someone marked the ticket blocked (Notifications tells the assignee).</summary>
+public sealed record TicketBlocked(Guid TicketId, string Key, string Title, Guid? AssigneeUserId, Guid ActorUserId, string ActorName, string Reason, DateTimeOffset At);
+
 public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes);
+
+/// <summary>QA states live in the project's workflow by name (FR-7). shortcut: matched by status name; a "QA" status category when workflows get custom types.</summary>
+public static class QaStates
+{
+    public static bool IsReadyForQa(string statusName) => statusName.Equals("Ready for QA", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsInReview(string statusName) => statusName.Equals("In review", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where a failed ticket goes: "In progress", else the first in-progress status that isn't a QA or review step.</summary>
+    public static Projects.Application.StatusInfo? BackToWork(IReadOnlyList<Projects.Application.StatusInfo> statuses) =>
+        statuses.FirstOrDefault(s => s.Name.Equals("In progress", StringComparison.OrdinalIgnoreCase))
+        ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.InProgress && !IsReadyForQa(s.Name) && !IsInReview(s.Name));
+}

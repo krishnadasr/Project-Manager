@@ -62,6 +62,9 @@ export interface Ticket {
   actual: string | null;
   environment: string | null;
   severity: Severity | null;
+  blockedReason: string | null;
+  blockedAt: string | null;
+  blockedBy: { id: string; key: string; title: string } | null;
   createdAt: string;
   parent: { id: string; key: string; title: string } | null;
   subTasks: { id: string; key: string; title: string; statusId: string; assigneeUserId: string | null }[];
@@ -93,6 +96,9 @@ export class TicketsApi {
   }
   update(id: string, changes: object): Promise<unknown> {
     return firstValueFrom(this.http.patch(`/api/tickets/${id}`, changes));
+  }
+  qa(id: string, result: 'Pass' | 'Fail', note?: string): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/tickets/${id}/qa`, { result, note }));
   }
   activity(id: string): Promise<Activity[]> {
     return firstValueFrom(this.http.get<Activity[]>(`/api/tickets/${id}/activity`));

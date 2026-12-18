@@ -11,7 +11,7 @@ const ticket = (permissions: string[]): Ticket => ({
   id: 't1', key: 'MA-7', projectId: 'p1', projectKey: 'MA', projectName: 'Mobile app', isArchived: false, type: 'Story',
   title: 'Payment API integration', description: '<p>Use the <b>new</b> API</p>', statusId: 's1', assigneeUserId: 'u1',
   priority: 'High', points: 5, hours: 12, labels: ['payments'], dueDate: null, steps: null, expected: null, actual: null,
-  environment: null, severity: null, createdAt: '2026-12-18T10:00:00Z', parent: null,
+  environment: null, severity: null, blockedReason: null, blockedAt: null, blockedBy: null, createdAt: '2026-12-18T10:00:00Z', parent: null,
   subTasks: [{ id: 't2', key: 'MA-8', title: 'Webhook', statusId: 's2', assigneeUserId: null }],
   statuses: [
     { id: 's1', name: 'To do', category: 'ToDo', position: 0, wipLimit: null },

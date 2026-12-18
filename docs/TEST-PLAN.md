@@ -96,3 +96,12 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Live: bell updates without reload (SignalR); reconnect after the API restarts; signed-out tab gets 401 on the hub; two tabs both update; several API replicas (cloud) deliver duplicates harmlessly.
 - Email: subject/body text, link opens the ticket, no email to someone who left the org.
 - Screens: ticket comments in panel + full page, Notifications desktop + 390 px, light + dark; @-suggestions with keyboard (↑/↓, Enter, Tab, Escape).
+
+## Week 2 — My Day, blockers, QA, home routing (FR-7, FR-9.1)
+- Covered weekly: blocked ticket shows in My Day and Pulse until unblocked (API); QA Fail needs a note and returns to In progress (API); My Day sections + empty state (spec).
+- Block with a reason only; with a blocked-by key; unknown key → 400; blocking a ticket by itself → 400; changing only the blocked-by link logs nothing new; Blocked notification goes to the assignee, not the actor, once per block.
+- QA: Pass moves to the first Done status; Fail without a note → 400; QA on a ticket not in Ready for QA → 409; Developer/Viewer → 403; projects with renamed QA columns.
+- My Day: Due today and N d late use the browser's date (`today` param clamped to ±1 day of UTC); Done tickets never show; Ready for QA shows only for testers; other orgs' tickets never show (Smoke).
+- Pulse: counts match the dashboard; refreshes on navigation and on a notification ping; hidden on phones.
+- Home `/`: Owner/Admin or any project with `ticket.transition.any` → Dashboard; everyone else → My Day.
+- Screens: My Day desktop + 390 px light + dark; ticket panel Blocked and QA sections.

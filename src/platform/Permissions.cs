@@ -43,6 +43,7 @@ public static class Permissions
     public const string TicketTransitionAny = "ticket.transition.any";
     public const string TicketTransitionOwn = "ticket.transition.own";
     public const string TicketDelete = "ticket.delete";
+    public const string TicketQa = "ticket.qa";
 
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
     {
@@ -54,14 +55,14 @@ public static class Permissions
     };
 
     private static readonly string[] Write =
-        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete];
+        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa];
 
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>
     {
         [ProjectRole.ProjectManager] = [ProjectView, .. Write],
-        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete],
+        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa],
         [ProjectRole.Developer] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn],
-        [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn],
+        [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, TicketQa],
         [ProjectRole.Viewer] = [ProjectView],
     };
 

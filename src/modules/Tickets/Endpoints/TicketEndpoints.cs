@@ -32,6 +32,7 @@ public static class TicketEndpoints
         tickets.MapGet("/{key}", GetByKey);
         tickets.MapPatch("/{id:guid}", Update);
         tickets.MapGet("/{id:guid}/activity", Activity);
+        tickets.MapPost("/{id:guid}/qa", Qa);
     }
 
     private static async Task<IResult> Create(
@@ -123,11 +124,12 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt })
             .ToListAsync(ct);
         return Results.Ok(rows.Select(t => new
         {
             t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
+            t.BlockedReason, t.BlockedAt,
         }));
     }
 
@@ -138,19 +140,14 @@ public static class TicketEndpoints
             return Results.Problem(statusCode: 401, title: "Sign in first.");
         }
 
-        var dash = key.LastIndexOf('-');
-        if (dash <= 0 || !int.TryParse(key[(dash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            || await projects.FindByKeyAsync(key[..dash], ct) is not { } projectId
-            || await access.GetAsync(projectId, ct) is not { } project)
+        if (await FindByKeyAsync(key, db, access, projects, ct) is not var (t, project))
         {
             return PermissionFilters.NotFound();
         }
 
-        var t = await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.ProjectId == projectId && x.Number == number, ct);
-        if (t is null)
-        {
-            return PermissionFilters.NotFound();
-        }
+        var projectId = project.ProjectId;
+        var blocker = t.BlockedByTicketId is { } bid ? await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == bid, ct) : null;
+        var blockerProject = blocker is null ? null : await access.GetAsync(blocker.ProjectId, ct);
 
         var parent = t.ParentId is { } pid ? await db.Tickets.Where(x => x.Id == pid).Select(x => new { x.Id, x.Number, x.Title }).FirstOrDefaultAsync(ct) : null;
         var subTasks = await db.Tickets.Where(x => x.ParentId == t.Id).OrderBy(x => x.Number)
@@ -178,6 +175,9 @@ public static class TicketEndpoints
             t.Actual,
             t.Environment,
             t.Severity,
+            t.BlockedReason,
+            t.BlockedAt,
+            BlockedBy = blocker is null || blockerProject is null ? null : new { blocker.Id, Key = $"{blockerProject.Key}-{blocker.Number}", blocker.Title },
             t.ReporterUserId,
             t.CreatedAt,
             t.UpdatedAt,
@@ -224,7 +224,7 @@ public static class TicketEndpoints
 
         var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
         var people = await projects.GetPeopleAsync(t.ProjectId, ct);
-        var reordered = false;
+        var saveQuietly = false; // changes that save without an activity entry (board order, blocked-by link)
         try
         {
             if (body.ContainsKey("title"))
@@ -272,7 +272,7 @@ public static class TicketEndpoints
                     return Results.Problem(statusCode: 403, title: "You can move only tickets assigned to you.");
                 }
 
-                reordered = rank != t.Rank;
+                saveQuietly |= rank != t.Rank;
                 t.Rank = rank;
             }
 
@@ -295,6 +295,39 @@ public static class TicketEndpoints
                         db.Outbox.Add(new TicketAssigned(t.Id, $"{access.Key}-{t.Number}", t.Title, newAssignee, me.UserId, me.Name, DateTimeOffset.UtcNow));
                     }
                 }
+            }
+
+            // Blocked flag: a reason blocks (optionally "blocked by" another ticket's key); null unblocks.
+            if (body.ContainsKey("blockedReason"))
+            {
+                var reason = Blank(Read<string>("blockedReason"));
+                if (reason?.Length > 500)
+                {
+                    return Invalid("blockedReason", "Keep the reason under 500 characters.");
+                }
+
+                Guid? blockedBy = null;
+                if (reason is not null && Blank(Read<string>("blockedByKey")) is { } byKey)
+                {
+                    var found = await FindByKeyAsync(byKey.ToUpperInvariant(), db, accessor, projects, ct);
+                    if (found is not var (blocker, _) || blocker.Id == t.Id)
+                    {
+                        return Invalid("blockedByKey", $"There is no other ticket {byKey} that you can see.");
+                    }
+
+                    blockedBy = blocker.Id;
+                }
+
+                Track("Blocked", t.BlockedReason, reason);
+                if (reason is not null && t.BlockedReason is null)
+                {
+                    t.BlockedAt = DateTimeOffset.UtcNow;
+                    db.Outbox.Add(new TicketBlocked(t.Id, $"{access.Key}-{t.Number}", t.Title, t.AssigneeUserId, me.UserId, me.Name, reason, t.BlockedAt.Value));
+                }
+
+                saveQuietly |= blockedBy != t.BlockedByTicketId; // a new "blocked by" alone still saves
+                (t.BlockedReason, t.BlockedByTicketId) = (reason, blockedBy);
+                t.BlockedAt = reason is null ? null : t.BlockedAt;
             }
 
             if (body.ContainsKey("description"))
@@ -389,7 +422,7 @@ public static class TicketEndpoints
             db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt, changes));
         }
 
-        if (changes.Count > 0 || reordered)
+        if (changes.Count > 0 || saveQuietly)
         {
             await db.SaveChangesAsync(ct);
         }
@@ -423,6 +456,76 @@ public static class TicketEndpoints
         }
 
         return Results.Ok(result);
+    }
+
+    /// <summary>KEY-n → the ticket and the caller's access to its project; null when either isn't visible.</summary>
+    private static async Task<(Ticket Ticket, ProjectAccess Access)?> FindByKeyAsync(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, CancellationToken ct)
+    {
+        var dash = key.LastIndexOf('-');
+        if (dash <= 0 || !int.TryParse(key[(dash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            || await projects.FindByKeyAsync(key[..dash], ct) is not { } projectId
+            || await access.GetAsync(projectId, ct) is not { } project)
+        {
+            return null;
+        }
+
+        var t = await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.ProjectId == projectId && x.Number == number, ct);
+        return t is null ? null : (t, project);
+    }
+
+    public sealed record QaRequest(string? Result, string? Note);
+
+    /// <summary>FR-7 QA states: a ticket in Ready for QA passes (→ first Done status) or fails (→ In progress, note required).</summary>
+    private static async Task<IResult> Qa(Guid id, QaRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+    {
+        if (!me.IsAuthenticated)
+        {
+            return Results.Problem(statusCode: 401, title: "Sign in first.");
+        }
+
+        var t = await db.Tickets.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var access = t is null ? null : await accessor.GetAsync(t.ProjectId, ct);
+        if (t is null || access is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        if (!access.Can(Permissions.TicketQa))
+        {
+            return access.IsArchived ? PermissionFilters.Archived() : PermissionFilters.Forbidden();
+        }
+
+        var pass = req.Result == "Pass";
+        var note = Blank(req.Note);
+        if (!pass && req.Result != "Fail")
+        {
+            return Invalid("result", "Choose Pass or Fail.");
+        }
+
+        if (!pass && note is not { Length: <= 1000 })
+        {
+            return Invalid("note", "Say what failed (up to 1000 characters).");
+        }
+
+        var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
+        var current = statuses.FirstOrDefault(s => s.Id == t.StatusId);
+        if (current is null || !QaStates.IsReadyForQa(current.Name))
+        {
+            return Results.Problem(statusCode: 409, title: "Only tickets in Ready for QA can pass or fail.");
+        }
+
+        var target = pass ? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done) : QaStates.BackToWork(statuses);
+        if (target is null)
+        {
+            return Results.Problem(statusCode: 409, title: pass ? "This workflow has no Done status." : "This workflow has no In progress status.");
+        }
+
+        t.StatusId = target.Id;
+        t.UpdatedAt = DateTimeOffset.UtcNow;
+        db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt,
+            [new FieldChange("Status", current.Name, target.Name), new FieldChange("QA", null, pass ? "Passed" : $"Failed: {note}")]));
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 
     private static IResult? CheckAssignee(ProjectAccess access, ICurrentUser me, IReadOnlyList<PersonInfo> people, Guid assignee)

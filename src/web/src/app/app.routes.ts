@@ -1,6 +1,7 @@
 import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.service';
+import { homeRedirect } from './core/auth/home';
 import { Shell } from './core/layout/shell';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
 
@@ -19,8 +20,8 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'my-day' },
-      soon('my-day', 'My Day', 'in Week 2'),
+      { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
+      { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
       soon('dashboard', 'Dashboard', 'in Week 2'),
       { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
       { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },

@@ -11,6 +11,9 @@ public sealed record PersonInfo(Guid UserId, string Name);
 
 public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, int Position, int? WipLimit);
 
+/// <summary>A live (not archived) project the current user can open, with their rights and its statuses.</summary>
+public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses);
+
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
 public interface IProjectsApi
 {
@@ -22,6 +25,9 @@ public interface IProjectsApi
 
     /// <summary>Joined members (an assignee must be one of them).</summary>
     Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>Every live project the current user can see (My Day, Pulse, dashboard).</summary>
+    Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
@@ -61,6 +67,26 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     public async Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default) =>
         await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).OrderBy(m => m.Name)
             .Select(m => new PersonInfo(m.UserId!.Value, m.Name)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default)
+    {
+        if (await me.GetOrgRoleAsync(ct) is not { } role)
+        {
+            return [];
+        }
+
+        var userId = me.UserId;
+        var myRoles = await db.Members.Where(m => m.UserId == userId).ToDictionaryAsync(m => m.ProjectId, m => m.Role, ct);
+        var projects = await db.Projects.AsNoTracking().Where(p => p.ArchivedAt == null).OrderBy(p => p.Name).ToListAsync(ct);
+        var ids = projects.Select(p => p.Id).ToList();
+        var statuses = (await db.Statuses.Where(s => ids.Contains(s.ProjectId) && s.DeletedAt == null).OrderBy(s => s.Position).ToListAsync(ct))
+            .ToLookup(s => s.ProjectId, s => new StatusInfo(s.Id, s.Name, s.Category, s.Position, s.WipLimit));
+        return projects
+            .Select(p => (p, r: myRoles.TryGetValue(p.Id, out var r) ? r : (ProjectRole?)null))
+            .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList()))
+            .Where(x => x.Permissions.Count > 0)
+            .ToList();
+    }
 
     public static bool IsValidKey(string key) => KeyPattern().IsMatch(key);
 

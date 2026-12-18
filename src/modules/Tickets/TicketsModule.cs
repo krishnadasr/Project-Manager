@@ -16,6 +16,7 @@ public static class TicketsModule
             n => n.MigrationsHistoryTable("__ef_migrations", TicketsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<TicketsDbContext>());
         services.AddScoped<ITicketsApi, TicketsApi>();
+        services.AddScoped<WorkQueries>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();

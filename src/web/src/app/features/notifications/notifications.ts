@@ -86,7 +86,7 @@ export class Notifications {
       case 'Assigned':
         return `${n.actorName} assigned you ${n.ticketKey} ${n.ticketTitle}`;
       default:
-        return `${n.ticketKey} ${n.ticketTitle} is blocked (${n.actorName})`;
+        return `${n.actorName} marked ${n.ticketKey} ${n.ticketTitle} blocked`;
     }
   }
 

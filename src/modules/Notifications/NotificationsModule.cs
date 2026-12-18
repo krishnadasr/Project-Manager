@@ -24,6 +24,7 @@ public static class NotificationsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<NotificationsDbContext>());
         services.AddOutboxHandler<CommentAdded, NotificationWriter>();
         services.AddOutboxHandler<TicketAssigned, NotificationWriter>();
+        services.AddOutboxHandler<TicketBlocked, NotificationWriter>();
         return services;
     }
 
@@ -42,7 +43,7 @@ public sealed class NotificationsHub : Hub;
 
 /// <summary>Turns comment and assignment events into notifications; mentions also get an email (beta: mentions only).</summary>
 internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi orgs, IEmailSender email, IConfiguration config)
-    : IOutboxHandler<CommentAdded>, IOutboxHandler<TicketAssigned>
+    : IOutboxHandler<CommentAdded>, IOutboxHandler<TicketAssigned>, IOutboxHandler<TicketBlocked>
 {
     public async Task HandleAsync(CommentAdded m, Guid messageId, CancellationToken ct)
     {
@@ -67,6 +68,18 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
             UserId = m.AssigneeUserId, Kind = NotificationKind.Assigned, SourceId = messageId, TicketId = m.TicketId,
             TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, CreatedAt = m.At,
         }, ct);
+
+    public async Task HandleAsync(TicketBlocked m, Guid messageId, CancellationToken ct)
+    {
+        if (m.AssigneeUserId is { } assignee && assignee != m.ActorUserId)
+        {
+            await AddAsync(new Notification
+            {
+                UserId = assignee, Kind = NotificationKind.Blocked, SourceId = messageId, TicketId = m.TicketId,
+                TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, Text = m.Reason.Length > 140 ? m.Reason[..140] + "…" : m.Reason, CreatedAt = m.At,
+            }, ct);
+        }
+    }
 
     /// <summary>False if this event already made this notification (outbox replay): no second email.</summary>
     private async Task<bool> AddAsync(Notification n, CancellationToken ct)
