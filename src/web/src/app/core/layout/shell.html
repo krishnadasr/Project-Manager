@@ -44,6 +44,7 @@
         <ng-template #meMenu>
           <div cdkMenu class="menu">
             <div class="menu-head"><b>{{ auth.me()?.name }}</b><span class="mut small">{{ auth.me()?.orgName }} · {{ auth.me()?.orgRole }}</span></div>
+            <a cdkMenuItem class="menu-item" routerLink="/profile"><app-icon name="sliders" [size]="16" />Profile and appearance</a>
             @if (auth.can('org.members.view')) {
               <a cdkMenuItem class="menu-item" routerLink="/admin/members"><app-icon name="workload" [size]="16" />Members</a>
             }

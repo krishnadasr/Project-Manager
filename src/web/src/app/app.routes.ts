@@ -22,7 +22,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
       { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
-      soon('dashboard', 'Dashboard', 'in Week 2'),
+      { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
       { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
       { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
       { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
@@ -34,6 +34,7 @@ export const routes: Routes = [
       soon('workload', 'Workload'),
       soon('timesheet', 'Timesheet', 'in January'),
       soon('settings', 'Settings'),
+      { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
       { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
       { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
       soon('more', 'More'),

@@ -17,6 +17,7 @@ public static class TicketsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<TicketsDbContext>());
         services.AddScoped<ITicketsApi, TicketsApi>();
         services.AddScoped<WorkQueries>();
+        services.AddScoped<DashboardQueries>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();

@@ -6,7 +6,7 @@ using Tickets.Application;
 
 namespace Tickets.Endpoints;
 
-/// <summary>My Day and the Pulse strip. `today` is the browser's local date (falls back to UTC).</summary>
+/// <summary>My Day, the Pulse strip and the Super Dashboard. `today` is the browser's local date (falls back to UTC).</summary>
 public static class WorkEndpoints
 {
     public static void MapWorkEndpoints(this IEndpointRouteBuilder app)
@@ -18,6 +18,8 @@ public static class WorkEndpoints
 
         group.MapGet("/my-day", async (DateOnly? today, WorkQueries q, CancellationToken ct) => Results.Ok(await q.MyDayAsync(Today(today), ct)));
         group.MapGet("/pulse", async (DateOnly? today, WorkQueries q, CancellationToken ct) => Results.Ok(await q.PulseAsync(Today(today), ct)));
+        group.MapGet("/dashboard", async (DashboardScope? scope, Guid? projectId, DateOnly? today, DashboardQueries q, CancellationToken ct) =>
+            await q.GetAsync(scope ?? DashboardScope.Portfolio, projectId, Today(today), ct) is { } d ? Results.Ok(d) : PermissionFilters.NotFound());
     }
 
     /// <summary>Browsers are at most a day either side of UTC; anything further is ignored.</summary>

@@ -50,3 +50,52 @@ export class WorkApi {
     return firstValueFrom(this.http.get<Pulse>('/api/pulse', { params: { today: localToday() } }));
   }
 }
+
+export type DashboardScope = 'Portfolio' | 'Project' | 'Mine';
+
+export interface ProjectSummary {
+  id: string;
+  key: string;
+  name: string;
+  toDo: number;
+  inFlight: number;
+  done: number;
+  blocked: number;
+  overdue: number;
+}
+
+export interface FieldChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface Dashboard {
+  scope: DashboardScope;
+  projects: number;
+  open: number;
+  blocked: number;
+  oldestBlockedDays: number;
+  overdue: number;
+  dueThisWeek: number;
+  unassignedDueThisWeek: number;
+  doneThisWeek: number;
+  projectRows: ProjectSummary[];
+  statuses: { name: string; category: 'ToDo' | 'InProgress' | 'Done'; count: number }[];
+  blockedList: WorkItem[];
+  dueList: WorkItem[];
+  workload: { userId: string | null; name: string; open: number; points: number; overdue: number }[];
+  activity: { ticketId: string; key: string; title: string; actorName: string; kind: string; changes: FieldChange[]; at: string }[];
+}
+
+/** Super Dashboard reads (FR-8). */
+@Injectable({ providedIn: 'root' })
+export class DashboardApi {
+  private readonly http = inject(HttpClient);
+
+  get(scope: DashboardScope, projectId?: string): Promise<Dashboard> {
+    const params: Record<string, string> = { scope, today: localToday() };
+    if (projectId) params['projectId'] = projectId;
+    return firstValueFrom(this.http.get<Dashboard>('/api/dashboard', { params }));
+  }
+}

@@ -66,6 +66,8 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
 
         public List<Guid> DoneIds => [.. _statuses.Values.Where(s => s.Category == StatusCategory.Done).Select(s => s.Id)];
 
+        public StatusInfo? Status(Guid id) => _statuses.GetValueOrDefault(id);
+
         public string StatusName(Guid id) => _statuses.TryGetValue(id, out var s) ? s.Name : "—";
 
         public string ProjectName(Guid id) => _projects.TryGetValue(id, out var p) ? p.Name : "—";

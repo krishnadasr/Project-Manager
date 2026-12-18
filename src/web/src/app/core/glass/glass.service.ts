@@ -1,0 +1,50 @@
+import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+
+export type GlassKind = 'cards' | 'buttons';
+
+/** Keys and defaults also read by the pre-paint script in index.html. */
+export const GLASS_KEYS: Record<GlassKind, string> = { cards: 'pm.glass.cards', buttons: 'pm.glass.buttons' };
+export const GLASS_DEFAULTS: Record<GlassKind, number> = { cards: 60, buttons: 40 };
+const VARS: Record<GlassKind, string> = { cards: '--gc', buttons: '--gbn' };
+
+export const GLASS_PRESETS: { name: string; cards: number; buttons: number }[] = [
+  { name: 'Off', cards: 0, buttons: 0 },
+  { name: 'Subtle', cards: 30, buttons: 20 },
+  { name: 'Standard', cards: 60, buttons: 40 },
+  { name: 'Strong', cards: 90, buttons: 70 },
+];
+
+/** Level 0–100 → the 0–1 value `_glass.scss` derives every glass value from. Reduced transparency forces 0. */
+export function glassValue(level: number, reduced: boolean): number {
+  return reduced ? 0 : Math.min(100, Math.max(0, Math.round(level))) / 100;
+}
+
+function read(kind: GlassKind): number {
+  const n = parseInt(localStorage.getItem(GLASS_KEYS[kind]) ?? '', 10);
+  return isNaN(n) ? GLASS_DEFAULTS[kind] : Math.min(100, Math.max(0, n));
+}
+
+/** Personal glass strength (FR-18.2). shortcut: saved per browser; moves to the profile with the theme. */
+@Injectable({ providedIn: 'root' })
+export class GlassService {
+  private readonly root = inject(DOCUMENT).documentElement;
+  readonly reduced = matchMedia('(prefers-reduced-transparency: reduce)').matches;
+  readonly cards = signal(read('cards'));
+  readonly buttons = signal(read('buttons'));
+
+  set(kind: GlassKind, level: number): void {
+    const v = Math.min(100, Math.max(0, Math.round(level)));
+    this[kind].set(v);
+    localStorage.setItem(GLASS_KEYS[kind], String(v));
+    this.root.style.setProperty(VARS[kind], String(glassValue(v, this.reduced)));
+  }
+
+  preset(cards: number, buttons: number): void {
+    this.set('cards', cards);
+    this.set('buttons', buttons);
+  }
+
+  reset(): void {
+    this.preset(GLASS_DEFAULTS.cards, GLASS_DEFAULTS.buttons);
+  }
+}

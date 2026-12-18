@@ -105,3 +105,13 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Pulse: counts match the dashboard; refreshes on navigation and on a notification ping; hidden on phones.
 - Home `/`: Owner/Admin or any project with `ticket.transition.any` → Dashboard; everyone else → My Day.
 - Screens: My Day desktop + 390 px light + dark; ticket panel Blocked and QA sections.
+
+## Week 2 — Super Dashboard, Appearance (FR-8, FR-18)
+- Covered weekly: Project-scope counts for a seeded project; empty project shows zeros; another org's project → 404 (API); glass level → CSS vars, clamped, saved, Reset; reduced transparency → 0 (spec).
+- Portfolio adds up only projects the user can open (private project of someone else not counted); My work counts only my tickets.
+- Done this week: moved into a Done status in 7 days and still Done; reopened tickets drop out.
+- Statuses with the same name add up across projects; custom names keep their category order.
+- Workload: Unassigned row last; former members show "Former member".
+- Live refresh on a notification ping; Project picker lists portfolio projects; no projects → empty message.
+- Appearance: theme switch, presets highlight when both sliders match, sliders keyboard-operable, values survive reload (pre-paint script), disabled with reduced transparency.
+- Screens: Dashboard + Profile desktop, 390 px, light + dark.
