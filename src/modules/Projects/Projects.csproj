@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="..\..\platform\Platform.csproj" />
+    <ProjectReference Include="..\Orgs\Orgs.csproj" />
   </ItemGroup>
 </Project>

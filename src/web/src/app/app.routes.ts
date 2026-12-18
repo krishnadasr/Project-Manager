@@ -22,7 +22,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'my-day' },
       soon('my-day', 'My Day', 'in Week 2'),
       soon('dashboard', 'Dashboard', 'in Week 2'),
-      soon('projects', 'Projects', 'this week'),
+      { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
       soon('board', 'Board', 'in Week 2'),
       soon('backlog', 'Backlog and sprints', 'in January'),
       soon('releases', 'Releases'),

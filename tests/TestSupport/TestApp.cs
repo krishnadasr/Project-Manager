@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Accounts.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -108,6 +109,17 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, accept.StatusCode);
         await DrainOutboxAsync();
         return client;
+    }
+
+    /// <summary>Creates a Scrum project (org-visible unless said otherwise) and returns its id.</summary>
+    public static async Task<Guid> CreateProjectAsync(HttpClient client, string name, string key, string visibility = "Org", object[]? people = null)
+    {
+        var res = await client.PostAsJsonAsync("/api/projects", new
+        {
+            template = "Scrum", name, key, sprintLengthWeeks = 2, estimates = "PointsAndHours", visibility, people = people ?? [],
+        });
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
     /// <summary>Runs the outbox handlers now (the worker does this every 2 s in real life).</summary>

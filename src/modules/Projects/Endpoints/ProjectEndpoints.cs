@@ -1,0 +1,477 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Orgs.Application;
+using Platform;
+using Projects.Application;
+using Projects.Domain;
+using Projects.Infrastructure;
+
+namespace Projects.Endpoints;
+
+public sealed record PersonRequest(Guid? UserId, string? Email, ProjectRole Role);
+
+public sealed record ProjectDetails(
+    string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate, DateOnly? TargetEnd,
+    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility);
+
+public sealed record CreateProjectRequest(
+    ProjectTemplate Template, string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate,
+    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, PersonRequest[]? People);
+
+public sealed record StatusEdit(Guid? Id, string Name, StatusCategory Category, int? WipLimit);
+public sealed record StatusDeletion(Guid Id, Guid MoveToId);
+public sealed record WorkflowRequest(StatusEdit[] Statuses, StatusDeletion[]? Deletions);
+public sealed record ArchiveRequest(string ConfirmKey);
+public sealed record RoleRequest(ProjectRole Role);
+
+public static class ProjectEndpoints
+{
+    public static void MapProjectEndpoints(this IEndpointRouteBuilder app)
+    {
+        var all = app.MapGroup("/api/projects");
+        all.MapGet("/", List);
+        all.MapGet("/key-suggestion", async (string name, ProjectsDbContext db, CancellationToken ct) =>
+            Results.Ok(new { key = await ProjectsService.SuggestKeyAsync(db, name, ct) }))
+            .RequireOrgPermission(Permissions.ProjectCreate);
+        all.MapPost("/", Create).RequireOrgPermission(Permissions.ProjectCreate);
+
+        var one = app.MapGroup("/api/projects/{projectId:guid}");
+        one.MapGet("/", Get).RequireProjectPermission(Permissions.ProjectView);
+        one.MapPut("/", Update).RequireProjectPermission(Permissions.ProjectSettingsEdit);
+        one.MapPost("/star", (Guid projectId, ProjectsDbContext db, ICurrentUser me, CancellationToken ct) => Star(projectId, true, db, me, ct))
+            .RequireProjectPermission(Permissions.ProjectView);
+        one.MapDelete("/star", (Guid projectId, ProjectsDbContext db, ICurrentUser me, CancellationToken ct) => Star(projectId, false, db, me, ct))
+            .RequireProjectPermission(Permissions.ProjectView);
+
+        one.MapGet("/members", ListMembers).RequireProjectPermission(Permissions.ProjectView);
+        one.MapPost("/members", AddMember).RequireProjectPermission(Permissions.ProjectMembersManage);
+        one.MapPatch("/members/{memberId:guid}", ChangeRole).RequireProjectPermission(Permissions.ProjectMembersManage);
+        one.MapDelete("/members/{memberId:guid}", RemoveMember).RequireProjectPermission(Permissions.ProjectMembersManage);
+        one.MapPost("/members/{memberId:guid}/resend", async (Guid projectId, Guid memberId, ProjectsDbContext db, IOrgsApi orgs, CancellationToken ct) =>
+        {
+            var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId && x.UserId == null, ct);
+            return m is not null && await orgs.ResendInviteAsync(m.Email, ct) ? Results.NoContent() : PermissionFilters.NotFound();
+        }).RequireProjectPermission(Permissions.ProjectMembersManage);
+
+        one.MapPut("/workflow", SaveWorkflow).RequireProjectPermission(Permissions.ProjectSettingsEdit);
+        one.MapPost("/archive", Archive).RequireProjectPermission(Permissions.ProjectArchive);
+        one.MapPost("/restore", async (Guid projectId, ProjectsDbContext db, CancellationToken ct) =>
+        {
+            await db.Projects.Where(p => p.Id == projectId).ExecuteUpdateAsync(s => s.SetProperty(p => p.ArchivedAt, (DateTimeOffset?)null), ct);
+            return Results.NoContent();
+        }).RequireProjectPermission(Permissions.ProjectArchive);
+        one.MapDelete("/", DeleteForGood).RequireProjectPermission(Permissions.ProjectView);
+    }
+
+    private static async Task<IResult> List(bool? archived, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
+    {
+        if (!me.IsAuthenticated || await me.GetOrgRoleAsync(ct) is not { } role)
+        {
+            return Results.Problem(statusCode: 401, title: "Sign in first.");
+        }
+
+        var userId = me.UserId;
+        var showArchived = archived == true;
+        var myRoles = await db.Members.Where(m => m.UserId == userId).ToDictionaryAsync(m => m.ProjectId, m => m.Role, ct);
+        var projects = await db.Projects.Where(p => showArchived ? p.ArchivedAt != null : p.ArchivedAt == null)
+            .OrderBy(p => p.Name).ToListAsync(ct);
+        var ids = projects.Select(p => p.Id).ToList();
+        var counts = await db.Members.Where(m => ids.Contains(m.ProjectId)).GroupBy(m => m.ProjectId)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        var names = await db.Members.Where(m => ids.Contains(m.ProjectId) && m.UserId != null)
+            .Select(m => new { m.UserId, m.Name }).Distinct().ToListAsync(ct);
+        var stars = (await db.Stars.Where(s => s.UserId == userId).Select(s => s.ProjectId).ToListAsync(ct)).ToHashSet();
+
+        var rows = projects
+            .Select(p => (p, perms: Permissions.ForProject(role, myRoles.TryGetValue(p.Id, out var r) ? r : null, p.Visibility == Visibility.Org, p.ArchivedAt is not null)))
+            .Where(x => x.perms.Count > 0)
+            .Select(x => new
+            {
+                x.p.Id,
+                x.p.Key,
+                x.p.Name,
+                x.p.LeadUserId,
+                LeadName = names.FirstOrDefault(n => n.UserId == x.p.LeadUserId)?.Name,
+                Members = counts.GetValueOrDefault(x.p.Id),
+                Starred = stars.Contains(x.p.Id),
+                x.p.ArchivedAt,
+                Permissions = x.perms,
+            })
+            .OrderByDescending(x => x.Starred);
+        return Results.Ok(rows);
+    }
+
+    private static async Task<IResult> Create(CreateProjectRequest req, ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, CancellationToken ct)
+    {
+        var key = req.Key?.Trim().ToUpperInvariant() ?? "";
+        if (Validate(req.Name, key, req.Description, req.SprintLengthWeeks) is { } invalid)
+        {
+            return invalid;
+        }
+
+        if (await db.Keys.AnyAsync(k => k.Key == key, ct))
+        {
+            return KeyTaken(key);
+        }
+
+        var creator = await orgs.GetMemberAsync(me.UserId, ct);
+        if (creator is null || (req.LeadUserId is { } lead && await orgs.GetMemberAsync(lead, ct) is null))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["leadUserId"] = ["Pick a lead from your organization."] });
+        }
+
+        var project = new Project
+        {
+            Key = key,
+            Name = req.Name.Trim(),
+            Description = Blank(req.Description),
+            Template = req.Template,
+            LeadUserId = req.LeadUserId ?? me.UserId,
+            StartDate = req.StartDate,
+            SprintLengthWeeks = req.SprintLengthWeeks,
+            Estimates = req.Estimates,
+            Visibility = req.Visibility,
+            CreatedBy = me.UserId,
+        };
+        db.Projects.Add(project);
+        db.Keys.Add(new ProjectKey { ProjectId = project.Id, Key = key });
+        var position = 0;
+        foreach (var (name, category) in WorkflowStatus.For(req.Template))
+        {
+            db.Statuses.Add(new WorkflowStatus { ProjectId = project.Id, Name = name, Category = category, Position = position++ });
+        }
+
+        // The creator (and the lead) are Project Managers.
+        var people = new List<PersonRequest> { new(me.UserId, null, ProjectRole.ProjectManager) };
+        if (project.LeadUserId != me.UserId)
+        {
+            people.Add(new(project.LeadUserId, null, ProjectRole.ProjectManager));
+        }
+
+        foreach (var person in people.Concat(req.People ?? []))
+        {
+            var outcome = await AddPersonAsync(db, orgs, me, project.Id, person, ct);
+            if (outcome is not null)
+            {
+                return outcome;
+            }
+        }
+
+        db.Outbox.Add(new ProjectCreated(project.Id, project.OrgId, key));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return KeyTaken(key);
+        }
+
+        return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Key });
+    }
+
+    private static async Task<IResult> Get(Guid projectId, HttpContext http, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
+    {
+        var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
+        var access = http.ProjectAccess();
+        var userId = me.UserId;
+        return Results.Ok(new
+        {
+            p.Id,
+            p.Key,
+            p.Name,
+            p.Description,
+            p.Template,
+            p.LeadUserId,
+            p.StartDate,
+            p.TargetEnd,
+            p.SprintLengthWeeks,
+            p.Estimates,
+            p.Visibility,
+            p.ArchivedAt,
+            CanDeleteAt = p.ArchivedAt?.Add(Project.DeleteAfter),
+            Starred = await db.Stars.AnyAsync(s => s.ProjectId == projectId && s.UserId == userId, ct),
+            Statuses = await db.Statuses.Where(s => s.ProjectId == projectId && s.DeletedAt == null).OrderBy(s => s.Position)
+                .Select(s => new { s.Id, s.Name, s.Category, s.Position, s.WipLimit }).ToListAsync(ct),
+            MyRole = access.Role,
+            access.OrgRole,
+            Permissions = access.Permissions,
+        });
+    }
+
+    private static async Task<IResult> Update(Guid projectId, ProjectDetails req, ProjectsDbContext db, IOrgsApi orgs, CancellationToken ct)
+    {
+        var key = req.Key?.Trim().ToUpperInvariant() ?? "";
+        if (Validate(req.Name, key, req.Description, req.SprintLengthWeeks) is { } invalid)
+        {
+            return invalid;
+        }
+
+        if (req.StartDate is { } s && req.TargetEnd is { } e && e < s)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["targetEnd"] = ["Target end must be after the start date."] });
+        }
+
+        if (req.LeadUserId is { } lead && await orgs.GetMemberAsync(lead, ct) is null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["leadUserId"] = ["Pick a lead from your organization."] });
+        }
+
+        var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
+        if (key != p.Key)
+        {
+            var owner = await db.Keys.Where(k => k.Key == key).Select(k => (Guid?)k.ProjectId).FirstOrDefaultAsync(ct);
+            if (owner is { } other && other != projectId)
+            {
+                return KeyTaken(key);
+            }
+
+            if (owner is null)
+            {
+                db.Keys.Add(new ProjectKey { ProjectId = projectId, Key = key });
+            }
+
+            p.Key = key;
+        }
+
+        p.Name = req.Name.Trim();
+        p.Description = Blank(req.Description);
+        p.LeadUserId = req.LeadUserId;
+        p.StartDate = req.StartDate;
+        p.TargetEnd = req.TargetEnd;
+        p.SprintLengthWeeks = req.SprintLengthWeeks;
+        p.Estimates = req.Estimates;
+        p.Visibility = req.Visibility;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return KeyTaken(key);
+        }
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Star(Guid projectId, bool on, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
+    {
+        var userId = me.UserId;
+        var existing = await db.Stars.FirstOrDefaultAsync(s => s.ProjectId == projectId && s.UserId == userId, ct);
+        if (on && existing is null)
+        {
+            db.Stars.Add(new ProjectStar { ProjectId = projectId, UserId = userId });
+        }
+        else if (!on && existing is not null)
+        {
+            db.Stars.Remove(existing);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ListMembers(Guid projectId, ProjectsDbContext db, CancellationToken ct) =>
+        Results.Ok(await db.Members.Where(m => m.ProjectId == projectId).OrderBy(m => m.UserId == null).ThenBy(m => m.Name)
+            .Select(m => new { m.Id, m.UserId, m.Name, m.Email, m.Role, Pending = m.UserId == null, m.AddedAt }).ToListAsync(ct));
+
+    private static async Task<IResult> AddMember(Guid projectId, PersonRequest req, ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, CancellationToken ct)
+    {
+        if (await AddPersonAsync(db, orgs, me, projectId, req, ct) is { } problem)
+        {
+            return problem;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ChangeRole(Guid projectId, Guid memberId, RoleRequest req, ProjectsDbContext db, CancellationToken ct)
+    {
+        var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
+        if (m is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        if (m.Role == ProjectRole.ProjectManager && req.Role != ProjectRole.ProjectManager && await IsLastManagerAsync(db, projectId, ct))
+        {
+            return LastManager();
+        }
+
+        m.Role = req.Role;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> RemoveMember(Guid projectId, Guid memberId, ProjectsDbContext db, CancellationToken ct)
+    {
+        var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
+        if (m is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        if (m.Role == ProjectRole.ProjectManager && await IsLastManagerAsync(db, projectId, ct))
+        {
+            return LastManager();
+        }
+
+        db.Members.Remove(m);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>The list is the new order. Live statuses left out must be in deletions, naming where their tickets go.</summary>
+    private static async Task<IResult> SaveWorkflow(Guid projectId, WorkflowRequest req, ProjectsDbContext db, CancellationToken ct)
+    {
+        var current = await db.Statuses.Where(s => s.ProjectId == projectId && s.DeletedAt == null).ToListAsync(ct);
+        var keptIds = req.Statuses.Where(s => s.Id is not null).Select(s => s.Id!.Value).ToHashSet();
+        var deletions = (req.Deletions ?? []).ToDictionary(d => d.Id, d => d.MoveToId);
+        var names = req.Statuses.Select(s => s.Name?.Trim() ?? "").ToList();
+
+        string? error =
+            req.Statuses.Length == 0 ? "Keep at least one status." :
+            names.Any(n => n.Length is 0 or > 40) ? "Each status needs a name (up to 40 characters)." :
+            names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count ? "Status names must be different." :
+            req.Statuses.Any(s => s.WipLimit is < 1 or > 999) ? "WIP limit must be between 1 and 999, or empty." :
+            keptIds.Any(id => current.All(c => c.Id != id)) ? "A status in the list no longer exists. Reload and try again." :
+            current.Any(c => !keptIds.Contains(c.Id) && !(deletions.TryGetValue(c.Id, out var to) && keptIds.Contains(to)))
+                ? "Choose where to move the tickets of each deleted status." : null;
+        if (error is not null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["statuses"] = [error] });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var gone in current.Where(c => !keptIds.Contains(c.Id)))
+        {
+            gone.DeletedAt = now;
+            gone.Position = -1;
+            db.Outbox.Add(new StatusDeleted(projectId, gone.Id, deletions[gone.Id]));
+        }
+
+        for (var i = 0; i < req.Statuses.Length; i++)
+        {
+            var edit = req.Statuses[i];
+            var status = edit.Id is { } id ? current.First(c => c.Id == id) : db.Statuses.Add(new WorkflowStatus { ProjectId = projectId, Name = "" }).Entity;
+            status.Name = names[i];
+            status.Category = edit.Category;
+            status.WipLimit = edit.WipLimit;
+            status.Position = i;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Archive(Guid projectId, ArchiveRequest req, ProjectsDbContext db, CancellationToken ct)
+    {
+        var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
+        if (!string.Equals(req.ConfirmKey?.Trim(), p.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["confirmKey"] = [$"Type the key {p.Key} to confirm."] });
+        }
+
+        p.ArchivedAt ??= DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> DeleteForGood(Guid projectId, HttpContext http, ProjectsDbContext db, CancellationToken ct)
+    {
+        if (!Permissions.OrgHas(http.ProjectAccess().OrgRole, Permissions.ProjectDeleteForGood))
+        {
+            return PermissionFilters.Forbidden();
+        }
+
+        var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
+        if (p.ArchivedAt is not { } archivedAt || archivedAt.Add(Project.DeleteAfter) > DateTimeOffset.UtcNow)
+        {
+            return Results.Problem(statusCode: 409, title: "A project can be deleted for good 30 days after it was archived.");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Members.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+        await db.Statuses.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+        await db.Stars.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+        await db.Keys.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+        db.Projects.Remove(p);
+        db.Outbox.Add(new ProjectDeleted(projectId));
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>Adds an org member by id, or by email: an existing org member directly, anyone else via an org invite (seat stays pending).</summary>
+    private static async Task<IResult?> AddPersonAsync(ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, Guid projectId, PersonRequest req, CancellationToken ct)
+    {
+        MemberInfo? member;
+        string email;
+        if (req.UserId is { } userId)
+        {
+            member = await orgs.GetMemberAsync(userId, ct);
+            if (member is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["people"] = ["That person is not in your organization."] });
+            }
+
+            email = member.Email;
+        }
+        else if (!string.IsNullOrWhiteSpace(req.Email) && new EmailAddressAttribute().IsValid(req.Email))
+        {
+            email = req.Email.Trim().ToLowerInvariant();
+            member = (await orgs.GetMembersAsync(ct)).FirstOrDefault(m => m.Email == email);
+        }
+        else
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["people"] = ["Enter a valid email address."] });
+        }
+
+        var tracked = db.Members.Local.FirstOrDefault(m => m.ProjectId == projectId && m.Email == email)
+            ?? await db.Members.FirstOrDefaultAsync(m => m.ProjectId == projectId && m.Email == email, ct);
+        if (tracked is not null)
+        {
+            return null; // already in the project: keep their role
+        }
+
+        if (member is null)
+        {
+            // A Viewer from outside joins the org as a Guest (sees only invited projects); anyone else as a Member.
+            var orgRole = req.Role == ProjectRole.Viewer ? OrgRole.Guest : OrgRole.Member;
+            var invited = await orgs.InviteAsync(email, orgRole, me.Name, ct);
+            if (invited == InviteOutcome.LimitReached)
+            {
+                return Results.Problem(statusCode: 409, type: "plan-limit", title: "The Free plan allows up to 10 users. Upgrade to add more people.");
+            }
+        }
+
+        db.Members.Add(new ProjectMember { ProjectId = projectId, UserId = member?.UserId, Email = email, Name = member?.Name ?? email, Role = req.Role });
+        return null;
+    }
+
+    private static IResult? Validate(string? name, string key, string? description, int sprintWeeks) =>
+        string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120 ? Invalid("name", "Name the project (up to 120 characters).")
+        : !ProjectsService.IsValidKey(key) ? Invalid("key", "Key: 2 to 10 letters or digits, starting with a letter.")
+        : description?.Length > 2000 ? Invalid("description", "Keep the description under 2000 characters.")
+        : sprintWeeks is < 1 or > 4 ? Invalid("sprintLengthWeeks", "Sprint length is 1 to 4 weeks.")
+        : null;
+
+    private static IResult Invalid(string field, string message) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+
+    private static IResult KeyTaken(string key) =>
+        Results.Problem(statusCode: 409, type: "key-taken", title: $"The key {key} is already used in your organization. Pick another.");
+
+    private static IResult LastManager() =>
+        Results.Problem(statusCode: 409, title: "A project needs at least one Project Manager.");
+
+    private static async Task<bool> IsLastManagerAsync(ProjectsDbContext db, Guid projectId, CancellationToken ct) =>
+        await db.Members.CountAsync(m => m.ProjectId == projectId && m.Role == ProjectRole.ProjectManager, ct) <= 1;
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

@@ -141,7 +141,7 @@ a {
 /* Buttons (light: gloss gradient; dark: solid fill + glass rim) */
 .btn,
 .pill,
-.seg button[aria-selected='true'] {
+.seg button:is([aria-selected='true'], [aria-checked='true']) {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -155,7 +155,7 @@ a {
 }
 .btn::before,
 .pill::before,
-.seg button[aria-selected='true']::before {
+.seg button:is([aria-selected='true'], [aria-checked='true'])::before {
   content: '';
   position: absolute;
   left: 1px;
@@ -242,7 +242,7 @@ a {
 }
 :root.dark .btn,
 :root.dark .pill,
-:root.dark .seg button[aria-selected='true'] {
+:root.dark .seg button:is([aria-selected='true'], [aria-checked='true']) {
   background:
     linear-gradient(rgb(var(--btn-rgb)), rgb(var(--btn-rgb))) padding-box,
     var(--btn-rim) border-box;
@@ -255,7 +255,7 @@ a {
 :root.dark .btn::after,
 :root.dark .pill::before,
 :root.dark .pill::after,
-:root.dark .seg button[aria-selected='true']::before {
+:root.dark .seg button:is([aria-selected='true'], [aria-checked='true'])::before {
   display: none;
 }
 :root.dark .btn.pri {
@@ -307,7 +307,7 @@ a {
   color: var(--mut);
   cursor: pointer;
 }
-.seg button[aria-selected='true'] {
+.seg button:is([aria-selected='true'], [aria-checked='true']) {
   color: var(--ink);
   font-weight: 600;
 }

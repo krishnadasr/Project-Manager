@@ -8,6 +8,7 @@ using Orgs;
 using Orgs.Endpoints;
 using Platform;
 using Projects;
+using Projects.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
@@ -61,6 +62,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Name }));
 app.MapAuthEndpoints();
 app.MapOrgEndpoints();
+app.MapProjectEndpoints();
 
 await app.RunAsync();
 

@@ -1,0 +1,59 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Platform;
+using TestSupport;
+
+namespace Smoke.Security;
+
+/// <summary>Roles and isolation through the real API (cookies, filters, query filters).</summary>
+public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
+{
+    [Fact]
+    public async Task User_in_org_A_gets_404_on_an_org_B_project()
+    {
+        var a = await app.SignUpAsync("Ann A", "ann@a.dev", "Org A");
+        var b = await app.SignUpAsync("Bob B", "bob@b.dev", "Org B");
+        var bProject = await TestApp.CreateProjectAsync(b, "B secret", "BS");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/api/projects/{bProject}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/api/projects/{bProject}/members")).StatusCode);
+        var list = await a.GetFromJsonAsync<JsonElement[]>("/api/projects");
+        Assert.DoesNotContain(list!, p => p.GetProperty("id").GetGuid() == bProject);
+    }
+
+    [Fact]
+    public async Task Guest_sees_only_invited_projects()
+    {
+        var owner = await app.SignUpAsync("Gia Owner", "gia@g.dev", "Guest Org");
+        var invited = await TestApp.CreateProjectAsync(owner, "Client work", "CW");
+        var other = await TestApp.CreateProjectAsync(owner, "Internal", "INT"); // org-visible, still not for guests
+        var guest = await app.InviteAndJoinAsync(owner, "Gus Guest", "gus@client.dev", OrgRole.Guest);
+        var add = await owner.PostAsJsonAsync($"/api/projects/{invited}/members", new { email = "gus@client.dev", role = "Viewer" });
+        Assert.Equal(HttpStatusCode.NoContent, add.StatusCode);
+
+        var list = await guest.GetFromJsonAsync<JsonElement[]>("/api/projects");
+        Assert.Equal([invited], list!.Select(p => p.GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/projects/{other}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Archived_project_is_read_only()
+    {
+        var owner = await app.SignUpAsync("Arc Owner", "arc@arc.dev", "Arc Org");
+        var id = await TestApp.CreateProjectAsync(owner, "Old app", "OLD");
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync($"/api/projects/{id}/archive", new { confirmKey = "NOPE" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync($"/api/projects/{id}/archive", new { confirmKey = "old" })).StatusCode);
+
+        var edit = await owner.PutAsJsonAsync($"/api/projects/{id}",
+            new { name = "Renamed", key = "OLD", sprintLengthWeeks = 2, estimates = "PointsOnly", visibility = "Org" });
+        Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/projects/{id}")).StatusCode);
+
+        // Deleting for good waits 30 days after archiving.
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.DeleteAsync($"/api/projects/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/projects/{id}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/projects/{id}",
+            new { name = "Renamed", key = "OLD", sprintLengthWeeks = 2, estimates = "PointsOnly", visibility = "Org" })).StatusCode);
+    }
+}

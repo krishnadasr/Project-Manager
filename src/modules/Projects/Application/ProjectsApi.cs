@@ -1,0 +1,107 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Orgs.Domain;
+using Platform;
+using Projects.Domain;
+using Projects.Infrastructure;
+
+namespace Projects.Application;
+
+public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, int Position, int? WipLimit);
+
+/// <summary>Public face of Projects for other modules (Tickets).</summary>
+public interface IProjectsApi
+{
+    /// <summary>Live statuses in board order.</summary>
+    Task<IReadOnlyList<StatusInfo>> GetStatusesAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>Resolves a current or former key (MA-142 keeps working after a rename).</summary>
+    Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default);
+
+    /// <summary>User ids of joined members (assignee must be one of them).</summary>
+    Task<IReadOnlyList<Guid>> GetMemberUserIdsAsync(Guid projectId, CancellationToken ct = default);
+}
+
+internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
+{
+    public async Task<ProjectAccess?> GetAsync(Guid projectId, CancellationToken ct = default)
+    {
+        var orgRole = await me.GetOrgRoleAsync(ct);
+        if (orgRole is not { } role)
+        {
+            return null;
+        }
+
+        // Global query filter: a project of another org is simply not found.
+        var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId, ct);
+        if (project is null)
+        {
+            return null;
+        }
+
+        var userId = me.UserId;
+        var projectRole = await db.Members.Where(m => m.ProjectId == projectId && m.UserId == userId)
+            .Select(m => (ProjectRole?)m.Role).FirstOrDefaultAsync(ct);
+        var perms = Permissions.ForProject(role, projectRole, project.Visibility == Visibility.Org, project.ArchivedAt is not null);
+        return perms.Count == 0 ? null : new ProjectAccess(project.Id, project.Key, project.Name, project.ArchivedAt is not null, role, projectRole, perms);
+    }
+
+    public async Task<IReadOnlyList<StatusInfo>> GetStatusesAsync(Guid projectId, CancellationToken ct = default) =>
+        await db.Statuses.Where(s => s.ProjectId == projectId && s.DeletedAt == null).OrderBy(s => s.Position)
+            .Select(s => new StatusInfo(s.Id, s.Name, s.Category, s.Position, s.WipLimit)).ToListAsync(ct);
+
+    public async Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default)
+    {
+        var k = key.ToUpperInvariant();
+        return await db.Keys.Where(x => x.Key == k).Select(x => (Guid?)x.ProjectId).FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetMemberUserIdsAsync(Guid projectId, CancellationToken ct = default) =>
+        await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).Select(m => m.UserId!.Value).ToListAsync(ct);
+
+    public static bool IsValidKey(string key) => KeyPattern().IsMatch(key);
+
+    /// <summary>"Mobile app" → MA, "Payments" → PAY; adds 2, 3 … until unused in this org (old keys count).</summary>
+    public static async Task<string> SuggestKeyAsync(ProjectsDbContext db, string name, CancellationToken ct)
+    {
+        var words = Regex.Split(name.ToUpperInvariant(), "[^A-Z0-9]+").Where(w => w.Length > 0 && char.IsLetter(w[0])).ToArray();
+        var stem = words.Length switch
+        {
+            0 => "PRJ",
+            1 => words[0][..Math.Min(3, words[0].Length)],
+            _ => string.Concat(words.Take(4).Select(w => w[0])),
+        };
+        if (stem.Length < 2)
+        {
+            stem += "P";
+        }
+
+        var taken = (await db.Keys.Where(k => k.Key.StartsWith(stem)).Select(k => k.Key).ToListAsync(ct)).ToHashSet();
+        var key = stem;
+        for (var n = 2; taken.Contains(key); n++)
+        {
+            key = $"{stem}{n}";
+        }
+
+        return key;
+    }
+
+    [GeneratedRegex("^[A-Z][A-Z0-9]{1,9}$")]
+    private static partial Regex KeyPattern();
+}
+
+/// <summary>Someone accepted an org invite: link the pending project seats that were invited by their email.</summary>
+internal sealed class BindPendingMembers(ProjectsDbContext db) : IOutboxHandler<MemberJoined>
+{
+    public async Task HandleAsync(MemberJoined message, Guid messageId, CancellationToken ct)
+    {
+        var pending = await db.Members.Where(m => m.UserId == null && m.Email == message.Email).ToListAsync(ct);
+        foreach (var m in pending)
+        {
+            m.UserId = message.UserId;
+            m.Name = message.Name;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
