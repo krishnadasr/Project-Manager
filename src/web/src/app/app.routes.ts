@@ -44,7 +44,8 @@ export const routes: Routes = [
       { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
       { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
       { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
-      soon('more', 'More'),
+      { path: 'more', title: 'More', loadComponent: () => import('./features/more/more').then((m) => m.More) },
+      soon('search', 'Search'),
       ...(isDevMode()
         ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
         : []),
