@@ -1,0 +1,12 @@
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+node_modules/
+dist/
+.angular/
+coverage/
+.env
+appsettings.Production.json
+graphify-out/

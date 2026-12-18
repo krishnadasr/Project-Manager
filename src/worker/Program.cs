@@ -1,0 +1,50 @@
+using Orgs;
+using Platform;
+using Projects;
+using Tickets;
+
+var builder = Host.CreateApplicationBuilder(args);
+var db = builder.Configuration.GetConnectionString("Db")
+    ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
+
+// Module services expect it; outside a request it simply has no user.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddPlatform();
+builder.Services.AddOrgsModule(db);
+builder.Services.AddProjectsModule(db);
+builder.Services.AddTicketsModule(db);
+builder.Services.AddHostedService<OutboxWorker>();
+
+await builder.Build().RunAsync();
+
+internal sealed partial class OutboxWorker(IServiceProvider services, ILogger<OutboxWorker> log) : BackgroundService
+{
+    private static readonly TimeSpan Idle = TimeSpan.FromSeconds(2);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var handled = await OutboxProcessor.DrainAsync(services, stoppingToken);
+                if (handled > 0)
+                {
+                    LogProcessed(handled);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(ex);
+            }
+
+            await Task.Delay(Idle, stoppingToken);
+        }
+    }
+
+    [LoggerMessage(LogLevel.Information, "Outbox: processed {Count} messages")]
+    private partial void LogProcessed(int count);
+
+    [LoggerMessage(LogLevel.Error, "Outbox poll failed")]
+    private partial void LogFailed(Exception ex);
+}

@@ -1,0 +1,284 @@
+using System.ComponentModel.DataAnnotations;
+using Accounts.Application;
+using Accounts.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Orgs.Application;
+using Platform;
+
+namespace Accounts.Endpoints;
+
+public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms);
+public sealed record SignInRequest(string Email, string Password, bool Remember = true);
+public sealed record EmailRequest(string Email);
+public sealed record VerifyRequest(Guid UserId, string Token);
+public sealed record ResetRequest(string Email, string Token, string Password);
+public sealed record AcceptInviteRequest(string? Name, string Password);
+
+public static class AuthEndpoints
+{
+    public const string RateLimitPolicy = "auth";
+
+    public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
+    {
+        var auth = app.MapGroup("/api/auth");
+        auth.MapPost("/signup", SignUp).RequireRateLimiting(RateLimitPolicy);
+        auth.MapPost("/verify-email", Verify).RequireRateLimiting(RateLimitPolicy);
+        auth.MapPost("/resend-verification", Resend).RequireRateLimiting(RateLimitPolicy);
+        auth.MapPost("/signin", SignIn).RequireRateLimiting(RateLimitPolicy);
+        auth.MapPost("/signout", async (SignInManager<AppUser> signIn) =>
+        {
+            await signIn.SignOutAsync();
+            return Results.NoContent();
+        });
+        auth.MapPost("/forgot-password", Forgot).RequireRateLimiting(RateLimitPolicy);
+        auth.MapPost("/reset-password", Reset).RequireRateLimiting(RateLimitPolicy);
+        auth.MapGet("/me", Me);
+
+        app.MapGet("/api/invites/{token}", GetInvite).RequireRateLimiting(RateLimitPolicy);
+        app.MapPost("/api/invites/{token}/accept", AcceptInvite).RequireRateLimiting(RateLimitPolicy);
+    }
+
+    private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users, IOrgsApi orgs, IEmailSender email, IConfiguration config, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Length > 100)
+        {
+            errors["name"] = ["Enter your name."];
+        }
+
+        if (!IsEmail(req.Email))
+        {
+            errors["email"] = ["Enter a valid email address."];
+        }
+
+        if (string.IsNullOrWhiteSpace(req.OrgName) || req.OrgName.Length > 100)
+        {
+            errors["orgName"] = ["Name your organization."];
+        }
+
+        if (!req.AcceptTerms)
+        {
+            errors["acceptTerms"] = ["Please accept the Terms and Privacy Policy."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var address = req.Email.Trim().ToLowerInvariant();
+        if (await users.FindByEmailAsync(address) is not null)
+        {
+            return Results.Problem(statusCode: 409, type: "email-taken", title: "This email is already registered. Sign in instead?");
+        }
+
+        var user = new AppUser { Id = Guid.CreateVersion7(), UserName = address, Email = address, DisplayName = req.Name.Trim() };
+        var created = await users.CreateAsync(user, req.Password);
+        if (!created.Succeeded)
+        {
+            return IdentityProblem(created, "password");
+        }
+
+        try
+        {
+            user.LastOrgId = await orgs.CreateOrgWithOwnerAsync(user.Id, user.DisplayName, address, req.OrgName, ct);
+            await users.UpdateAsync(user);
+        }
+        catch
+        {
+            await users.DeleteAsync(user); // compensate: no account without its org
+            throw;
+        }
+
+        await SendVerificationAsync(user, users, email, config, ct);
+        return Results.Accepted(value: new { email = address });
+    }
+
+    private static async Task<IResult> Verify(VerifyRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    {
+        var user = await users.FindByIdAsync(req.UserId.ToString());
+        if (user is null || !(await users.ConfirmEmailAsync(user, req.Token)).Succeeded)
+        {
+            return Results.Problem(statusCode: 400, title: "This link is invalid or has expired. Ask for a new one.");
+        }
+
+        await signIn.SignInAsync(user, isPersistent: true);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Resend(EmailRequest req, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
+    {
+        if (IsEmail(req.Email) && await users.FindByEmailAsync(req.Email.Trim()) is { EmailConfirmed: false } user)
+        {
+            await SendVerificationAsync(user, users, email, config, ct);
+        }
+
+        return Results.Accepted(); // same answer either way: no account probing
+    }
+
+    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    {
+        var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
+        if (user is null)
+        {
+            return WrongCredentials();
+        }
+
+        var result = await signIn.PasswordSignInAsync(user, req.Password, req.Remember, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            return Results.NoContent();
+        }
+
+        if (result.IsLockedOut)
+        {
+            return Results.Problem(statusCode: 423, type: "locked-out", title: "Too many failed attempts. Try again in 15 minutes or reset your password.");
+        }
+
+        return result.IsNotAllowed
+            ? Results.Problem(statusCode: 403, type: "email-not-verified", title: "Verify your email first. We can send the link again.")
+            : WrongCredentials();
+    }
+
+    private static async Task<IResult> Forgot(EmailRequest req, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
+    {
+        if (IsEmail(req.Email) && await users.FindByEmailAsync(req.Email.Trim()) is { EmailConfirmed: true } user)
+        {
+            var token = await users.GeneratePasswordResetTokenAsync(user);
+            var link = $"{AppUrls.Base(config)}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
+            await email.SendAsync(user.Email!, $"Reset your {Brand.Name} password",
+                $"Reset your password: {link}\n\nThe link works for 30 minutes. If you didn't ask for this, ignore this email.", ct);
+        }
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> Reset(ResetRequest req, UserManager<AppUser> users)
+    {
+        var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
+        if (user is null)
+        {
+            return Results.Problem(statusCode: 400, title: "This link is invalid or has expired. Ask for a new one.");
+        }
+
+        var result = await users.ResetPasswordAsync(user, req.Token, req.Password);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(e => e.Code == "InvalidToken")
+                ? Results.Problem(statusCode: 400, title: "This link is invalid or has expired. Ask for a new one.")
+                : IdentityProblem(result, "password");
+        }
+
+        await users.ResetAccessFailedCountAsync(user);
+        await users.SetLockoutEndDateAsync(user, null);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Me(ICurrentUser me, UserManager<AppUser> users, IOrgsApi orgs, CancellationToken ct)
+    {
+        if (!me.IsAuthenticated || await users.FindByIdAsync(me.UserId.ToString()) is not { } user)
+        {
+            return Results.Problem(statusCode: 401, title: "Sign in first.");
+        }
+
+        var role = await me.GetOrgRoleAsync(ct);
+        return Results.Ok(new
+        {
+            userId = user.Id,
+            name = user.DisplayName,
+            email = user.Email,
+            orgId = role is null ? (Guid?)null : me.OrgId,
+            orgName = role is null ? null : await orgs.GetOrgNameAsync(ct),
+            orgRole = role,
+            permissions = role is { } r ? Permissions.Org[r] : [],
+        });
+    }
+
+    private static async Task<IResult> GetInvite(string token, IOrgsApi orgs, UserManager<AppUser> users, CancellationToken ct)
+    {
+        var invite = await orgs.GetInviteAsync(token, ct);
+        return invite is null
+            ? Results.Problem(statusCode: 404, title: "This invite link is not valid.")
+            : Results.Ok(new
+            {
+                invite.OrgName,
+                invite.Email,
+                invite.Role,
+                invite.InvitedBy,
+                invite.IsPending,
+                accountExists = await users.FindByEmailAsync(invite.Email) is not null,
+            });
+    }
+
+    private static async Task<IResult> AcceptInvite(
+        string token, AcceptInviteRequest req, IOrgsApi orgs, UserManager<AppUser> users, SignInManager<AppUser> signIn, CancellationToken ct)
+    {
+        var invite = await orgs.GetInviteAsync(token, ct);
+        if (invite is null || !invite.IsPending)
+        {
+            return Expired(invite);
+        }
+
+        var user = await users.FindByEmailAsync(invite.Email);
+        var isNew = user is null;
+        if (user is null)
+        {
+            if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Length > 100)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Enter your name."] });
+            }
+
+            // The invite link proves the address, so the account starts verified.
+            user = new AppUser { Id = Guid.CreateVersion7(), UserName = invite.Email, Email = invite.Email, EmailConfirmed = true, DisplayName = req.Name.Trim() };
+            var created = await users.CreateAsync(user, req.Password);
+            if (!created.Succeeded)
+            {
+                return IdentityProblem(created, "password");
+            }
+        }
+        else if (!(await signIn.CheckPasswordSignInAsync(user, req.Password, lockoutOnFailure: true)).Succeeded)
+        {
+            return Results.Problem(statusCode: 401, title: "That password doesn't match your existing account.");
+        }
+
+        var (outcome, orgId) = await orgs.AcceptInviteAsync(token, user.Id, user.DisplayName, ct);
+        if (outcome != AcceptOutcome.Joined)
+        {
+            if (isNew)
+            {
+                await users.DeleteAsync(user);
+            }
+
+            return outcome == AcceptOutcome.LimitReached
+                ? Results.Problem(statusCode: 409, type: "plan-limit", title: "This organization is full on the Free plan. Ask an admin to upgrade.")
+                : Expired(invite);
+        }
+
+        user.LastOrgId = orgId;
+        await users.UpdateAsync(user);
+        await signIn.SignInAsync(user, isPersistent: true);
+        return Results.NoContent();
+    }
+
+    private static async Task SendVerificationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
+    {
+        var token = await users.GenerateEmailConfirmationTokenAsync(user);
+        var link = $"{AppUrls.Base(config)}/verify-email?userId={user.Id}&token={Uri.EscapeDataString(token)}";
+        await email.SendAsync(user.Email!, $"Verify your email for {Brand.Name}",
+            $"Hi {user.DisplayName},\n\nConfirm your email to finish creating your workspace: {link}\n\nThe link works for 24 hours.", ct);
+    }
+
+    private static IResult Expired(InviteInfo? invite) => Results.Problem(statusCode: 410, type: "invite-expired",
+        title: invite is null ? "This invite link is not valid." : $"This invite has expired. Ask {invite.InvitedBy} for a new one.");
+
+    private static IResult WrongCredentials() => Results.Problem(statusCode: 401, title: "Email or password is wrong.");
+
+    private static IResult IdentityProblem(IdentityResult result, string field) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = result.Errors.Select(e => e.Description).ToArray() });
+
+    private static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && new EmailAddressAttribute().IsValid(value);
+}

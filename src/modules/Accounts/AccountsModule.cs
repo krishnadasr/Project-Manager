@@ -1,0 +1,60 @@
+using Accounts.Application;
+using Accounts.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Accounts;
+
+public static class AccountsModule
+{
+    public static IServiceCollection AddAccountsModule(this IServiceCollection services, string connectionString)
+    {
+        services.AddDbContext<AccountsDbContext>(o => o.UseNpgsql(connectionString,
+            n => n.MigrationsHistoryTable("__ef_migrations", AccountsDbContext.SchemaName)));
+
+        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        services.AddAuthorization();
+        services.AddIdentityCore<AppUser>(o =>
+            {
+                o.User.RequireUniqueEmail = true;
+                o.SignIn.RequireConfirmedEmail = true;
+                o.Password.RequiredLength = 12; // canvas: "At least 12 characters"; no composition rules (NIST 800-63B)
+                o.Password.RequireDigit = false;
+                o.Password.RequireLowercase = false;
+                o.Password.RequireUppercase = false;
+                o.Password.RequireNonAlphanumeric = false;
+                o.Lockout.MaxFailedAccessAttempts = 5;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                o.Lockout.AllowedForNewUsers = true;
+                o.Tokens.PasswordResetTokenProvider = ResetTokenProvider.ProviderName;
+            })
+            .AddEntityFrameworkStores<AccountsDbContext>()
+            .AddSignInManager()
+            .AddClaimsPrincipalFactory<OrgClaimsFactory>()
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<ResetTokenProvider>(ResetTokenProvider.ProviderName);
+
+        services.ConfigureApplicationCookie(o =>
+        {
+            o.Cookie.Name = "pm.auth";
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = SameSiteMode.Lax;
+            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest; // https everywhere outside localhost
+            o.ExpireTimeSpan = TimeSpan.FromDays(14);
+            o.SlidingExpiration = true;
+            // An API answers 401/403; the SPA decides where to go.
+            o.Events.OnRedirectToLogin = ctx => Status(ctx.Response, 401);
+            o.Events.OnRedirectToAccessDenied = ctx => Status(ctx.Response, 403);
+        });
+
+        return services;
+    }
+
+    private static Task Status(HttpResponse response, int code)
+    {
+        response.StatusCode = code;
+        return Task.CompletedTask;
+    }
+}

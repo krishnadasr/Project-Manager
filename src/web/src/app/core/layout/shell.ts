@@ -1,0 +1,58 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../auth/auth.service';
+import { BRAND } from '../brand';
+import { ThemeService } from '../theme/theme.service';
+import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
+import { Avatar } from '../../shared/ui/avatar-badge';
+import { Button, Field } from '../../shared/ui/button';
+import { Icon, IconName } from '../../shared/ui/icon';
+import { Overlays } from '../../shared/ui/overlays';
+import { ToastHost } from '../../shared/ui/toast';
+
+interface NavItem {
+  path: string;
+  label: string;
+  icon: IconName;
+}
+
+const NAV: NavItem[] = [
+  { path: '/my-day', label: 'My Day', icon: 'myDay' },
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { path: '/projects', label: 'Projects', icon: 'projects' },
+  { path: '/board', label: 'Board', icon: 'board' },
+  { path: '/backlog', label: 'Backlog and sprints', icon: 'backlog' },
+  { path: '/releases', label: 'Releases', icon: 'releases' },
+  { path: '/qa', label: 'QA', icon: 'qa' },
+  { path: '/drive', label: 'Drive', icon: 'drive' },
+  { path: '/workload', label: 'Workload', icon: 'workload' },
+  { path: '/timesheet', label: 'Timesheet', icon: 'timesheet' },
+];
+
+/** App frame from the canvas: glass left nav, top bar, Pulse strip; mobile (<768px) gets the bottom tab bar. */
+@Component({
+  selector: 'app-shell',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Field, Icon, ToastHost],
+  styleUrl: './shell.scss',
+  templateUrl: './shell.html',
+})
+export class Shell {
+  protected readonly brand = BRAND;
+  protected readonly nav = NAV;
+  protected readonly theme = inject(ThemeService);
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly overlays = inject(Overlays);
+
+  protected async signOut(): Promise<void> {
+    await this.auth.signOut();
+    await this.router.navigateByUrl('/sign-in');
+  }
+
+  protected newTicket(): void {
+    // Lazy: the dialog's code loads only when someone creates a ticket.
+    void import('../../features/tickets/create-ticket').then(({ CreateTicket }) => this.overlays.openDialog(CreateTicket, {}, 'New ticket'));
+  }
+}
