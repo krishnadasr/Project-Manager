@@ -14,6 +14,23 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace Tickets.Endpoints;
 
+/// <summary>New ticket form.</summary>
+/// <param name="Type">Ticket type.</param>
+/// <param name="Title">Ticket title.</param>
+/// <param name="Description">Optional description.</param>
+/// <param name="StatusId">Starting status; null = first.</param>
+/// <param name="AssigneeUserId">Assignee.</param>
+/// <param name="Priority">Priority; null = Medium.</param>
+/// <param name="Points">Story points.</param>
+/// <param name="Hours">Estimated hours.</param>
+/// <param name="Labels">Labels.</param>
+/// <param name="DueDate">Due date.</param>
+/// <param name="ParentId">Parent ticket, for sub-tasks.</param>
+/// <param name="Steps">Bug: steps to reproduce.</param>
+/// <param name="Expected">Bug: what should happen.</param>
+/// <param name="Actual">Bug: what happens instead.</param>
+/// <param name="Environment">Bug: where it happens.</param>
+/// <param name="Severity">Bug: how bad it is.</param>
 public sealed record CreateTicketRequest(
     TicketType Type, string Title, string? Description, Guid? StatusId, Guid? AssigneeUserId, Priority? Priority,
     decimal? Points, decimal? Hours, string[]? Labels, DateOnly? DueDate, Guid? ParentId,
@@ -521,6 +538,9 @@ public static class TicketEndpoints
         return t is null ? null : (t, project);
     }
 
+    /// <summary>QA result.</summary>
+    /// <param name="Result">"Pass" or "Fail".</param>
+    /// <param name="Note">Why it failed.</param>
     public sealed record QaRequest(string? Result, string? Note);
 
     /// <summary>FR-7 QA states: a ticket in Ready for QA passes (→ first Done status) or fails (→ In progress, note required).</summary>

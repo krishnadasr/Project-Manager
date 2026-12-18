@@ -2,18 +2,27 @@ namespace Platform;
 
 public enum OrgRole
 {
+    /// <summary>Full control, including deleting projects for good.</summary>
     Owner,
+    /// <summary>Manages members and every project.</summary>
     Admin,
+    /// <summary>Regular member: sees org-visible projects, works in their own.</summary>
     Member,
+    /// <summary>Sees only projects they are added to.</summary>
     Guest,
 }
 
 public enum ProjectRole
 {
+    /// <summary>Runs the project: settings, members, workflow.</summary>
     ProjectManager,
+    /// <summary>Assigns and moves any ticket, runs QA.</summary>
     TeamLead,
+    /// <summary>Works on tickets; moves only their own.</summary>
     Developer,
+    /// <summary>Like Developer, plus QA pass/fail.</summary>
     Tester,
+    /// <summary>Read-only.</summary>
     Viewer,
 }
 
@@ -24,27 +33,46 @@ public enum ProjectRole
 public static class Permissions
 {
     // Org level
+    /// <summary>See the org member list.</summary>
     public const string OrgMembersView = "org.members.view";
+    /// <summary>Invite people to the org.</summary>
     public const string OrgMembersInvite = "org.members.invite";
+    /// <summary>Change members' roles and manager lines.</summary>
     public const string OrgMembersManage = "org.members.manage";
+    /// <summary>Create projects.</summary>
     public const string ProjectCreate = "project.create";
+    /// <summary>See every project, even private ones.</summary>
     public const string ProjectViewAll = "project.view.all";
+    /// <summary>Delete an archived project for good.</summary>
     public const string ProjectDeleteForGood = "project.delete";
 
     // Project level
+    /// <summary>Open the project.</summary>
     public const string ProjectView = "project.view";
+    /// <summary>Edit project settings and workflow.</summary>
     public const string ProjectSettingsEdit = "project.settings.edit";
+    /// <summary>Add, remove and change project members.</summary>
     public const string ProjectMembersManage = "project.members.manage";
+    /// <summary>Archive and restore the project.</summary>
     public const string ProjectArchive = "project.archive";
+    /// <summary>Create tickets.</summary>
     public const string TicketCreate = "ticket.create";
+    /// <summary>Edit ticket fields and comment.</summary>
     public const string TicketEdit = "ticket.edit";
+    /// <summary>Assign tickets to anyone in the project.</summary>
     public const string TicketAssignAny = "ticket.assign.any";
+    /// <summary>Assign tickets to yourself.</summary>
     public const string TicketAssignSelf = "ticket.assign.self";
+    /// <summary>Move any ticket between statuses.</summary>
     public const string TicketTransitionAny = "ticket.transition.any";
+    /// <summary>Move tickets assigned to you.</summary>
     public const string TicketTransitionOwn = "ticket.transition.own";
+    /// <summary>Delete tickets.</summary>
     public const string TicketDelete = "ticket.delete";
+    /// <summary>Pass or fail tickets in QA.</summary>
     public const string TicketQa = "ticket.qa";
 
+    /// <summary>Permissions each org role has.</summary>
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
     {
         [OrgRole.Owner] = [OrgMembersView, OrgMembersInvite, OrgMembersManage, ProjectCreate, ProjectViewAll, ProjectDeleteForGood],
@@ -54,9 +82,11 @@ public static class Permissions
         [OrgRole.Guest] = [],
     };
 
+    /// <summary>Every project permission that changes something.</summary>
     private static readonly string[] Write =
         [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa];
 
+    /// <summary>Permissions each project role has.</summary>
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>
     {
         [ProjectRole.ProjectManager] = [ProjectView, .. Write],

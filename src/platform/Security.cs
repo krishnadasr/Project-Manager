@@ -9,9 +9,13 @@ namespace Platform;
 /// <summary>The signed-in user and their role in the current org (loaded from the database each request).</summary>
 public interface ICurrentUser
 {
+    /// <summary>Signed-in user's id (Guid.Empty when signed out).</summary>
     Guid UserId { get; }
+    /// <summary>Org the user is working in.</summary>
     Guid OrgId { get; }
+    /// <summary>Display name.</summary>
     string Name { get; }
+    /// <summary>True when signed in.</summary>
     bool IsAuthenticated { get; }
 
     /// <summary>The user's role in the current org. Null when they are not (or no longer) a member.</summary>
@@ -19,6 +23,14 @@ public interface ICurrentUser
     Task<OrgRole?> GetOrgRoleAsync(CancellationToken ct = default);
 }
 
+/// <summary>The current user's access to one project.</summary>
+/// <param name="ProjectId">The project.</param>
+/// <param name="Key">Project key, e.g. "MA".</param>
+/// <param name="Name">Project name.</param>
+/// <param name="IsArchived">True when archived (read-only).</param>
+/// <param name="OrgRole">The user's org role.</param>
+/// <param name="Role">Their project role, if a member.</param>
+/// <param name="Permissions">Effective permission names.</param>
 public sealed record ProjectAccess(Guid ProjectId, string Key, string Name, bool IsArchived, OrgRole OrgRole, ProjectRole? Role, IReadOnlySet<string> Permissions)
 {
     /// <summary>True when the user has this project permission.</summary>

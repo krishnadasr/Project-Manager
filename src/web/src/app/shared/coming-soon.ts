@@ -14,6 +14,8 @@ import { Card } from './ui/card';
   `,
 })
 export class ComingSoon {
+  /** Page name. */
   readonly title = input('');
+  /** When it arrives. */
   readonly when = input('soon');
 }

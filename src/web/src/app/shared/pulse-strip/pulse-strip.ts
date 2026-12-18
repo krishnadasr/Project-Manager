@@ -5,6 +5,7 @@ import { Pulse, WorkApi } from '../../core/api/work';
 import { NotificationsService } from '../../core/notifications/notifications.service';
 import { Icon } from '../ui/icon';
 
+/** localStorage key for the collapsed state. */
 const KEY = 'pm.pulse.collapsed';
 
 /** Collapsible Pulse strip under the top bar (FR-8.1): live counts across the projects you can see. */
@@ -40,7 +41,9 @@ const KEY = 'pm.pulse.collapsed';
   `,
 })
 export class PulseStrip {
+  /** My Day and Pulse API client. */
   private readonly api = inject(WorkApi);
+  /** Loaded counts; null until first load. */
   private readonly pulse = signal<Pulse | null>(null);
   // shortcut: "Projects at risk" / "On track" need the health score (January); only real counts show until then.
   protected readonly items = computed(() => {
@@ -53,6 +56,7 @@ export class PulseStrip {
         ]
       : [];
   });
+  /** True when the strip is collapsed. */
   protected readonly collapsed = signal(localStorage.getItem(KEY) === '1');
 
   /** Reloads the counts on every navigation and on each live notification. */

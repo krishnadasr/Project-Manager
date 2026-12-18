@@ -62,13 +62,21 @@ interface InviteView {
   `,
 })
 export class AcceptInvite implements OnInit {
+  /** Token from the email link (query param). */
   readonly token = input('');
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Name (new accounts) and password. */
   protected readonly form = inject(FormBuilder).nonNullable.group({ name: [''], password: ['', Validators.required] });
+  /** The invite being accepted; null while loading. */
   protected readonly invite = signal<InviteView | null>(null);
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
   /** Loads the invite behind the link (or shows it expired). */

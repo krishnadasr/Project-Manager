@@ -65,18 +65,25 @@ import { Button } from '../../shared/ui/button';
   `,
 })
 export class Profile {
+  /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
+  /** Light/dark theme. */
   protected readonly theme = inject(ThemeService);
+  /** Glass strength settings. */
   protected readonly glass = inject(GlassService);
+  /** Glass presets. */
   protected readonly presets = GLASS_PRESETS;
+  /** Theme options. */
   protected readonly themes: { id: Theme; label: string }[] = [
     { id: 'light', label: 'Light' },
     { id: 'dark', label: 'Dark' },
   ];
+  /** The two glass sliders. */
   protected readonly kinds: { id: GlassKind; label: string }[] = [
     { id: 'cards', label: 'Cards' },
     { id: 'buttons', label: 'Buttons' },
   ];
+  /** Name of the preset matching the current levels; null for custom. */
   protected readonly preset = computed(
     () => GLASS_PRESETS.find((p) => p.cards === this.glass.cards() && p.buttons === this.glass.buttons())?.name ?? null,
   );

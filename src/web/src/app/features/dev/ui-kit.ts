@@ -19,6 +19,7 @@ import { Toasts } from '../../shared/ui/toast';
   `,
 })
 class DemoOverlay {
+  /** This demo dialog, to close it. */
   protected readonly ref = inject(DialogRef);
 }
 
@@ -84,7 +85,10 @@ class DemoOverlay {
   `,
 })
 export class UiKit {
+  /** Opens dialogs and side panels. */
   protected readonly overlays = inject(Overlays);
+  /** Shows toast messages. */
   protected readonly toasts = inject(Toasts);
+  /** Demo dialog component. */
   protected readonly demo = DemoOverlay;
 }

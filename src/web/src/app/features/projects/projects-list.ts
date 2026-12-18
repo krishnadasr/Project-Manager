@@ -117,16 +117,27 @@ import { ProjectRow, ProjectsApi } from './projects.api';
   `,
 })
 export class ProjectsList implements OnInit {
+  /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
+  /** Projects API client. */
   private readonly api = inject(ProjectsApi);
+  /** Tickets API client. */
   private readonly ticketsApi = inject(TicketsApi);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Every loaded project. */
   private readonly all = signal<ProjectRow[]>([]);
+  /** True once the first load has finished. */
   protected readonly loaded = signal(false);
+  /** True to show archived projects. */
   protected readonly archived = signal(false);
+  /** Search text (name or key). */
   protected readonly filter = signal('');
+  /** Open tickets per project id. */
   protected readonly openCounts = signal<Record<string, number>>({});
+  /** Projects that match the search. */
   protected readonly rows = computed(() => {
     const f = this.filter().trim().toLowerCase();
     return f ? this.all().filter((p) => p.name.toLowerCase().includes(f) || p.key.toLowerCase().includes(f)) : this.all();

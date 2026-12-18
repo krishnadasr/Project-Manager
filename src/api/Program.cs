@@ -17,7 +17,9 @@ using Projects.Endpoints;
 using Tickets;
 using Tickets.Endpoints;
 
+// Host builder: configuration, services and logging.
 var builder = WebApplication.CreateBuilder(args);
+// PostgreSQL connection string shared by every module.
 var db = builder.Configuration.GetConnectionString("Db")
     ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
 
@@ -33,6 +35,7 @@ builder.Services.AddCommentsModule(db);
 builder.Services.AddNotificationsModule(db);
 builder.Services.AddNotificationsRealtime(db);
 
+// Sign-in/sign-up requests allowed per client per minute.
 var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
 {
@@ -54,6 +57,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 
+// The built web app: middleware and endpoints are added to it below.
 var app = builder.Build();
 
 app.UseForwardedHeaders();

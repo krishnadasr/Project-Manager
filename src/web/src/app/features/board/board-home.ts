@@ -23,7 +23,9 @@ import { LAST_PROJECT_KEY } from './project-board';
   `,
 })
 export class BoardHome {
+  /** True when there is no project to open. */
   protected readonly empty = signal(false);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
 
   /** Opens the last-used project's board, else the first; shows the empty state if none. */

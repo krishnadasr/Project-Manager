@@ -11,10 +11,13 @@ namespace Platform;
 /// </summary>
 public abstract class ModuleDbContext(DbContextOptions options, ITenantContext tenant) : DbContext(options), IOutbox
 {
+    /// <summary>PostgreSQL schema of the module, e.g. "tickets".</summary>
     public abstract string Schema { get; }
 
+    /// <summary>The module's outbox table.</summary>
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    /// <summary>Queue events that commit with this context's changes.</summary>
     public IOutbox Outbox => this;
 
     /// <summary>Read by EF on every query (context members are parameterised), so one cached model serves all orgs.</summary>

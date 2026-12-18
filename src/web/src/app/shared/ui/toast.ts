@@ -9,7 +9,9 @@ export interface ToastItem {
 
 @Injectable({ providedIn: 'root' })
 export class Toasts {
+  /** Toasts on screen. */
   readonly items = signal<ToastItem[]>([]);
+  /** Last toast id given out. */
   private next = 0;
 
   /**
@@ -51,5 +53,6 @@ export class Toasts {
   `,
 })
 export class ToastHost {
+  /** Shows toast messages. */
   protected readonly toasts = inject(Toasts);
 }

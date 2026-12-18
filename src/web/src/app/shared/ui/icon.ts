@@ -86,8 +86,12 @@ const parse = (spec: string): Shape[] =>
   `,
 })
 export class Icon {
+  /** Icon to draw. */
   readonly name = input.required<IconName>();
+  /** Size in px. */
   readonly size = input(18);
+  /** Line width. */
   readonly stroke = input(1.8);
+  /** SVG shapes parsed from the icon's path data. */
   protected readonly shapes = computed(() => parse(ICONS[this.name()]));
 }

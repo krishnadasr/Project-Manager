@@ -23,6 +23,7 @@ interface PendingInvite {
   expired: boolean;
 }
 
+/** Org role → display label. */
 export const ROLE_LABEL: Record<OrgRole, string> = { Owner: 'Owner', Admin: 'Org Admin', Member: 'Member', Guest: 'Guest' };
 
 /** Canvas OrgUsers: "Users and roles" (FR-1.3, FR-1.4, FR-12.1). Owner and Org Admin manage; Members can look. */
@@ -154,22 +155,39 @@ export const ROLE_LABEL: Record<OrgRole, string> = { Owner: 'Owner', Admin: 'Org
   `,
 })
 export class Members implements OnInit {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Org role labels, for the template. */
   protected readonly label = ROLE_LABEL;
+  /** Project role options. */
   protected readonly roles: OrgRole[] = ['Owner', 'Admin', 'Member', 'Guest'];
+  /** Org members. */
   protected readonly members = signal<Member[]>([]);
+  /** Pending invites (empty if the user may not invite). */
   protected readonly invites = signal<PendingInvite[]>([]);
+  /** Project permission table from the server, for the roles grid. */
   protected readonly matrix = signal<{ project: Record<string, string[]> } | null>(null);
+  /** True while the invite form is shown. */
   protected readonly inviteOpen = signal(false);
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Invite form error; null when none. */
   protected readonly inviteError = signal<string | null>(null);
+  /** True when the user may invite people. */
   protected readonly canInvite = computed(() => this.auth.me() !== null && this.auth.can('org.members.invite'));
+  /** True when the user may change roles and managers. */
   protected readonly canManage = computed(() => this.auth.me() !== null && this.auth.can('org.members.manage'));
+  /** Roles the user may invite as (only an Owner can invite an Owner). */
   protected readonly inviteRoles = computed(() => this.roles.filter((r) => r !== 'Owner' || this.auth.me()?.orgRole === 'Owner'));
+  /** Project role names (grid columns). */
   protected readonly projectRoles = computed(() => Object.keys(this.matrix()?.project ?? {}));
+  /** Every project permission (grid rows). */
   protected readonly projectPerms = computed(() => [...new Set(Object.values(this.matrix()?.project ?? {}).flat())]);
+  /** Invite form: email and role. */
   protected readonly invite = inject(FormBuilder).nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     role: ['Member' as OrgRole],

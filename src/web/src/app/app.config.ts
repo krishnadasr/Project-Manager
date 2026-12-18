@@ -10,6 +10,7 @@ import { BRAND } from './core/brand';
 
 @Injectable()
 class BrandTitle extends TitleStrategy {
+  /** Sets the browser tab title. */
   private readonly title = inject(Title);
 
   /**
@@ -22,6 +23,7 @@ class BrandTitle extends TitleStrategy {
   }
 }
 
+/** App-wide providers: HTTP, auth load, router, service worker, titles. */
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),

@@ -9,7 +9,9 @@ import { Injectable, Injector, inject } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class Overlays {
+  /** CDK dialog service. */
   private readonly dialog = inject(Dialog);
+  /** Injector for overlay positioning. */
   private readonly injector = inject(Injector);
 
   /**

@@ -129,23 +129,41 @@ export interface CreateTicketData {
   `,
 })
 export class CreateTicket implements OnInit {
+  /** This dialog, to close it (null when opened as a page). */
   protected readonly ref = inject<DialogRef<string>>(DialogRef, { optional: true });
+  /** Start values when opened as a dialog: project, parent, status. */
   private readonly data = inject<CreateTicketData | null>(DIALOG_DATA, { optional: true });
+  /** Projects API client. */
   private readonly projectsApi = inject(ProjectsApi);
+  /** Tickets API client. */
   private readonly api = inject(TicketsApi);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Parent ticket when creating a sub-task. */
   protected readonly parent = this.data?.parent;
+  /** Priority options. */
   protected readonly priorities = PRIORITIES;
+  /** Severity options. */
   protected readonly severities = SEVERITIES;
+  /** Projects the user may create tickets in. */
   protected readonly projects = signal<ProjectRow[]>([]);
+  /** Statuses of the picked project. */
   protected readonly statuses = signal<Status[]>([]);
+  /** Project members (for assignee and @mentions). */
   protected readonly people = signal<Person[]>([]);
+  /** True once the first load has finished. */
   protected readonly loaded = signal(false);
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** "Create another" ticked: keep the dialog open after saving. */
   protected readonly another = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Description HTML from the rich-text editor. */
   protected description = '';
+  /** New ticket form. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     projectId: [''],
     type: ((this.data?.parent ? 'SubTask' : 'Story') as TicketType),
@@ -163,6 +181,7 @@ export class CreateTicket implements OnInit {
     environment: [''],
     severity: ['Major' as Severity],
   });
+  /** Live form values as a signal. */
   protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   /** Sub-task only when there is a parent; a parent can't be picked here. */
   protected readonly types = computed(() => (this.parent ? TYPES.filter((t) => t.value === 'SubTask') : TYPES.filter((t) => t.value !== 'SubTask')));

@@ -8,7 +8,9 @@ export const THEME_KEY = 'pm.theme';
 /** Personal light/dark switch. The pre-paint script already applied the saved choice; this keeps it in sync. */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
+  /** The <html> element; the "dark" class goes here. */
   private readonly root = inject(DOCUMENT).documentElement;
+  /** Current theme (read from the class set before first paint). */
   readonly theme = signal<Theme>(this.root.classList.contains('dark') ? 'dark' : 'light');
 
   /** Switches between light and dark. */

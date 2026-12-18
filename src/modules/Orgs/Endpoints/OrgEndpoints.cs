@@ -10,6 +10,9 @@ using Platform;
 
 namespace Orgs.Endpoints;
 
+/// <summary>Org invite form.</summary>
+/// <param name="Email">Email address.</param>
+/// <param name="Role">Org role given on joining.</param>
 public sealed record InviteRequest(string Email, OrgRole Role);
 
 public static class OrgEndpoints

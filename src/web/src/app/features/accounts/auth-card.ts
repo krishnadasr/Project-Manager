@@ -36,6 +36,8 @@ import { Icon } from '../../shared/ui/icon';
   `,
 })
 export class AuthCard {
+  /** Product name, for the template. */
   protected readonly brand = BRAND;
+  /** Light/dark theme. */
   protected readonly theme = inject(ThemeService);
 }

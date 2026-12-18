@@ -2,21 +2,42 @@ using Platform;
 
 namespace Orgs.Application;
 
+/// <summary>An org member as other modules see it.</summary>
+/// <param name="UserId">The user's id.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="Email">Email address.</param>
+/// <param name="Role">Org role.</param>
+/// <param name="ReportsToUserId">Their manager, if set.</param>
+/// <param name="JoinedAt">When they joined.</param>
 public sealed record MemberInfo(Guid UserId, string Name, string Email, OrgRole Role, Guid? ReportsToUserId, DateTimeOffset JoinedAt);
 
+/// <summary>An invite as the accept page sees it.</summary>
+/// <param name="InviteId">The invite.</param>
+/// <param name="OrgId">The org.</param>
+/// <param name="OrgName">Org name.</param>
+/// <param name="Email">Email address.</param>
+/// <param name="Role">Org role.</param>
+/// <param name="InvitedBy">Who invited them.</param>
+/// <param name="IsPending">Still unused and not expired.</param>
 public sealed record InviteInfo(Guid InviteId, Guid OrgId, string OrgName, string Email, OrgRole Role, string InvitedBy, bool IsPending);
 
 public enum InviteOutcome
 {
+    /// <summary>Invite created and emailed.</summary>
     Sent,
+    /// <summary>The plan's user limit is reached.</summary>
     LimitReached,
+    /// <summary>That email is already in the org.</summary>
     AlreadyMember,
 }
 
 public enum AcceptOutcome
 {
+    /// <summary>The user joined the org.</summary>
     Joined,
+    /// <summary>Unknown, used or expired invite.</summary>
     Invalid,
+    /// <summary>The plan's user limit is reached.</summary>
     LimitReached,
 }
 

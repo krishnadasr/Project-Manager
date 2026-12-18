@@ -47,8 +47,11 @@ import { AuthCard } from './auth-card';
   `,
 })
 export class SignUp {
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Sign-up fields: name, email, password, workspace, terms, beta code. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.email]],
@@ -57,7 +60,9 @@ export class SignUp {
     inviteCode: [''],
     acceptTerms: [false, Validators.requiredTrue],
   });
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<Problem | null>(null);
 
   /** Checks the form and creates the account and workspace. */

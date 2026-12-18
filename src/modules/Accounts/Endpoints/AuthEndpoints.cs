@@ -11,15 +11,39 @@ using Platform;
 
 namespace Accounts.Endpoints;
 
+/// <summary>Sign-up form.</summary>
+/// <param name="Name">Display name.</param>
+/// <param name="Email">Email address.</param>
+/// <param name="Password">Password.</param>
+/// <param name="OrgName">Name of the new workspace.</param>
+/// <param name="AcceptTerms">Ticked the terms box.</param>
+/// <param name="InviteCode">Private beta code.</param>
 public sealed record SignUpRequest(string Name, string Email, string Password, string OrgName, bool AcceptTerms, string? InviteCode = null);
+/// <summary>Sign-in form.</summary>
+/// <param name="Email">Email address.</param>
+/// <param name="Password">Password.</param>
+/// <param name="Remember">Keep the cookie after the browser closes.</param>
 public sealed record SignInRequest(string Email, string Password, bool Remember = true);
+/// <summary>A request that carries only an email.</summary>
+/// <param name="Email">Email address.</param>
 public sealed record EmailRequest(string Email);
+/// <summary>Values from the verify-email link.</summary>
+/// <param name="UserId">The user's id.</param>
+/// <param name="Token">Token from the email link.</param>
 public sealed record VerifyRequest(Guid UserId, string Token);
+/// <summary>Reset-password form.</summary>
+/// <param name="Email">Email address.</param>
+/// <param name="Token">Token from the email link.</param>
+/// <param name="Password">The new password.</param>
 public sealed record ResetRequest(string Email, string Token, string Password);
+/// <summary>Accept-invite form.</summary>
+/// <param name="Name">Display name (new accounts only).</param>
+/// <param name="Password">Password.</param>
 public sealed record AcceptInviteRequest(string? Name, string Password);
 
 public static class AuthEndpoints
 {
+    /// <summary>Rate-limit policy name used by the auth endpoints.</summary>
     public const string RateLimitPolicy = "auth";
 
     /// <summary>Maps /api/auth/* (sign-up, verify, sign-in/out, reset, me) and the invite endpoints.</summary>

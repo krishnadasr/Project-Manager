@@ -5,7 +5,9 @@ using Platform;
 using Projects;
 using Tickets;
 
+// Host builder: configuration, services and logging.
 var builder = Host.CreateApplicationBuilder(args);
+// PostgreSQL connection string shared by every module.
 var db = builder.Configuration.GetConnectionString("Db")
     ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
 
@@ -23,6 +25,7 @@ await builder.Build().RunAsync();
 
 internal sealed partial class OutboxWorker(IServiceProvider services, ILogger<OutboxWorker> log) : BackgroundService
 {
+    /// <summary>Pause between outbox polls when there is nothing to do.</summary>
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(2);
 
     /// <summary>Drains every outbox, then waits 2 s, until the host stops.</summary>

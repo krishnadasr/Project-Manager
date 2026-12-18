@@ -8,8 +8,11 @@ namespace Accounts.Infrastructure;
 /// <summary>A data-protection key ring entry (signs auth cookies, email-verify and reset tokens).</summary>
 public sealed class DataProtectionKey
 {
+    /// <summary>Row id.</summary>
     public int Id { get; init; }
+    /// <summary>Key name chosen by the framework.</summary>
     public string? FriendlyName { get; init; }
+    /// <summary>The key as XML.</summary>
     public required string Xml { get; init; }
 }
 
