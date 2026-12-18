@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="..\..\src\modules\Projects\Projects.csproj" />
+    <Compile Include="..\TestSupport\*.cs" LinkBase="TestSupport" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

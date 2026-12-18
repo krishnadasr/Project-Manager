@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/api/">
+    <Project Path="src/api/Api.csproj" />
+  </Folder>
+  <Folder Name="/src/modules/">
+    <Project Path="src/modules/Projects/Projects.csproj" />
+  </Folder>
+  <Folder Name="/src/platform/">
+    <Project Path="src/platform/Platform.csproj" />
+  </Folder>
+  <Folder Name="/src/worker/">
+    <Project Path="src/worker/Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Platform.Tests/Platform.Tests.csproj" />
+    <Project Path="tests/Smoke.Security/Smoke.Security.csproj" />
+  </Folder>
+</Solution>
