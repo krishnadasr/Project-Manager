@@ -1,3 +1,5 @@
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Accounts;
@@ -5,6 +7,7 @@ using Accounts.Endpoints;
 using Accounts.Infrastructure;
 using Comments;
 using Comments.Endpoints;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Orgs;
@@ -35,6 +38,19 @@ builder.Services.AddCommentsModule(db);
 builder.Services.AddNotificationsModule(db);
 builder.Services.AddNotificationsRealtime(db);
 
+// Single-container beta (week-3 DECISIONS): the outbox worker runs inside the API instead of its own app.
+if (builder.Configuration.GetValue<bool>("Outbox:RunInApi"))
+{
+    builder.Services.AddHostedService<OutboxWorker>();
+}
+
+// Cloud: the signing-key ring in PostgreSQL is encrypted with a certificate held as a Container Apps secret (base64 PFX).
+if (builder.Configuration["DataProtection:CertificatePfx"] is { Length: > 0 } pfx)
+{
+    builder.Services.AddDataProtection().ProtectKeysWithCertificate(
+        X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(pfx), builder.Configuration["DataProtection:CertificatePassword"]));
+}
+
 // Sign-in/sign-up requests allowed per client per minute.
 var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
@@ -63,14 +79,27 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 
-// The API only serves JSON: no sniffing, no framing, no referrer leaks.
+// The SPA's headers (CSP with the inline-script hashes) come from the same staticwebapp.config.json the build checks,
+// when the image ships the SPA in wwwroot. API responses keep the strict JSON-only policy.
+var spaHeaders = SpaHeaders(app.Environment.WebRootPath);
 app.Use((ctx, next) =>
 {
     var h = ctx.Response.Headers;
     h.XContentTypeOptions = "nosniff";
     h.XFrameOptions = "DENY";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    if (spaHeaders is not null && !ctx.Request.Path.StartsWithSegments("/api"))
+    {
+        foreach (var (name, value) in spaHeaders)
+        {
+            h[name] = value;
+        }
+    }
+    else
+    {
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    }
+
     return next(ctx);
 });
 
@@ -113,10 +142,37 @@ app.MapWorkEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
 
+// Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
+if (spaHeaders is not null)
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = c => c.Context.Response.Headers.CacheControl =
+            c.File.Name is "index.html" or "ngsw.json" or "ngsw-worker.js" or "safety-worker.js" or "worker-basic.min.js" || !(c.File.Name.EndsWith(".js") || c.File.Name.EndsWith(".css"))
+                ? "no-cache" : "public, max-age=31536000, immutable",
+    });
+    app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
+    app.MapFallback("/api/{**rest}", () => Results.Problem(statusCode: 404, title: "Not found."));
+}
+
 await app.RunAsync();
 
 public partial class Program
 {
+    /// <summary>The SPA's global headers from wwwroot/staticwebapp.config.json; null when the SPA is not bundled (dev, tests).</summary>
+    /// <param name="webRoot">The host's wwwroot path (may be null).</param>
+    private static Dictionary<string, string>? SpaHeaders(string? webRoot)
+    {
+        var path = webRoot is null ? null : Path.Combine(webRoot, "staticwebapp.config.json");
+        if (path is null || !File.Exists(path))
+        {
+            return null;
+        }
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        return doc.RootElement.GetProperty("globalHeaders").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+    }
+
     /// <summary>Applies every module's migrations (dev startup, tests, and cloud when Database:MigrateOnStartup is on).</summary>
     /// <param name="services">Root service provider.</param>
     public static async Task MigrateAsync(IServiceProvider services)

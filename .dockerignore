@@ -1,10 +1,14 @@
-# Images build only the .NET hosts; keep host build output, the SPA, secrets and local files out of the context.
+# Keep build output, dependencies, secrets and local files out of the image build context.
 **/bin
 **/obj
 **/node_modules
-src/web
+src/web/dist
+src/web/.angular
+src/web/test-results
+src/web/playwright-report
 tests
 docs
+graphify-out
 .git
 .github
 .claude

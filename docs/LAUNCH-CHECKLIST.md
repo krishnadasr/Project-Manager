@@ -35,36 +35,40 @@ Status on 19 Dec: the code is ready to deploy. **Nothing has been deployed.** Th
 - Signing keys are stored unencrypted in the DB. Wrap them with a Key Vault key (needs the owner's OK for `Azure.Extensions.AspNetCore.DataProtection.Keys`).
 - Npgsql logs a harmless `libgssapi_krb5` message in the Linux container (Kerberos is not used).
 
-## 2. Deploy runbook (Task 6). Prepared, NOT run
+## 2. Deploy runbook: $0 shape (owner goal, 19 Dec; week-3 Task 0). Prepared, NOT run
 
-Order matters: **worker → API (migrates) → SPA.** The `deploy-preview` job in `.github/workflows/ci.yml` already runs in this order. It runs only from `main` with repo variable `DEPLOY_ENABLED=true`.
+One Azure Container App serves the SPA (from `wwwroot`) **and** the API on one origin, so cookie auth and the CSRF header rule (week-1 DECISIONS #26-27) work with no Static Web Apps Standard plan. The outbox worker runs inside it as a hosted service, SignalR stays in-process. The image is built by `src/api/Dockerfile` (Angular build + CSP hash check + API publish with ReadyToRun) and pushed to GitHub Container Registry by the `deploy-preview` job.
 
-1. **Database**: Azure Database for PostgreSQL Flexible Server 17. Database `pm`, an app login, SSL required.
-2. **Key Vault secrets**, referenced as Container Apps secrets / env:
-   - `ConnectionStrings__Db` (API + worker)
-   - `Beta__SignupCodes`: comma-separated beta codes (API)
-   - `App__BaseUrl`: the public SPA URL, used in email links (API + worker)
-3. **API container app**: ingress external, target port 8080, **1 replica (min = max = 1) for the beta** (SignalR without Azure SignalR Service needs a single instance or sticky sessions). Env: `Database__MigrateOnStartup=true`, `ASPNETCORE_ENVIRONMENT=Production`.
-   - Liveness probe: `GET /api/health`
-   - Readiness probe: `GET /api/health/ready` (checks the DB)
-4. **Worker container app**: no ingress, 1 replica, same DB secret.
-5. **SPA**: Static Web Apps **Standard** with the API container app as a **linked backend**, so `/api` stays on the same origin. Cookie auth and the CSRF rule need one origin (Week 1 DECISIONS #27). `staticwebapp.config.json` ships in the build (fallback, cache and security headers).
-6. **HTTPS**: SWA and Container Apps provide certificates; custom domain later, once the brand is chosen.
+1. **Database**: Azure Database for PostgreSQL Flexible Server 17, **Burstable B1MS** (free 12 months), 32 GB storage, automated backups on (7 days), SSL required. Database `pm`, an app login.
+2. **Log Analytics** workspace for the Container Apps environment with a **daily cap of 0.1 GB**.
+3. **Container Apps environment** (Consumption only) and **one app**: ingress external, target port 8080, **min 0 / max 1 replica** (max 1 keeps in-process SignalR and the per-replica rate limit correct). Registry: `ghcr.io` with a GitHub token that has `read:packages` (stored as a Container Apps secret).
+   - Liveness `GET /api/health`, readiness `GET /api/health/ready`.
+4. **Container Apps secrets** (no Key Vault needed for the beta), referenced as env vars:
+   - `ConnectionStrings__Db`
+   - `Beta__SignupCodes`
+   - `DataProtection__CertificatePfx`: a self-signed certificate as base64 PFX; it encrypts the signing-key ring stored in PostgreSQL (replaces week-2 DECISIONS #37). `DataProtection__CertificatePassword` if the PFX has one. Keep a copy of the PFX offline: losing it signs everyone out and breaks emailed links.
+5. **Plain env vars**: `ASPNETCORE_ENVIRONMENT=Production`, `Database__MigrateOnStartup=true`, `Outbox__RunInApi=true`, `App__BaseUrl=https://<app>.azurecontainerapps.io`.
+6. **Repo settings**: secret `AZURE_CREDENTIALS`; variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED=true`. Then a merge to `main` builds, pushes and deploys.
 7. **Seed**: none. The first users arrive by beta code.
 
+Known trade-offs of min 0 replicas: the first request after idle waits for a cold start (ReadyToRun shortens it); while scaled to zero the outbox does not run, so emails and notifications queued by the last request go out when the app next wakes. See week-3 DECISIONS.
+
+### Later: separate worker + Static Web Apps (when traffic needs it)
+Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no ingress, 1 replica, deployed before the API), SPA on Static Web Apps Standard with the API as a linked backend (`public/staticwebapp.config.json` already ships the headers), Azure SignalR Service and a Redis-backed rate limiter for more than one API replica, Key Vault key wrapping for the signing keys. Switch back by turning off `Outbox__RunInApi` and restoring the older `deploy-preview` job (git history, week-2).
+
 ### After deploy (go-live check, about 30 min with the owner, 30 Dec)
-- [ ] `/api/health` and `/api/health/ready` return 200 through the SWA domain.
+- [ ] `/api/health` and `/api/health/ready` return 200 on the app URL; `/` serves the SPA.
 - [ ] Sign up with a beta code → the verify email arrives → sign in. Without a code → "Enter the beta invite code".
-- [ ] Response headers on the SWA domain: CSP, HSTS, nosniff. Auth cookie: `Secure; HttpOnly; SameSite=Lax`.
+- [ ] Response headers on the app URL: CSP, HSTS, nosniff. Auth cookie: `Secure; HttpOnly; SameSite=Lax`.
 - [ ] The service worker registers (DevTools → Application); no CSP errors in the console.
 - [ ] Restart the API: you stay signed in, and an emailed link still works.
-- [ ] Run E2E against the preview: `E2E_BASE_URL=<swa url> npm run e2e` (needs a test inbox instead of `E2E_MAIL_DIR`, or one manual pass).
+- [ ] Run E2E against the preview: `E2E_BASE_URL=<app url> npm run e2e` (needs a test inbox instead of `E2E_MAIL_DIR`, or one manual pass).
 - [ ] Lighthouse on Sign in, My Day, Board, Dashboard on the real URL (mobile).
 - [ ] Two real devices: iPhone Safari, Android Chrome (390 px screens, bell updates live).
 
 ## 3. Owner actions (blocking go-live)
 1. **Email provider (blocker).** The only email sender today writes to the log. Without a provider, nobody can verify their email or get invites. Pick one (Azure Communication Services or Postmark) and add its key to Key Vault. Wiring it in is about half a day once chosen.
-2. **Azure resources and secrets** (PostgreSQL, Container Apps env + ACR, SWA Standard + linked backend, Key Vault). Add repo secrets `AZURE_CREDENTIALS` and `AZURE_STATIC_WEB_APPS_API_TOKEN`, and variables `ACR_NAME`, `RESOURCE_GROUP`, `API_APP`, `WORKER_APP`, `DEPLOY_ENABLED`.
+2. **Azure resources and secrets** (updated week 3, $0 shape): PostgreSQL B1MS, one Container App (min 0 / max 1), Log Analytics capped at 0.1 GB/day, Container Apps secrets as in §2, a GHCR read token. Add repo secret `AZURE_CREDENTIALS` and variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED`.
 3. **Approve or decline new packages:** Application Insights (`Azure.Monitor.OpenTelemetry.AspNetCore`), Azure SignalR (`Microsoft.Azure.SignalR`, only needed for more than one API replica), Key Vault key wrapping for signing keys. None are added yet (stack rule 2).
 4. **Beta codes**: choose 2–3 codes and put them in `Beta__SignupCodes`.
 5. **Review user-facing text** marked `reviewed: false` in `docs/week-2/DECISIONS.md` (#16, #22, #28, #34, #36).
