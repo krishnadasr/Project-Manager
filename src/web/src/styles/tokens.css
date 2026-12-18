@@ -1,0 +1,107 @@
+/* Design tokens, copied from the design canvas (VL_Main / VD_Main, "Midnight Navy + Warm Sand").
+   Glass-dependent values (card, glass, button fills, blur) are derived in core/glass/glass.css. */
+:root {
+  --font: Inter, 'SF Pro Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+
+  --bg: #faf6ef;
+  --ink: #0f1b33;
+  --mut: #55607a;
+  --line: rgba(15, 27, 51, 0.1);
+  --pri: #1b2f5c;
+  --pri-ink: #ffffff;
+  --pri-soft: rgba(27, 47, 92, 0.08);
+  --link: #1b2f5c;
+  --field: rgba(255, 255, 255, 0.75);
+  --sub: rgba(27, 47, 92, 0.05);
+
+  --ge: rgba(255, 255, 255, 0.95);
+  --gs: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(15, 27, 51, 0.08), 0 1px 2px rgba(15, 27, 51, 0.06), 0 2px 6px rgba(15, 27, 51, 0.05);
+  --glow: rgba(201, 163, 107, 0.18);
+  --pe: rgba(255, 255, 255, 0.35);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --card-edge: rgba(255, 255, 255, 0.9);
+  --shadow: 0 1px 2px rgba(15, 27, 51, 0.06), 0 8px 24px rgba(15, 27, 51, 0.06);
+  --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  --tabbar-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+
+  --blob1: #a9bcdd;
+  --blob2: #ebd9b8;
+  --blob3: #c9d5ea;
+  --bop: 1;
+  --rim: rgba(255, 255, 255, 1);
+  --rim2: rgba(201, 163, 107, 0.45);
+  --spot: rgba(169, 188, 221, 0.4);
+  --pcbg: rgba(255, 255, 255, 0.55);
+  --sand: #c9a36b; /* decoration only */
+  --sand-ink: #7a5c2e;
+  --track: rgba(15, 27, 51, 0.08);
+  --scrim: rgba(15, 27, 51, 0.28);
+
+  --ok: #15803d;
+  --risk: #b45309;
+  --block: #b91c1c;
+  --late: #be123c;
+  --watch: #2a4a7a;
+
+  /* Solid bases the glass layer makes translucent (rgb triplets). */
+  --card-rgb: 255 255 255;
+  --glass-rgb: 255 255 255;
+  --clear-rgb: 255 255 255;
+  --btn-rgb: 255 255 255;
+  --sheen-rgb: 255 255 255;
+
+  --radius-card: 18px;
+  --radius-chrome: 20px;
+  --radius-field: 10px;
+  --radius-menu: 14px;
+  --radius-pill: 999px;
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --bg: #0a0a0b;
+  --ink: #ededef;
+  --mut: #a1a1aa;
+  --line: rgba(255, 255, 255, 0.08);
+  --pri: #9db8e6;
+  --pri-ink: #0a0a0b;
+  --pri-soft: rgba(157, 184, 230, 0.1);
+  --link: #9db8e6;
+  --field: rgba(255, 255, 255, 0.04);
+  --sub: rgba(255, 255, 255, 0.04);
+
+  --ge: rgba(255, 255, 255, 0.18);
+  --gs: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 1px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --glow: rgba(230, 201, 154, 0.14);
+  --pe: rgba(255, 255, 255, 0.45);
+  --glass-edge: rgba(255, 255, 255, 0.08);
+  --card-edge: rgba(255, 255, 255, 0.06);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --tabbar-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+
+  --blob1: #1b2f5c;
+  --blob2: #6b5432;
+  --blob3: #18181b;
+  --bop: 0.38;
+  --rim: rgba(255, 255, 255, 0.2);
+  --rim2: rgba(230, 201, 154, 0.26);
+  --spot: rgba(157, 184, 230, 0.14);
+  --pcbg: rgba(255, 255, 255, 0.04);
+  --sand: #e6c99a;
+  --sand-ink: #e6c99a;
+  --track: rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  --ok: #4ade80;
+  --risk: #fbbf24;
+  --block: #f87171;
+  --late: #fb7185;
+  --watch: #9db8e6;
+
+  --card-rgb: 22 22 24; /* #161618 */
+  --glass-rgb: 24 24 27;
+  --clear-rgb: 28 28 32;
+  --btn-rgb: 28 28 31; /* #1C1C1F solid dark buttons */
+}

@@ -1,0 +1,58 @@
+<a class="skip" href="#main">Skip to content</a>
+<div class="blob" aria-hidden="true" style="width:620px;height:620px;background:var(--blob1);left:-160px;top:-220px;opacity:calc(.75*var(--bop))"></div>
+<div class="blob" aria-hidden="true" style="width:560px;height:560px;background:var(--blob2);right:-140px;top:420px;opacity:calc(.6*var(--bop))"></div>
+<div class="blob" aria-hidden="true" style="width:520px;height:520px;background:var(--blob3);left:420px;bottom:-200px;opacity:calc(.6*var(--bop))"></div>
+
+<div class="frame">
+  <nav class="side glass" aria-label="Main">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><b>{{ brand.name }}</b></div>
+    <button appButton type="button" class="org">
+      <span><span class="mut small">Org</span> My org</span>
+      <app-icon name="chevronDown" [size]="16" />
+    </button>
+    @for (n of nav; track n.path) {
+      <a class="nav-link" [routerLink]="n.path" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon [name]="n.icon" />{{ n.label }}</a>
+    }
+    <div class="grow"></div>
+    <a class="nav-link" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="settings" />Settings</a>
+  </nav>
+
+  <div class="main-col">
+    <div class="top">
+      <header class="bar glass">
+        <label class="search">
+          <app-icon name="search" />
+          <input appField class="bare" aria-label="Search" placeholder="Search tickets, projects, people" />
+          <kbd>Ctrl K</kbd>
+        </label>
+        <div class="grow"></div>
+        <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
+        <button
+          appButton="icon"
+          type="button"
+          [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+          (click)="theme.toggle()"
+        >
+          <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+        </button>
+        <button appButton="icon" type="button" class="desk" aria-label="Notifications"><app-icon name="bell" /></button>
+        <app-avatar name="Your profile" class="desk" />
+      </header>
+      <app-pulse-strip class="desk" />
+    </div>
+
+    <main id="main" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<nav class="tabbar" aria-label="Main">
+  <a class="tab" routerLink="/my-day" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="myDay" [size]="23" /><span>My Day</span></a>
+  <a class="tab" routerLink="/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
+  <button appButton="primary" type="button" class="fab" aria-label="New ticket" (click)="newTicket()"><app-icon name="plus" [size]="24" [stroke]="2.2" /></button>
+  <a class="tab" routerLink="/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
+  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="more" [size]="23" /><span>More</span></a>
+</nav>
+
+<app-toast-host />

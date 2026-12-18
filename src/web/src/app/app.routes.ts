@@ -1,0 +1,36 @@
+import { isDevMode } from '@angular/core';
+import { Routes } from '@angular/router';
+import { Shell } from './core/layout/shell';
+
+const soon = (path: string, title: string, when = 'soon') => ({
+  path,
+  title,
+  data: { title, when },
+  loadComponent: () => import('./shared/coming-soon').then((m) => m.ComingSoon),
+});
+
+export const routes: Routes = [
+  {
+    path: '',
+    component: Shell,
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'my-day' },
+      soon('my-day', 'My Day', 'in Week 2'),
+      soon('dashboard', 'Dashboard', 'in Week 2'),
+      soon('projects', 'Projects', 'this week'),
+      soon('board', 'Board', 'in Week 2'),
+      soon('backlog', 'Backlog and sprints', 'in January'),
+      soon('releases', 'Releases'),
+      soon('qa', 'QA'),
+      soon('drive', 'Drive', 'in January'),
+      soon('workload', 'Workload'),
+      soon('timesheet', 'Timesheet', 'in January'),
+      soon('settings', 'Settings'),
+      soon('more', 'More'),
+      ...(isDevMode()
+        ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
+        : []),
+      soon('**', 'Page not found', 'never: this page does not exist'),
+    ],
+  },
+];
