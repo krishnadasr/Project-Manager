@@ -36,7 +36,18 @@
           <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
         </button>
         <button appButton="icon" type="button" class="desk" aria-label="Notifications"><app-icon name="bell" /></button>
-        <app-avatar name="Your profile" class="desk" />
+        <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="'Account menu for ' + (auth.me()?.name ?? '')">
+          <app-avatar [name]="auth.me()?.name ?? '?'" />
+        </button>
+        <ng-template #meMenu>
+          <div cdkMenu class="menu">
+            <div class="menu-head"><b>{{ auth.me()?.name }}</b><span class="mut small">{{ auth.me()?.orgName }} · {{ auth.me()?.orgRole }}</span></div>
+            @if (auth.can('org.members.view')) {
+              <a cdkMenuItem class="menu-item" routerLink="/admin/members"><app-icon name="workload" [size]="16" />Members</a>
+            }
+            <button cdkMenuItem class="menu-item" type="button" (click)="signOut()"><app-icon name="close" [size]="16" />Sign out</button>
+          </div>
+        </ng-template>
       </header>
       <app-pulse-strip class="desk" />
     </div>

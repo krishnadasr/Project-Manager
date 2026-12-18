@@ -1,0 +1,64 @@
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { problem } from '../../core/api/api';
+import { AuthService } from '../../core/auth/auth.service';
+import { Button } from '../../shared/ui/button';
+import { AuthCard } from './auth-card';
+
+/** Two states: "check your email" (after sign-up, ?email=) and the link target (?userId=&token=). */
+@Component({
+  selector: 'app-verify-email',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [AuthCard, RouterLink, Button],
+  template: `
+    <app-auth-card>
+      @if (token()) {
+        <h1>{{ error() ? 'Link not valid' : 'Verifying…' }}</h1>
+        @if (error(); as e) {
+          <div class="alert" role="alert">{{ e }}</div>
+          <a routerLink="/sign-in">Back to sign in</a>
+        }
+      } @else {
+        <h1>Check your email</h1>
+        <div class="mut">
+          We sent a link to <b>{{ email() || 'your email' }}</b>. Click it to finish creating your workspace. The link works for 24 hours.
+        </div>
+        @if (sent()) {
+          <div class="notice" role="status">Sent again.</div>
+        }
+        <div class="row-wrap">
+          <button appButton type="button" (click)="resend()" [disabled]="!email()">Resend email</button>
+          <a appButton routerLink="/sign-up">Change email</a>
+        </div>
+      }
+    </app-auth-card>
+  `,
+})
+export class VerifyEmail implements OnInit {
+  readonly email = input<string>();
+  readonly userId = input<string>();
+  readonly token = input<string>();
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  protected readonly error = signal<string | null>(null);
+  protected readonly sent = signal(false);
+
+  async ngOnInit(): Promise<void> {
+    const userId = this.userId();
+    const token = this.token();
+    if (!userId || !token) {
+      return;
+    }
+    try {
+      await this.auth.verifyEmail(userId, token);
+      await this.router.navigateByUrl('/');
+    } catch (e) {
+      this.error.set(problem(e).title);
+    }
+  }
+
+  protected async resend(): Promise<void> {
+    await this.auth.resendVerification(this.email() ?? '');
+    this.sent.set(true);
+  }
+}

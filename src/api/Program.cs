@@ -1,4 +1,11 @@
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Accounts;
+using Accounts.Endpoints;
+using Accounts.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Orgs;
+using Orgs.Endpoints;
 using Platform;
 using Projects;
 
@@ -8,25 +15,65 @@ var db = builder.Configuration.GetConnectionString("Db")
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddPlatform();
+builder.Services.AddAccountsModule(db);
+builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
+
+var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(AuthEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// CSRF: the auth cookie is SameSite=Lax, and every state-changing /api call must carry a custom header,
+// which a cross-site form or script cannot add without a CORS preflight (no CORS is enabled).
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)
+        && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+    {
+        await Results.Problem(statusCode: 400, title: "Missing X-Requested-With header.").ExecuteAsync(ctx);
+        return;
+    }
+
+    await next(ctx);
+});
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
 if (app.Environment.IsDevelopment())
 {
-    using var scope = app.Services.CreateScope();
-    foreach (var ctx in scope.ServiceProvider.GetServices<ModuleDbContext>())
-    {
-        await ctx.Database.MigrateAsync();
-    }
+    await MigrateAsync(app.Services);
 }
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Name }));
+app.MapAuthEndpoints();
+app.MapOrgEndpoints();
 
 await app.RunAsync();
 
-public partial class Program;
+public partial class Program
+{
+    /// <summary>Applies every module's migrations (dev startup and tests; cloud runs them in the deploy step).</summary>
+    public static async Task MigrateAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Database.MigrateAsync();
+        foreach (var ctx in scope.ServiceProvider.GetServices<ModuleDbContext>())
+        {
+            await ctx.Database.MigrateAsync();
+        }
+    }
+}

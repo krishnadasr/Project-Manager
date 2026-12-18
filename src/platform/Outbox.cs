@@ -1,14 +1,19 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Platform;
 
 public sealed class OutboxMessage
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid? OrgId { get; init; }
     public required string Type { get; init; }
     public required string Payload { get; init; }
     public DateTimeOffset OccurredAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ProcessedAt { get; set; }
+    public int Attempts { get; set; }
+    public string? LastError { get; set; }
 }
 
 /// <summary>Queues an event in the module's DbContext so it commits in the same transaction as the change.</summary>
@@ -17,25 +22,105 @@ public interface IOutbox
     void Add<T>(T message) where T : notnull;
 }
 
+/// <summary>Handles one event type. Runs in its own scope with the tenant set to the event's org. Must be idempotent.</summary>
+public interface IOutboxHandler<in T>
+{
+    Task HandleAsync(T message, Guid messageId, CancellationToken ct);
+}
+
+public sealed record OutboxRoute(string TypeName, Type MessageType);
+
+public static class OutboxRegistration
+{
+    public static IServiceCollection AddOutboxHandler<TMessage, THandler>(this IServiceCollection services)
+        where THandler : class, IOutboxHandler<TMessage>
+    {
+        services.AddScoped<IOutboxHandler<TMessage>, THandler>();
+        services.AddSingleton(new OutboxRoute(typeof(TMessage).FullName!, typeof(TMessage)));
+        return services;
+    }
+}
+
+/// <summary>Runs every handler registered for a message, in a fresh scope "as" the message's org.</summary>
+public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IEnumerable<OutboxRoute> routes)
+{
+    private readonly Dictionary<string, Type> _types = routes.GroupBy(r => r.TypeName).ToDictionary(g => g.Key, g => g.First().MessageType);
+
+    public async Task DispatchAsync(OutboxMessage message, CancellationToken ct)
+    {
+        if (!_types.TryGetValue(message.Type, out var type))
+        {
+            return; // nobody listens to this event (yet)
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        using var asOrg = scope.ServiceProvider.GetRequiredService<TenantContext>().Use(message.OrgId ?? Guid.Empty);
+        var payload = JsonSerializer.Deserialize(message.Payload, type)!;
+        var handlerType = typeof(IOutboxHandler<>).MakeGenericType(type);
+        var handle = handlerType.GetMethod(nameof(IOutboxHandler<object>.HandleAsync))!;
+        foreach (var handler in scope.ServiceProvider.GetServices(handlerType))
+        {
+            await (Task)handle.Invoke(handler, [payload, message.Id, ct])!;
+        }
+    }
+}
+
 public static class OutboxProcessor
 {
-    /// <summary>Claims up to <paramref name="batchSize"/> unprocessed messages (SKIP LOCKED, so several workers are safe) and marks them processed.</summary>
-    public static async Task<IReadOnlyList<OutboxMessage>> ProcessBatchAsync(ModuleDbContext db, int batchSize, CancellationToken ct)
+    public const int MaxAttempts = 10;
+
+    /// <summary>
+    /// Claims up to <paramref name="batchSize"/> due messages (SKIP LOCKED, so several workers are safe), dispatches each,
+    /// and marks it processed. A failing message keeps its lock-free retry count and error; after MaxAttempts it is parked.
+    /// </summary>
+    public static async Task<IReadOnlyList<OutboxMessage>> ProcessBatchAsync(
+        ModuleDbContext db, Func<OutboxMessage, CancellationToken, Task> dispatch, int batchSize, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Schema is a code constant, never input; the batch size is a real parameter.
-        var sql = $$"""SELECT * FROM "{{db.Schema}}".outbox_messages WHERE processed_at IS NULL ORDER BY occurred_at LIMIT {0} FOR UPDATE SKIP LOCKED""";
-        var messages = await db.OutboxMessages.FromSqlRaw(sql, batchSize).ToListAsync(ct);
+        // Schema is a code constant, never input; the numbers are real parameters.
+        var sql = $$"""SELECT * FROM "{{db.Schema}}".outbox_messages WHERE processed_at IS NULL AND attempts < {1} ORDER BY occurred_at LIMIT {0} FOR UPDATE SKIP LOCKED""";
+        var messages = await db.OutboxMessages.FromSqlRaw(sql, batchSize, MaxAttempts).ToListAsync(ct);
 
-        // shortcut: no handlers yet, messages are only marked processed; Week 2 adds dispatch to handlers.
-        var now = DateTimeOffset.UtcNow;
+        var done = new List<OutboxMessage>();
         foreach (var m in messages)
         {
-            m.ProcessedAt = now;
+            try
+            {
+                await dispatch(m, ct);
+                m.ProcessedAt = DateTimeOffset.UtcNow;
+                done.Add(m);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                m.Attempts++;
+                m.LastError = ex.ToString()[..Math.Min(ex.ToString().Length, 2000)];
+            }
         }
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return messages;
+        return done;
+    }
+
+    /// <summary>Processes every module's outbox until empty. Used by tests; the worker loops the same call.</summary>
+    public static async Task<int> DrainAsync(IServiceProvider services, CancellationToken ct = default)
+    {
+        var total = 0;
+        int handled;
+        do
+        {
+            handled = 0;
+            await using var scope = services.CreateAsyncScope();
+            var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
+            foreach (var db in scope.ServiceProvider.GetServices<ModuleDbContext>())
+            {
+                handled += (await ProcessBatchAsync(db, dispatcher.DispatchAsync, 50, ct)).Count;
+            }
+
+            total += handled;
+        }
+        while (handled > 0);
+
+        return total;
     }
 }

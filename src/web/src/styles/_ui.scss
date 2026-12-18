@@ -504,3 +504,124 @@ textarea.field {
     transition: none;
   }
 }
+
+/* Section box (canvas `.box`): settings sections, auth card, tables */
+.box {
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow), inset 0 1px 0 var(--rim);
+  backdrop-filter: blur(var(--card-blur));
+  -webkit-backdrop-filter: blur(var(--card-blur));
+  animation: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.grow {
+  flex-grow: 1;
+}
+.small {
+  font-size: 12px;
+}
+.alert {
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  color: var(--block);
+  background: color-mix(in srgb, var(--block) 10%, transparent);
+}
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--pri-soft);
+}
+/* "Coming later" placeholder (canvas `.later`) */
+.later {
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  color: var(--mut);
+  font-size: 12px;
+  padding: 10px;
+  background: var(--pri-soft);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pri);
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.page-head h1 {
+  flex-grow: 1;
+  font-size: 24px;
+}
+/* Data table inside a .box; becomes stacked rows on phones */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  color: var(--mut);
+  font-weight: 600;
+  background: var(--pri-soft);
+  text-align: left;
+  padding: 10px 12px;
+}
+.table td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+@media (max-width: 767px) {
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .table td {
+    border: 0;
+    padding: 0;
+  }
+  .table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--mut);
+  }
+}
+/* Tabs row (canvas tablist of buttons) */
+.tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 16px;
+}
+.menu-head {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}

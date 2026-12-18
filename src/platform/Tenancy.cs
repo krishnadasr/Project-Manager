@@ -14,23 +14,34 @@ public interface ITenantContext
     Guid OrgId { get; }
 }
 
-public sealed class HttpTenantContext(IHttpContextAccessor http) : ITenantContext
+/// <summary>
+/// Scoped tenant: the signed-in user's org claim, unless code runs "as" an org with <see cref="Use"/>
+/// (sign-up creating the first org, invite accept, outbox handlers). Hosts without HTTP pass no accessor.
+/// </summary>
+public sealed class TenantContext(IHttpContextAccessor? http = null) : ITenantContext
 {
     public const string OrgClaim = "org_id";
 
-    public Guid OrgId
-    {
-        get
-        {
-            var user = http.HttpContext?.User;
-            return user?.Identity?.IsAuthenticated == true
-                && Guid.TryParse(user.FindFirst(OrgClaim)?.Value, out var id) ? id : Guid.Empty;
-        }
-    }
-}
+    private Guid? _override;
 
-/// <summary>For hosts with no signed-in user (worker). Sees no tenant data.</summary>
-public sealed class NoTenantContext : ITenantContext
-{
-    public Guid OrgId => Guid.Empty;
+    public Guid OrgId => _override ?? FromClaims();
+
+    public IDisposable Use(Guid orgId)
+    {
+        var previous = _override;
+        _override = orgId;
+        return new Restore(() => _override = previous);
+    }
+
+    private Guid FromClaims()
+    {
+        var user = http?.HttpContext?.User;
+        return user?.Identity?.IsAuthenticated == true
+            && Guid.TryParse(user.FindFirst(OrgClaim)?.Value, out var id) ? id : Guid.Empty;
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
 }

@@ -22,6 +22,7 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
 
     void IOutbox.Add<T>(T message) => OutboxMessages.Add(new OutboxMessage
     {
+        OrgId = CurrentOrgId == Guid.Empty ? null : CurrentOrgId,
         Type = typeof(T).FullName!,
         Payload = JsonSerializer.Serialize(message),
     });
@@ -36,6 +37,7 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
             e.ToTable("outbox_messages");
             e.Property(x => x.Type).HasMaxLength(300);
             e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.Property(x => x.LastError).HasMaxLength(2000);
             e.HasIndex(x => x.OccurredAt).HasFilter("processed_at IS NULL");
         });
 

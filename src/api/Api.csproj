@@ -5,5 +5,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <ProjectReference Include="..\modules\Projects\Projects.csproj" />
+    <ProjectReference Include="..\modules\Accounts\Accounts.csproj" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../auth/auth.service';
 import { BRAND } from '../brand';
 import { ThemeService } from '../theme/theme.service';
 import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
@@ -31,7 +33,7 @@ const NAV: NavItem[] = [
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Field, Icon, ToastHost],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Field, Icon, ToastHost],
   styleUrl: './shell.scss',
   templateUrl: './shell.html',
 })
@@ -39,7 +41,14 @@ export class Shell {
   protected readonly brand = BRAND;
   protected readonly nav = NAV;
   protected readonly theme = inject(ThemeService);
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+
+  protected async signOut(): Promise<void> {
+    await this.auth.signOut();
+    await this.router.navigateByUrl('/sign-in');
+  }
 
   // shortcut: "New ticket" only confirms until Tickets (Task 5) provides the create dialog.
   protected newTicket(): void {

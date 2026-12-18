@@ -4,6 +4,8 @@
     <Project Path="src/api/Api.csproj" />
   </Folder>
   <Folder Name="/src/modules/">
+    <Project Path="src/modules/Accounts/Accounts.csproj" />
+    <Project Path="src/modules/Orgs/Orgs.csproj" />
     <Project Path="src/modules/Projects/Projects.csproj" />
   </Folder>
   <Folder Name="/src/platform/">
@@ -13,7 +15,12 @@
     <Project Path="src/worker/Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Modules.Accounts.Tests/Modules.Accounts.Tests.csproj" />
+    <Project Path="tests/Modules.Orgs.Tests/Modules.Orgs.Tests.csproj" />
+    <Project Path="tests/Modules.Projects.Tests/Modules.Projects.Tests.csproj" />
+    <Project Path="tests/Modules.Tickets.Tests/Modules.Tickets.Tests.csproj" />
     <Project Path="tests/Platform.Tests/Platform.Tests.csproj" />
     <Project Path="tests/Smoke.Security/Smoke.Security.csproj" />
+    <Project Path="tests/TestSupport/TestSupport.csproj" />
   </Folder>
 </Solution>

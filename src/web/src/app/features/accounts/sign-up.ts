@@ -1,0 +1,86 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { Problem, problem } from '../../core/api/api';
+import { AuthService } from '../../core/auth/auth.service';
+import { Button, Field } from '../../shared/ui/button';
+import { AuthCard } from './auth-card';
+
+@Component({
+  selector: 'app-sign-up',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [AuthCard, ReactiveFormsModule, RouterLink, Button, Field],
+  template: `
+    <app-auth-card style="--w: 440px">
+      <h1>Create your workspace</h1>
+      <div class="mut">Free for up to 10 users. No card needed.</div>
+      <button appButton type="button" disabled>Continue with Google (January)</button>
+      <div class="mut" style="text-align:center">or</div>
+      <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <label class="label">Full name <input appField formControlName="name" autocomplete="name" placeholder="Your name" required /></label>
+        <label class="label">Work email <input appField type="email" formControlName="email" autocomplete="email" placeholder="you@company.com" required /></label>
+        <label class="label"
+          >Password
+          <input appField type="password" formControlName="password" autocomplete="new-password" placeholder="At least 12 characters" required />
+        </label>
+        <label class="label"
+          >Organization name <input appField formControlName="orgName" autocomplete="organization" placeholder="Acme Dev" required />
+          <span class="small">Becomes your workspace; you are its Owner.</span>
+        </label>
+        <label class="check"><input type="checkbox" formControlName="acceptTerms" /> I agree to the Terms and Privacy Policy</label>
+        @if (error(); as e) {
+          <div class="alert" role="alert">
+            {{ e.title }}
+            @if (e.type === 'email-taken') {
+              <a routerLink="/sign-in">Sign in</a>
+            }
+          </div>
+        }
+        <button appButton="primary" type="submit" [disabled]="busy()">Create account</button>
+      </form>
+      <div class="mut">Already have an account? <a routerLink="/sign-in">Sign in</a></div>
+    </app-auth-card>
+  `,
+})
+export class SignUp {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    name: ['', [Validators.required, Validators.maxLength(100)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(12)]],
+    orgName: ['', [Validators.required, Validators.maxLength(100)]],
+    acceptTerms: [false, Validators.requiredTrue],
+  });
+  protected readonly busy = signal(false);
+  protected readonly error = signal<Problem | null>(null);
+
+  protected async submit(): Promise<void> {
+    const f = this.form.controls;
+    const msg = f.name.invalid
+      ? 'Enter your name.'
+      : f.email.invalid
+        ? 'Enter a valid email address.'
+        : f.password.invalid
+          ? 'Use at least 12 characters for your password.'
+          : f.orgName.invalid
+            ? 'Name your organization.'
+            : f.acceptTerms.invalid
+              ? 'Please accept the Terms and Privacy Policy.'
+              : null;
+    if (msg) {
+      this.error.set({ status: 0, title: msg });
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.auth.signUp(this.form.getRawValue());
+      await this.router.navigate(['/verify-email'], { queryParams: { email: f.email.value } });
+    } catch (e) {
+      this.error.set(problem(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

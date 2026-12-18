@@ -1,6 +1,9 @@
 import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
+import { authGuard } from './core/auth/auth.service';
 import { Shell } from './core/layout/shell';
+
+const accounts = () => import('./features/accounts/accounts.routes').then((m) => m.ACCOUNT_ROUTES);
 
 const soon = (path: string, title: string, when = 'soon') => ({
   path,
@@ -10,9 +13,11 @@ const soon = (path: string, title: string, when = 'soon') => ({
 });
 
 export const routes: Routes = [
+  { path: '', loadChildren: accounts },
   {
     path: '',
     component: Shell,
+    canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'my-day' },
       soon('my-day', 'My Day', 'in Week 2'),

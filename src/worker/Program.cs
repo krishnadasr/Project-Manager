@@ -1,3 +1,4 @@
+using Orgs;
 using Platform;
 using Projects;
 
@@ -5,13 +6,14 @@ var builder = Host.CreateApplicationBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
     ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
 
-builder.Services.AddSingleton<ITenantContext, NoTenantContext>();
+builder.Services.AddPlatform();
+builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
 builder.Services.AddHostedService<OutboxWorker>();
 
 await builder.Build().RunAsync();
 
-internal sealed partial class OutboxWorker(IServiceScopeFactory scopes, ILogger<OutboxWorker> log) : BackgroundService
+internal sealed partial class OutboxWorker(IServiceProvider services, ILogger<OutboxWorker> log) : BackgroundService
 {
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(2);
 
@@ -19,17 +21,12 @@ internal sealed partial class OutboxWorker(IServiceScopeFactory scopes, ILogger<
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var handled = 0;
             try
             {
-                using var scope = scopes.CreateScope();
-                foreach (var ctx in scope.ServiceProvider.GetServices<ModuleDbContext>())
+                var handled = await OutboxProcessor.DrainAsync(services, stoppingToken);
+                if (handled > 0)
                 {
-                    foreach (var m in await OutboxProcessor.ProcessBatchAsync(ctx, 50, stoppingToken))
-                    {
-                        LogProcessed(ctx.Schema, m.Type, m.Id);
-                        handled++;
-                    }
+                    LogProcessed(handled);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -37,15 +34,12 @@ internal sealed partial class OutboxWorker(IServiceScopeFactory scopes, ILogger<
                 LogFailed(ex);
             }
 
-            if (handled == 0)
-            {
-                await Task.Delay(Idle, stoppingToken);
-            }
+            await Task.Delay(Idle, stoppingToken);
         }
     }
 
-    [LoggerMessage(LogLevel.Information, "Outbox {Schema}: processed {Type} {Id}")]
-    private partial void LogProcessed(string schema, string type, Guid id);
+    [LoggerMessage(LogLevel.Information, "Outbox: processed {Count} messages")]
+    private partial void LogProcessed(int count);
 
     [LoggerMessage(LogLevel.Error, "Outbox poll failed")]
     private partial void LogFailed(Exception ex);

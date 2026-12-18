@@ -11,13 +11,16 @@ public sealed class TestTenant : ITenantContext
 }
 
 /// <summary>
-/// A fresh, migrated PostgreSQL database per test class, dropped afterwards.
+/// A fresh, migrated PostgreSQL database (Projects schema only) per test class, dropped afterwards.
 /// Server comes from PM_TEST_DB (CI) or the local docker compose db.
 /// </summary>
 public sealed class TestDb : IAsyncLifetime
 {
-    private readonly string _cs = (Environment.GetEnvironmentVariable("PM_TEST_DB")
-        ?? "Host=localhost;Port=5432;Username=pm;Password=pm") + $";Database=pm_test_{Guid.NewGuid():N}";
+    private readonly string _cs = NewConnectionString();
+
+    public static string NewConnectionString() =>
+        (Environment.GetEnvironmentVariable("PM_TEST_DB") ?? "Host=localhost;Port=5432;Username=pm;Password=pm")
+        + $";Database=pm_test_{Guid.NewGuid():N}";
 
     public ProjectsDbContext Projects(ITenantContext tenant) =>
         new(new DbContextOptionsBuilder<ProjectsDbContext>()

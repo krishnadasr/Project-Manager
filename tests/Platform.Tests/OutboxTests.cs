@@ -52,9 +52,9 @@ public sealed class OutboxTests(TestDb db) : IClassFixture<TestDb>
             await ctx.SaveChangesAsync();
         }
 
-        await using var worker = db.Projects(new NoTenantContext());
-        var first = await OutboxProcessor.ProcessBatchAsync(worker, 100, CancellationToken.None);
-        var second = await OutboxProcessor.ProcessBatchAsync(worker, 100, CancellationToken.None);
+        await using var worker = db.Projects(new TenantContext());
+        var first = await OutboxProcessor.ProcessBatchAsync(worker, (_, _) => Task.CompletedTask, 100, CancellationToken.None);
+        var second = await OutboxProcessor.ProcessBatchAsync(worker, (_, _) => Task.CompletedTask, 100, CancellationToken.None);
 
         Assert.Contains(first, m => m.Payload.Contains("\"PRC\""));
         Assert.DoesNotContain(second, m => m.Payload.Contains("\"PRC\""));
