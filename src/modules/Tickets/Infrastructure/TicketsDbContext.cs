@@ -1,0 +1,66 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Platform;
+using Tickets.Domain;
+
+namespace Tickets.Infrastructure;
+
+public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options, ITenantContext tenant)
+    : ModuleDbContext(options, tenant)
+{
+    public const string SchemaName = "tickets";
+
+    public override string Schema => SchemaName;
+
+    public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<TicketCounter> Counters => Set<TicketCounter>();
+    public DbSet<TicketActivity> Activity => Set<TicketActivity>();
+
+    /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
+    public async Task<int> NextNumberAsync(Guid projectId, CancellationToken ct)
+    {
+        const string sql = """
+            INSERT INTO tickets.ticket_counters (project_id, org_id, last) VALUES ({0}, {1}, 1)
+            ON CONFLICT (project_id) DO UPDATE SET last = ticket_counters.last + 1
+            RETURNING last AS "Value"
+            """;
+        return (await Database.SqlQueryRaw<int>(sql, projectId, CurrentOrgId).ToListAsync(ct)).Single();
+    }
+
+    protected override void ConfigureModule(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Ticket>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(20000);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Severity).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Steps).HasMaxLength(4000);
+            e.Property(x => x.Expected).HasMaxLength(2000);
+            e.Property(x => x.Actual).HasMaxLength(2000);
+            e.Property(x => x.Environment).HasMaxLength(500);
+            e.Property(x => x.Points).HasPrecision(6, 1);
+            e.Property(x => x.Hours).HasPrecision(7, 2);
+            e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
+            e.HasIndex(x => x.ParentId);
+            e.HasIndex(x => x.AssigneeUserId);
+        });
+        modelBuilder.Entity<TicketCounter>(e =>
+        {
+            e.ToTable("ticket_counters");
+            e.HasKey(x => x.ProjectId);
+        });
+        modelBuilder.Entity<TicketActivity>(e =>
+        {
+            e.ToTable("activity");
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.ActorName).HasMaxLength(100);
+            // Insert-only, so a plain JSON conversion is enough (no change tracking needed).
+            e.Property(x => x.Changes).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                s => JsonSerializer.Deserialize<List<FieldChange>>(s, (JsonSerializerOptions?)null) ?? new List<FieldChange>());
+            e.HasIndex(x => new { x.TicketId, x.At });
+        });
+    }
+}

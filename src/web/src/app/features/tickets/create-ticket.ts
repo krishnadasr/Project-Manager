@@ -1,0 +1,230 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { problem } from '../../core/api/api';
+import { Button, Field } from '../../shared/ui/button';
+import { Icon } from '../../shared/ui/icon';
+import { Toasts } from '../../shared/ui/toast';
+import { ProjectRow, ProjectsApi, Status } from '../projects/projects.api';
+import { RichText } from './rich-text';
+import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, TicketsApi } from './tickets.api';
+
+export interface CreateTicketData {
+  projectId?: string;
+  parent?: { id: string; key: string };
+}
+
+/** Canvas CreateTicket (dialog) and MobileCreateTicket (page at /tickets/new). FR-4.1, FR-4.2. */
+@Component({
+  selector: 'app-create-ticket',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon],
+  styles: `
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .bug { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--block) 6%, transparent); }
+    .page { max-width: 760px; }
+    .foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
+    @media (max-width: 640px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr 1fr; } }
+  `,
+  template: `
+    <form class="stack" [class.page]="!ref" [class.box]="!ref" [style.padding.px]="ref ? 0 : 18" [formGroup]="form" (ngSubmit)="create()" novalidate>
+      <div class="row-wrap">
+        <h2 class="grow">{{ parent ? 'New sub-task of ' + parent.key : 'New ticket' }}</h2>
+        @if (ref) {
+          <button appButton="icon" type="button" aria-label="Close" (click)="ref.close()"><app-icon name="close" /></button>
+        }
+      </div>
+      @if (projects().length === 0 && loaded()) {
+        <div class="notice">You need a project where you can create tickets. <a routerLink="/projects">Go to Projects</a></div>
+      }
+      <div class="grid2">
+        <label class="label"
+          >Project
+          <select appField formControlName="projectId" (change)="loadProject()">
+            @for (p of projects(); track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="label"
+          >Type
+          <select appField formControlName="type">
+            @for (t of types(); track t.value) {
+              <option [value]="t.value">{{ t.label }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <label class="label">Title <input appField formControlName="title" placeholder="Short summary" maxlength="200" required /></label>
+      <div class="label">Description <app-rich-text placeholder="Details, acceptance criteria" (changed)="description = $event" /></div>
+      @if (v().type === 'Bug') {
+        <div class="bug">
+          <label class="label">Steps to reproduce <textarea appField formControlName="steps" rows="3"></textarea></label>
+          <div class="grid2">
+            <label class="label">Expected <textarea appField formControlName="expected" rows="2"></textarea></label>
+            <label class="label">Actual <textarea appField formControlName="actual" rows="2"></textarea></label>
+          </div>
+          <div class="grid2">
+            <label class="label">Environment <input appField formControlName="environment" placeholder="iOS 18, app 1.2.0" /></label>
+            <label class="label"
+              >Severity
+              <select appField formControlName="severity">
+                @for (s of severities; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+            </label>
+          </div>
+        </div>
+      }
+      <div class="grid4">
+        <label class="label"
+          >Status
+          <select appField formControlName="statusId">
+            @for (s of statuses(); track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="label"
+          >Assignee
+          <select appField formControlName="assigneeUserId">
+            <option value="">Unassigned</option>
+            @for (p of people(); track p.userId) {
+              <option [value]="p.userId">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="label"
+          >Priority
+          <select appField formControlName="priority">
+            @for (p of priorities; track p) {
+              <option [value]="p">{{ p }}</option>
+            }
+          </select>
+        </label>
+        <label class="label">Story points <input appField type="number" min="0" step="0.5" formControlName="points" /></label>
+      </div>
+      <div class="grid3">
+        <label class="label">Estimate (hours) <input appField type="number" min="0" step="0.25" formControlName="hours" /></label>
+        <label class="label">Due date <input appField type="date" formControlName="dueDate" /></label>
+        <label class="label">Labels <input appField formControlName="labels" placeholder="payments, ios" /></label>
+      </div>
+      <div class="later">Sprint, attachments and Drive files come in January.</div>
+      @if (error()) {
+        <div class="alert" role="alert">{{ error() }}</div>
+      }
+      <div class="foot">
+        <label class="check grow"><input type="checkbox" [checked]="another()" (change)="another.set(!another())" /> Create another</label>
+        <button appButton type="button" (click)="close()">Cancel</button>
+        <button appButton="primary" type="submit" [disabled]="busy() || projects().length === 0">Create</button>
+      </div>
+    </form>
+  `,
+})
+export class CreateTicket implements OnInit {
+  protected readonly ref = inject<DialogRef<string>>(DialogRef, { optional: true });
+  private readonly data = inject<CreateTicketData | null>(DIALOG_DATA, { optional: true });
+  private readonly projectsApi = inject(ProjectsApi);
+  private readonly api = inject(TicketsApi);
+  private readonly toasts = inject(Toasts);
+  private readonly router = inject(Router);
+  protected readonly parent = this.data?.parent;
+  protected readonly priorities = PRIORITIES;
+  protected readonly severities = SEVERITIES;
+  protected readonly projects = signal<ProjectRow[]>([]);
+  protected readonly statuses = signal<Status[]>([]);
+  protected readonly people = signal<Person[]>([]);
+  protected readonly loaded = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly another = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected description = '';
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    projectId: [''],
+    type: ((this.data?.parent ? 'SubTask' : 'Story') as TicketType),
+    title: [''],
+    statusId: [''],
+    assigneeUserId: [''],
+    priority: ['Medium' as Priority],
+    points: [null as number | null],
+    hours: [null as number | null],
+    dueDate: [''],
+    labels: [''],
+    steps: [''],
+    expected: [''],
+    actual: [''],
+    environment: [''],
+    severity: ['Major' as Severity],
+  });
+  protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  /** Sub-task only when there is a parent; a parent can't be picked here. */
+  protected readonly types = computed(() => (this.parent ? TYPES.filter((t) => t.value === 'SubTask') : TYPES.filter((t) => t.value !== 'SubTask')));
+
+  async ngOnInit(): Promise<void> {
+    const rows = (await this.projectsApi.list()).filter((p) => p.permissions.includes('ticket.create'));
+    this.projects.set(rows);
+    this.loaded.set(true);
+    const start = this.data?.projectId && rows.some((p) => p.id === this.data!.projectId) ? this.data.projectId : rows[0]?.id;
+    if (start) {
+      this.form.controls.projectId.setValue(start);
+      await this.loadProject();
+    }
+    if (this.parent) this.form.controls.projectId.disable();
+  }
+
+  protected async loadProject(): Promise<void> {
+    const id = this.form.controls.projectId.value;
+    const [project, members] = await Promise.all([this.projectsApi.get(id), this.projectsApi.members(id)]);
+    this.statuses.set(project.statuses);
+    this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
+    this.form.controls.statusId.setValue(project.statuses[0]?.id ?? '');
+    this.form.controls.assigneeUserId.setValue('');
+  }
+
+  protected close(key?: string): void {
+    if (this.ref) this.ref.close(key);
+    else void this.router.navigateByUrl(key ? `/tickets/${key}` : '/my-day');
+  }
+
+  protected async create(): Promise<void> {
+    const f = this.form.getRawValue();
+    if (!f.title.trim()) {
+      this.error.set('Give the ticket a short title.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    const bug = f.type === 'Bug';
+    try {
+      const { key } = await this.api.create(f.projectId, {
+        type: f.type,
+        title: f.title.trim(),
+        description: this.description || null,
+        statusId: f.statusId || null,
+        assigneeUserId: f.assigneeUserId || null,
+        priority: f.priority,
+        points: f.points ?? null,
+        hours: f.hours ?? null,
+        dueDate: f.dueDate || null,
+        labels: f.labels.split(',').map((l) => l.trim()).filter(Boolean),
+        parentId: this.parent?.id ?? null,
+        ...(bug ? { steps: f.steps, expected: f.expected, actual: f.actual, environment: f.environment, severity: f.severity } : {}),
+      });
+      this.toasts.show(`${key} created.`);
+      if (this.another()) {
+        this.form.patchValue({ title: '', steps: '', expected: '', actual: '' });
+      } else {
+        this.close(key);
+      }
+    } catch (e) {
+      this.error.set(problem(e).title);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

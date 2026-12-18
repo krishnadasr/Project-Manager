@@ -23,6 +23,8 @@ export const routes: Routes = [
       soon('my-day', 'My Day', 'in Week 2'),
       soon('dashboard', 'Dashboard', 'in Week 2'),
       { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
+      { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
+      { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
       soon('board', 'Board', 'in Week 2'),
       soon('backlog', 'Backlog and sprints', 'in January'),
       soon('releases', 'Releases'),

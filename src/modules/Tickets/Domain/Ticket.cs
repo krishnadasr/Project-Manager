@@ -1,0 +1,89 @@
+using Platform;
+
+namespace Tickets.Domain;
+
+public enum TicketType
+{
+    Story,
+    Task,
+    Bug,
+    SubTask,
+}
+
+public enum Priority
+{
+    Low,
+    Medium,
+    High,
+    Urgent,
+}
+
+public enum Severity
+{
+    Minor,
+    Major,
+    Critical,
+    Blocker,
+}
+
+public sealed class Ticket : IOrgScoped
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OrgId { get; set; }
+    public Guid ProjectId { get; init; }
+
+    /// <summary>Per project, from <see cref="TicketCounter"/>. Shown as KEY-Number.</summary>
+    public int Number { get; init; }
+
+    public TicketType Type { get; set; }
+    public Guid? ParentId { get; set; }
+    public required string Title { get; set; }
+
+    /// <summary>Light rich text (HTML). Rendered only through Angular's sanitizer.</summary>
+    public string? Description { get; set; }
+
+    public Guid StatusId { get; set; }
+    public Guid? AssigneeUserId { get; set; }
+    public Priority Priority { get; set; } = Priority.Medium;
+    public decimal? Points { get; set; }
+    public decimal? Hours { get; set; }
+    public List<string> Labels { get; set; } = [];
+    public DateOnly? DueDate { get; set; }
+
+    // Bug fields
+    public string? Steps { get; set; }
+    public string? Expected { get; set; }
+    public string? Actual { get; set; }
+    public string? Environment { get; set; }
+    public Severity? Severity { get; set; }
+
+    public Guid ReporterUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Last ticket number per project; bumped atomically with INSERT … ON CONFLICT DO UPDATE … RETURNING.</summary>
+public sealed class TicketCounter : IOrgScoped
+{
+    public Guid ProjectId { get; init; }
+    public Guid OrgId { get; set; }
+    public int Last { get; set; }
+}
+
+/// <summary>Activity log entry, written from outbox events. Id = outbox message id, so replays don't duplicate.</summary>
+public sealed class TicketActivity : IOrgScoped
+{
+    public Guid Id { get; init; }
+    public Guid OrgId { get; set; }
+    public Guid TicketId { get; init; }
+    public required string ActorName { get; init; }
+    public required string Kind { get; init; }
+    public List<FieldChange> Changes { get; init; } = [];
+    public DateTimeOffset At { get; init; }
+}
+
+public sealed record FieldChange(string Field, string? From, string? To);
+
+public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorName, DateTimeOffset At);
+
+public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes);

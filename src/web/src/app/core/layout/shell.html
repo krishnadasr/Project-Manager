@@ -61,7 +61,7 @@
 <nav class="tabbar" aria-label="Main">
   <a class="tab" routerLink="/my-day" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="myDay" [size]="23" /><span>My Day</span></a>
   <a class="tab" routerLink="/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
-  <button appButton="primary" type="button" class="fab" aria-label="New ticket" (click)="newTicket()"><app-icon name="plus" [size]="24" [stroke]="2.2" /></button>
+  <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
   <a class="tab" routerLink="/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
   <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="more" [size]="23" /><span>More</span></a>
 </nav>

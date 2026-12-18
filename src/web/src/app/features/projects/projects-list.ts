@@ -8,6 +8,7 @@ import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
+import { TicketsApi } from '../tickets/tickets.api';
 import { ArchiveDialog } from './archive-dialog';
 import { ProjectRow, ProjectsApi } from './projects.api';
 
@@ -118,6 +119,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
 export class ProjectsList implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(ProjectsApi);
+  private readonly ticketsApi = inject(TicketsApi);
   private readonly overlays = inject(Overlays);
   private readonly toasts = inject(Toasts);
   private readonly all = signal<ProjectRow[]>([]);
@@ -166,7 +168,9 @@ export class ProjectsList implements OnInit {
   }
 
   private async load(): Promise<void> {
-    this.all.set(await this.api.list(this.archived()));
+    const rows = await this.api.list(this.archived());
+    this.all.set(rows);
     this.loaded.set(true);
+    if (rows.length) this.openCounts.set(await this.ticketsApi.openCounts(rows.map((p) => p.id)));
   }
 }

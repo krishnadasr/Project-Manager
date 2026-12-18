@@ -56,4 +56,24 @@ public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync($"/api/projects/{id}",
             new { name = "Renamed", key = "OLD", sprintLengthWeeks = 2, estimates = "PointsOnly", visibility = "Org" })).StatusCode);
     }
+
+    [Fact]
+    public async Task Viewer_cannot_edit_a_ticket()
+    {
+        var owner = await app.SignUpAsync("Vic Owner", "vic@v.dev", "View Org");
+        var projectId = await TestApp.CreateProjectAsync(owner, "Viewable", "VW");
+        var created = await owner.PostAsJsonAsync($"/api/projects/{projectId}/tickets", new { type = "Task", title = "Read me" });
+        var key = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("key").GetString();
+        var viewer = await app.InviteAndJoinAsync(owner, "Val Viewer", "val@v.dev", OrgRole.Member);
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "val@v.dev", role = "Viewer" });
+
+        var ticket = await viewer.GetFromJsonAsync<JsonElement>($"/api/tickets/{key}");
+        var id = ticket.GetProperty("id").GetGuid();
+        var edit = await viewer.PatchAsJsonAsync($"/api/tickets/{id}", new { title = "Changed by viewer" });
+        var create = await viewer.PostAsJsonAsync($"/api/projects/{projectId}/tickets", new { type = "Task", title = "Nope" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Equal("Read me", (await viewer.GetFromJsonAsync<JsonElement>($"/api/tickets/{key}")).GetProperty("title").GetString());
+    }
 }

@@ -8,7 +8,8 @@ import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon, IconName } from '../../shared/ui/icon';
-import { ToastHost, Toasts } from '../../shared/ui/toast';
+import { Overlays } from '../../shared/ui/overlays';
+import { ToastHost } from '../../shared/ui/toast';
 
 interface NavItem {
   path: string;
@@ -43,15 +44,15 @@ export class Shell {
   protected readonly theme = inject(ThemeService);
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly toasts = inject(Toasts);
+  private readonly overlays = inject(Overlays);
 
   protected async signOut(): Promise<void> {
     await this.auth.signOut();
     await this.router.navigateByUrl('/sign-in');
   }
 
-  // shortcut: "New ticket" only confirms until Tickets (Task 5) provides the create dialog.
   protected newTicket(): void {
-    this.toasts.show('Create ticket arrives with the Tickets feature.');
+    // Lazy: the dialog's code loads only when someone creates a ticket.
+    void import('../../features/tickets/create-ticket').then(({ CreateTicket }) => this.overlays.openDialog(CreateTicket, {}, 'New ticket'));
   }
 }

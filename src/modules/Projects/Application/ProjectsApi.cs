@@ -7,6 +7,8 @@ using Projects.Infrastructure;
 
 namespace Projects.Application;
 
+public sealed record PersonInfo(Guid UserId, string Name);
+
 public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, int Position, int? WipLimit);
 
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
@@ -18,8 +20,8 @@ public interface IProjectsApi
     /// <summary>Resolves a current or former key (MA-142 keeps working after a rename).</summary>
     Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default);
 
-    /// <summary>User ids of joined members (assignee must be one of them).</summary>
-    Task<IReadOnlyList<Guid>> GetMemberUserIdsAsync(Guid projectId, CancellationToken ct = default);
+    /// <summary>Joined members (an assignee must be one of them).</summary>
+    Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
@@ -56,8 +58,9 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
         return await db.Keys.Where(x => x.Key == k).Select(x => (Guid?)x.ProjectId).FirstOrDefaultAsync(ct);
     }
 
-    public async Task<IReadOnlyList<Guid>> GetMemberUserIdsAsync(Guid projectId, CancellationToken ct = default) =>
-        await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).Select(m => m.UserId!.Value).ToListAsync(ct);
+    public async Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default) =>
+        await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).OrderBy(m => m.Name)
+            .Select(m => new PersonInfo(m.UserId!.Value, m.Name)).ToListAsync(ct);
 
     public static bool IsValidKey(string key) => KeyPattern().IsMatch(key);
 

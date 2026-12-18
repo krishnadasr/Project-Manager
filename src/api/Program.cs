@@ -9,6 +9,8 @@ using Orgs.Endpoints;
 using Platform;
 using Projects;
 using Projects.Endpoints;
+using Tickets;
+using Tickets.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
@@ -21,6 +23,7 @@ builder.Services.AddPlatform();
 builder.Services.AddAccountsModule(db);
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
+builder.Services.AddTicketsModule(db);
 
 var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
 builder.Services.AddRateLimiter(o =>
@@ -63,6 +66,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Na
 app.MapAuthEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
+app.MapTicketEndpoints();
 
 await app.RunAsync();
 

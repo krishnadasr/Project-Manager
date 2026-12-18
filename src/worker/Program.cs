@@ -1,6 +1,7 @@
 using Orgs;
 using Platform;
 using Projects;
+using Tickets;
 
 var builder = Host.CreateApplicationBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
@@ -9,6 +10,7 @@ var db = builder.Configuration.GetConnectionString("Db")
 builder.Services.AddPlatform();
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
+builder.Services.AddTicketsModule(db);
 builder.Services.AddHostedService<OutboxWorker>();
 
 await builder.Build().RunAsync();
