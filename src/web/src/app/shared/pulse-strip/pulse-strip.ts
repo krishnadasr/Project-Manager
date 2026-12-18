@@ -18,6 +18,7 @@ const KEY = 'pm.pulse.collapsed';
     .strip { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 18px; overflow-x: auto; }
     .title { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sand-ink); }
     .grow { flex-grow: 1; }
+    .pill { flex: none; }
   `,
   template: `
     <div class="strip glass" role="region" aria-label="Pulse">

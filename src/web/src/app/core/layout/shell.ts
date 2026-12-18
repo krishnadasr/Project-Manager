@@ -32,7 +32,7 @@ const NAV: NavItem[] = [
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Field, Icon, ToastHost],
-  styleUrl: './shell.css',
+  styleUrl: './shell.scss',
   templateUrl: './shell.html',
 })
 export class Shell {

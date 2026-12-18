@@ -14,9 +14,9 @@ Branch `week-1`. Task 1 is done; Tasks 2 to 5 wait for your OK.
 - First migration: `projects` schema with `projects` and `outbox_messages`. In Development the API applies migrations at startup.
 - `GET /api/health` returns ok. ProblemDetails is on.
 
-**Frontend (Angular 22, zoneless, strict, OnPush, ESLint incl. a11y rules)**
-- Tokens: light and dark CSS variables copied from the canvas (`styles/tokens.css`).
-- Glass: two levels (cards 60, buttons 40). Every derived value is calculated in one file, `core/glass/glass.css`, and matches the canvas at the defaults. An inline script in `index.html` sets theme and glass before first paint. Reduced transparency forces 0.
+**Frontend (Angular 22, SCSS, zoneless, strict, OnPush, ESLint incl. a11y rules)**
+- Tokens: light and dark CSS variables copied from the canvas (`styles/_tokens.scss`).
+- Glass: two levels (cards 60, buttons 40). Every derived value is calculated in one file, `core/glass/_glass.scss`, and matches the canvas at the defaults. An inline script in `index.html` sets theme and glass before first paint. Reduced transparency forces 0.
 - Shell from the canvas: glass left nav, top bar (search, New ticket, theme switch, bell, avatar), collapsible Pulse strip (placeholder numbers), mobile tab bar (My Day, Dashboard, +, Board, More) under 768 px.
 - Shared UI: button / icon button, card (rim, sheen, tint, spotlight, clear), field (input, select, textarea), menu (CDK), dialog and side panel (CDK), toast, avatar, badge, and the icon set from the canvas.
 - `BRAND` constant (`core/brand.ts`, `Platform/Brand.cs`), currently `[BRAND]`. PWA manifest and service worker (production builds).
@@ -56,4 +56,4 @@ New migration: `dotnet ef migrations add <Name> --project src/modules/<Module> -
 `[BRAND]` name and domain; Pulse strip numbers; org switcher shows "My org"; avatar; New ticket shows a toast; all nav pages except `/dev/ui` show "Coming …".
 
 ## Judgement calls
-23 in `docs/week-1/DECISIONS.md`. The ones worth a look: #2 (local main), #4 (outbox per module schema), #6 (write guard), #11 (glass derivation), #20 (settings.json).
+24 in `docs/week-1/DECISIONS.md`. The ones worth a look: #2 (local main), #4 (outbox per module schema), #6 (write guard), #11 (glass derivation), #20 (settings.json).

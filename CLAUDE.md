@@ -25,7 +25,7 @@ A SaaS project-management app for **software teams only**: tickets, boards, spri
 ## Stack
 | Layer | Choice |
 |---|---|
-| Frontend | Angular 22, standalone components, signals, PWA (service worker), native `animate.enter` / `animate.leave` + small CSS |
+| Frontend | Angular 22, standalone components, signals, PWA (service worker), native `animate.enter` / `animate.leave` + small SCSS |
 | UI kit | Own components on design tokens (Angular CDK for overlays, a11y, drag-drop) |
 | Backend | .NET 10 LTS, ASP.NET Core minimal APIs, modular monolith |
 | Data | PostgreSQL (Azure Database for PostgreSQL Flexible Server), EF Core 10, one schema per module |

@@ -1,0 +1,6 @@
+@use '@angular/cdk' as cdk;
+@use 'styles/tokens';
+@use 'app/core/glass/glass';
+@use 'styles/ui';
+
+@include cdk.overlay();
