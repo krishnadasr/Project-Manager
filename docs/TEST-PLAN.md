@@ -75,3 +75,14 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Archived project: ticket panel read-only; PATCH → 403 "archived".
 - Activity: replayed outbox message doesn't duplicate entries; changes list labels/points/due date correctly.
 - Side panel: Escape closes, focus returns, "Open full page" keeps context; mobile `/tickets/new` and full page at 390 px.
+
+## Week 2 — Board and List (FR-5)
+- Covered weekly: move changes status and order (API); Viewer can't move (API + Smoke); board moves optimistically, a refused move snaps back, Viewer has no move controls (spec).
+- Developer/Tester can drag only their own tickets; Team Lead/PM any; archived project → no drag, PATCH 403.
+- Reorder inside one column (rank between neighbours), drop on an empty column, drop at top/bottom; many reorders keep a stable order (float precision after ~50 halvings → renumber later).
+- WIP count counts every ticket (filters don't change it); over the limit shows red.
+- Filters combine (assignee, unassigned, type, label, blocked only, search on key and title); filters don't change the WIP total.
+- List: sort by every column both ways, `aria-sort` set; inline status change respects permissions; empty state.
+- Mobile 390 px: column tabs scroll to the column, swipe snaps one column, Move to menu works, no drag on touch.
+- Keyboard: Move to menu reachable from every card the user can move; title opens the side panel.
+- `/board` opens the last project, else the first, else the empty state.

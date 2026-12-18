@@ -14,6 +14,8 @@ import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, 
 export interface CreateTicketData {
   projectId?: string;
   parent?: { id: string; key: string };
+  /** Board "+ Add" in a column: start in that status. */
+  statusId?: string;
 }
 
 /** Canvas CreateTicket (dialog) and MobileCreateTicket (page at /tickets/new). FR-4.1, FR-4.2. */
@@ -182,7 +184,7 @@ export class CreateTicket implements OnInit {
     const [project, members] = await Promise.all([this.projectsApi.get(id), this.projectsApi.members(id)]);
     this.statuses.set(project.statuses);
     this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
-    this.form.controls.statusId.setValue(project.statuses[0]?.id ?? '');
+    this.form.controls.statusId.setValue(this.data?.statusId ?? project.statuses[0]?.id ?? '');
     this.form.controls.assigneeUserId.setValue('');
   }
 

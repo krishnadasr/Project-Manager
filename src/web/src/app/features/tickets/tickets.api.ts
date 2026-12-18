@@ -28,11 +28,16 @@ export interface TicketRow {
   type: TicketType;
   title: string;
   statusId: string;
+  rank: number;
   assigneeUserId: string | null;
   priority: Priority;
   points: number | null;
+  hours: number | null;
+  labels: string[];
   dueDate: string | null;
   parentId: string | null;
+  blockedReason?: string | null;
+  blockedAt?: string | null;
 }
 
 export interface Ticket {

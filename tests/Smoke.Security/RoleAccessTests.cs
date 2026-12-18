@@ -71,8 +71,11 @@ public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
         var id = ticket.GetProperty("id").GetGuid();
         var edit = await viewer.PatchAsJsonAsync($"/api/tickets/{id}", new { title = "Changed by viewer" });
         var create = await viewer.PostAsJsonAsync($"/api/projects/{projectId}/tickets", new { type = "Task", title = "Nope" });
+        var done = ticket.GetProperty("statuses").EnumerateArray().Last().GetProperty("id").GetGuid();
+        var move = await viewer.PatchAsJsonAsync($"/api/tickets/{id}", new { statusId = done, rank = 0.5 });
 
         Assert.Equal(HttpStatusCode.Forbidden, edit.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, move.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
         Assert.Equal("Read me", (await viewer.GetFromJsonAsync<JsonElement>($"/api/tickets/{key}")).GetProperty("title").GetString());
     }

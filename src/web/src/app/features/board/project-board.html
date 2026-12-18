@@ -1,0 +1,177 @@
+@if (project(); as p) {
+  <div class="mut small"><a routerLink="/projects">Projects</a> / {{ p.name }}</div>
+  <div class="page-head">
+    <h1>{{ view() === 'list' ? 'List' : 'Board' }} <span class="mut small num">{{ p.key }}</span></h1>
+    @if (p.archivedAt) {
+      <app-badge tone="late">Archived · read-only</app-badge>
+    }
+    <div class="seg glass" role="tablist" aria-label="View">
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'board'" (click)="setView('board')"><app-icon name="board" [size]="16" />Board</button>
+      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" (click)="setView('list')"><app-icon name="backlog" [size]="16" />List</button>
+    </div>
+    <a appButton="icon" [routerLink]="['/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
+    @if (can('ticket.create')) {
+      <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
+    }
+  </div>
+
+  <div class="filters">
+    <label class="search-box">
+      <app-icon name="search" [size]="16" />
+      <input appField class="bare" type="search" aria-label="Search this project" placeholder="Search" [value]="q()" (input)="q.set($any($event.target).value)" />
+    </label>
+    <select appField aria-label="Assignee" [value]="assignee()" (change)="assignee.set($any($event.target).value)">
+      <option value="">Assignee: all</option>
+      <option value="none">Unassigned</option>
+      @for (person of people(); track person.userId) {
+        <option [value]="person.userId">{{ person.name }}</option>
+      }
+    </select>
+    <select appField aria-label="Type" [value]="type()" (change)="type.set($any($event.target).value)">
+      <option value="">Type: all</option>
+      @for (t of types; track t.value) {
+        <option [value]="t.value">{{ t.label }}</option>
+      }
+    </select>
+    <select appField aria-label="Label" [value]="label()" (change)="label.set($any($event.target).value)">
+      <option value="">Label: all</option>
+      @for (l of labels(); track l) {
+        <option [value]="l">{{ l }}</option>
+      }
+    </select>
+    <label class="check"><input type="checkbox" [checked]="blockedOnly()" (change)="blockedOnly.set($any($event.target).checked)" />Blocked only</label>
+  </div>
+
+  @if (view() === 'list') {
+    <section class="box list">
+      <table class="table">
+        <thead>
+          <tr>
+            @for (h of [['key', 'Key'], ['title', 'Title'], ['type', 'Type'], ['status', 'Status'], ['assignee', 'Assignee'], ['points', 'Points'], ['dueDate', 'Due']]; track h[0]) {
+              <th [attr.aria-sort]="ariaSort($any(h[0]))">
+                <button type="button" class="sort" (click)="sortBy($any(h[0]))">
+                  {{ h[1] }}
+                  @if (sort().key === h[0]) {
+                    <app-icon [name]="sort().dir === 1 ? 'chevronUp' : 'chevronDown'" [size]="14" />
+                  }
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of rows(); track t.id) {
+            <tr>
+              <td class="mut num">{{ t.key }}</td>
+              <td>
+                <button type="button" class="title-btn" (click)="open(t)">{{ t.title }}</button>
+                @if (t.blockedReason) {
+                  <app-badge tone="block">Blocked</app-badge>
+                }
+              </td>
+              <td class="mut" data-label="Type">{{ typeLabel(t.type) }}</td>
+              <td data-label="Status">
+                @if (canMove(t)) {
+                  <select appField class="inline" [attr.aria-label]="'Status of ' + t.key" (change)="changeStatus(t, $any($event.target).value)">
+                    @for (s of p.statuses; track s.id) {
+                      <option [value]="s.id" [selected]="s.id === t.statusId">{{ s.name }}</option>
+                    }
+                  </select>
+                } @else {
+                  <app-badge [tone]="tone(t.statusId)">{{ statusName(t.statusId) }}</app-badge>
+                }
+              </td>
+              <td data-label="Assignee">
+                @if (person(t.assigneeUserId); as a) {
+                  <span class="who"><app-avatar [name]="a" [size]="22" />{{ a }}</span>
+                } @else {
+                  <span class="mut">Unassigned</span>
+                }
+              </td>
+              <td class="num" data-label="Points">{{ t.points ?? '—' }}</td>
+              <td class="mut" data-label="Due">{{ t.dueDate ?? '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="mut">No tickets match.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  } @else {
+    @if (narrow()) {
+      <div class="tabs col-tabs" role="tablist" aria-label="Columns">
+        @for (c of columns(); track c.status.id) {
+          <button
+            type="button"
+            role="tab"
+            class="pill-tab"
+            [class.on]="activeColumn() === c.status.id"
+            [attr.aria-selected]="activeColumn() === c.status.id"
+            (click)="showColumn(c.status.id)"
+          >
+            {{ c.status.name }} <b class="num">{{ c.total }}</b>
+          </button>
+        }
+      </div>
+    }
+    <div class="board" cdkDropListGroup>
+      @for (c of columns(); track c.status.id) {
+        <section
+          [id]="'col-' + c.status.id"
+          class="box column"
+          [attr.aria-label]="c.status.name"
+          cdkDropList
+          [cdkDropListData]="c.status"
+          [cdkDropListDisabled]="narrow()"
+          (cdkDropListDropped)="drop($event)"
+        >
+          <div class="col-head">
+            <h2>{{ c.status.name }} · <span class="num">{{ c.total }}</span></h2>
+            @if (c.status.wipLimit) {
+              <span class="small" [class.over]="c.total > c.status.wipLimit" [class.mut]="c.total <= c.status.wipLimit">WIP limit {{ c.status.wipLimit }}</span>
+            }
+          </div>
+          @for (t of c.items; track t.id) {
+            <div class="tcard" cdkDrag [cdkDragData]="t" [cdkDragDisabled]="narrow() || !canMove(t)" [class.blocked]="!!t.blockedReason">
+              <div class="row">
+                <span class="mut small num grow">{{ t.key }}</span>
+                @if (t.blockedReason) {
+                  <span class="chip-blocked">Blocked {{ blockedDays(t) }}d</span>
+                }
+                @if (canMove(t)) {
+                  <button type="button" class="wbtn" [cdkMenuTriggerFor]="moveMenu" [attr.aria-label]="'Move ' + t.key + ' to'"><app-icon name="dots" [size]="16" /></button>
+                  <ng-template #moveMenu>
+                    <div cdkMenu class="menu">
+                      <div class="menu-head"><b>Move to</b></div>
+                      @for (s of p.statuses; track s.id) {
+                        @if (s.id !== t.statusId) {
+                          <button cdkMenuItem class="menu-item" type="button" (click)="moveTo(t, s.id)">{{ s.name }}</button>
+                        }
+                      }
+                    </div>
+                  </ng-template>
+                }
+              </div>
+              <button type="button" class="title-btn" (click)="open(t)">{{ t.title }}</button>
+              <div class="row">
+                <span class="mut small grow">{{ estimate(t) }}</span>
+                @if (person(t.assigneeUserId); as a) {
+                  <app-avatar [name]="a" [size]="24" />
+                }
+              </div>
+            </div>
+          } @empty {
+            <div class="mut small empty">No tickets</div>
+          }
+          @if (can('ticket.create')) {
+            <button appButton type="button" class="add" (click)="newTicket(c.status.id)"><app-icon name="plus" [size]="16" />Add</button>
+          }
+        </section>
+      }
+    </div>
+  }
+} @else if (error()) {
+  <div class="alert" role="alert">{{ error() }}</div>
+} @else {
+  <div class="mut">Loading…</div>
+}

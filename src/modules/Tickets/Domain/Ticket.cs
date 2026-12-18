@@ -43,6 +43,10 @@ public sealed class Ticket : IOrgScoped
     public string? Description { get; set; }
 
     public Guid StatusId { get; set; }
+
+    /// <summary>Order inside a board column (lower = higher up). New tickets get their number, so they go to the bottom.</summary>
+    public double Rank { get; set; }
+
     public Guid? AssigneeUserId { get; set; }
     public Priority Priority { get; set; } = Priority.Medium;
     public decimal? Points { get; set; }

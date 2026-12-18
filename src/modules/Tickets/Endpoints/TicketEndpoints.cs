@@ -82,10 +82,12 @@ public static class TicketEndpoints
 
         // Number and ticket in one transaction: a failed insert gives the number back.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var number = await db.NextNumberAsync(projectId, ct);
         var ticket = new Ticket
         {
             ProjectId = projectId,
-            Number = await db.NextNumberAsync(projectId, ct),
+            Number = number,
+            Rank = number,
             Type = req.Type,
             ParentId = parentId,
             Title = title,
@@ -117,9 +119,12 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.AssigneeUserId, t.Priority, t.Points, t.DueDate, t.ParentId })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId })
             .ToListAsync(ct);
-        return Results.Ok(rows.Select(t => new { t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.AssigneeUserId, t.Priority, t.Points, t.DueDate, t.ParentId }));
+        return Results.Ok(rows.Select(t => new
+        {
+            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
+        }));
     }
 
     private static async Task<IResult> GetByKey(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
@@ -215,6 +220,7 @@ public static class TicketEndpoints
 
         var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
         var people = await projects.GetPeopleAsync(t.ProjectId, ct);
+        var reordered = false;
         try
         {
             if (body.ContainsKey("title"))
@@ -246,6 +252,24 @@ public static class TicketEndpoints
 
                 Track("Status", statuses.FirstOrDefault(s => s.Id == t.StatusId)?.Name, to.Name);
                 t.StatusId = statusId;
+            }
+
+            // Board order. Reordering is a move, so it needs the same rights as a status change (not logged in activity).
+            if (body.ContainsKey("rank"))
+            {
+                var rank = Read<double>("rank");
+                if (!double.IsFinite(rank))
+                {
+                    return Invalid("rank", "Rank must be a number.");
+                }
+
+                if (rank != t.Rank && !access.Can(Permissions.TicketTransitionAny) && !(t.AssigneeUserId == me.UserId && access.Can(Permissions.TicketTransitionOwn)))
+                {
+                    return Results.Problem(statusCode: 403, title: "You can move only tickets assigned to you.");
+                }
+
+                reordered = rank != t.Rank;
+                t.Rank = rank;
             }
 
             if (body.ContainsKey("assigneeUserId"))
@@ -355,6 +379,10 @@ public static class TicketEndpoints
         {
             t.UpdatedAt = DateTimeOffset.UtcNow;
             db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt, changes));
+        }
+
+        if (changes.Count > 0 || reordered)
+        {
             await db.SaveChangesAsync(ct);
         }
 
