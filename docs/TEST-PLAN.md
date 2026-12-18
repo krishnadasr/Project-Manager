@@ -30,3 +30,48 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - PWA: installable, offline shell loads, a service worker update is picked up.
 - Performance: initial JS < 250 KB gzip (80 KB on 18 Dec); LCP < 2.5 s on 4G (Lighthouse).
 - Cross-browser: Safari backdrop-filter, Firefox `color-mix` / `mask-composite`.
+
+## Week 1 — Accounts (FR-1)
+- Covered weekly: sign up → verify → sign in → sign out; unverified user can't sign in.
+- Lockout after 5 wrong passwords; unlocks after 15 min; reset password clears the lockout.
+- Rate limit returns 429 after 10 auth calls/min per IP; other endpoints unaffected.
+- Verify link: expired (24 h), reused, wrong user id, tampered token.
+- Reset link: expires after 30 min; reused; works only for confirmed accounts; old password stops working.
+- Sign-up with an existing email → 409 with the "Sign in instead?" link; mixed-case email treated as the same.
+- If org creation fails, the new account is removed (no orphan user).
+- `returnUrl` only accepts in-app paths (`//evil.com` and absolute URLs go to `/`).
+- CSRF: POST without `X-Requested-With` → 400; cross-site form post can't sign out or change data.
+- Cookie flags in cloud: Secure, HttpOnly, SameSite=Lax; data-protection keys persisted across instances.
+- Screens at 390 px and in light: Sign in, Sign up, Verify, Forgot, Reset, Accept invite (only dark desktop and the verify flow were checked this week).
+
+## Week 1 — Roles (FR-2)
+- Covered weekly: invite → accept with role; Member can't change roles; Free plan blocks the 11th user (members + pending invites).
+- Accept re-checks the limit (two invites accepted when one seat is left).
+- Only an Owner grants or removes Owner; the last Owner can't be demoted.
+- Reports-to: no self, no cycles (A→B→A), cleared with null.
+- Invite expired (7 days) → 410; resend issues a new token and the old link stops working; cancel invite.
+- Existing account accepts with their password; wrong password → 401 and counts toward lockout.
+- Guest org role: no org permissions; sees only projects they're added to (smoke covers listing + 404).
+- Removed member's cookie stops working on the next request (role read per request).
+- `/api/permissions` matches `Permissions.cs` and what the UI hides.
+
+## Week 1 — Projects (FR-3)
+- Covered weekly: create from template with creator as PM; pending seat binds on join; duplicate and former keys rejected; cross-org 404; archived is read-only; delete-for-good waits 30 days.
+- Key validation (length, characters, lowercase input upper-cased); concurrent creates with the same key → one 409.
+- Private (Members) project hidden from non-member Members; Org-visible project read-only for them.
+- Last Project Manager can't be removed or demoted.
+- Workflow: reorder, insert in the middle, rename, WIP limits 1–999, duplicate names rejected, delete requires a move target, tickets actually move (outbox), stale ids rejected.
+- Archive needs the exact key; restore by PM/Admin; delete for good: Owner only, after 30 days, removes tickets (outbox `ProjectDeleted`).
+- Star/unstar ordering; Show archived filter; open-ticket counts only for visible projects.
+- Screens: Projects list, Create project, Settings tabs at 390 px and light/dark (workflow, members and list were checked this week).
+
+## Week 1 — Tickets (FR-4)
+- Covered weekly: create + status change with activity; 20 concurrent creates get unique numbers.
+- Developer can move only their own tickets; Tester likewise; Team Lead any; assign self vs any; unassign self.
+- Assignee must be a project member; sub-task parent must be in the same project and not a sub-task.
+- Bug fields saved only on Bugs; severity values.
+- Description HTML: `<script>`, `onerror`, `javascript:` links are stripped on display and in the editor.
+- Old project key resolves `/tickets/OLD-1` and redirects to the current key.
+- Archived project: ticket panel read-only; PATCH → 403 "archived".
+- Activity: replayed outbox message doesn't duplicate entries; changes list labels/points/due date correctly.
+- Side panel: Escape closes, focus returns, "Open full page" keeps context; mobile `/tickets/new` and full page at 390 px.
