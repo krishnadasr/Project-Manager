@@ -4,3 +4,10 @@
 @use 'styles/ui';
 
 @include cdk.overlay();
+
+/* Theme switch cross-fade (ThemeService.set uses a view transition). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.35s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}

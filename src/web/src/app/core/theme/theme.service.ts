@@ -16,8 +16,14 @@ export class ThemeService {
   }
 
   set(theme: Theme): void {
-    this.theme.set(theme);
-    this.root.classList.toggle('dark', theme === 'dark');
+    const apply = () => {
+      this.theme.set(theme);
+      this.root.classList.toggle('dark', theme === 'dark');
+    };
+    // Cross-fade the whole page (styles.scss sets the timing). Browsers without View Transitions, or with reduced motion, switch at once.
+    const doc = this.root.ownerDocument;
+    if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+    else apply();
     // shortcut: saved per browser only; moves to the user profile when Accounts (Task 2) has one.
     localStorage.setItem(THEME_KEY, theme);
   }
