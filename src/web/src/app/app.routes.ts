@@ -31,6 +31,7 @@ export const routes: Routes = [
       soon('workload', 'Workload'),
       soon('timesheet', 'Timesheet', 'in January'),
       soon('settings', 'Settings'),
+      { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
       soon('more', 'More'),
       ...(isDevMode()
         ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
