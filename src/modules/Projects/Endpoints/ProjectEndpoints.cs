@@ -12,20 +12,60 @@ using Projects.Infrastructure;
 
 namespace Projects.Endpoints;
 
+/// <summary>A person to add to a project: a user id, or an email to invite.</summary>
+/// <param name="UserId">An org member's user id.</param>
+/// <param name="Email">Email to invite.</param>
+/// <param name="Role">Project role.</param>
 public sealed record PersonRequest(Guid? UserId, string? Email, ProjectRole Role);
 
+/// <summary>Project settings form.</summary>
+/// <param name="Name">Project name.</param>
+/// <param name="Key">Project key.</param>
+/// <param name="Description">Optional description.</param>
+/// <param name="LeadUserId">Project lead.</param>
+/// <param name="StartDate">Planned start.</param>
+/// <param name="TargetEnd">Planned end.</param>
+/// <param name="SprintLengthWeeks">Sprint length in weeks.</param>
+/// <param name="Estimates">Points or hours.</param>
+/// <param name="Visibility">Who can see the project.</param>
 public sealed record ProjectDetails(
     string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate, DateOnly? TargetEnd,
     int SprintLengthWeeks, Estimates Estimates, Visibility Visibility);
 
+/// <summary>Create project form.</summary>
+/// <param name="Template">Starting template.</param>
+/// <param name="Name">Project name.</param>
+/// <param name="Key">Project key.</param>
+/// <param name="Description">Optional description.</param>
+/// <param name="LeadUserId">Project lead.</param>
+/// <param name="StartDate">Planned start.</param>
+/// <param name="SprintLengthWeeks">Sprint length in weeks.</param>
+/// <param name="Estimates">Points or hours.</param>
+/// <param name="Visibility">Who can see the project.</param>
+/// <param name="People">People to add.</param>
 public sealed record CreateProjectRequest(
     ProjectTemplate Template, string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate,
     int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, PersonRequest[]? People);
 
+/// <summary>One status in a workflow save.</summary>
+/// <param name="Id">Existing status id; null for a new one.</param>
+/// <param name="Name">Status name.</param>
+/// <param name="Category">To do, in progress or done.</param>
+/// <param name="WipLimit">Column limit; null = none.</param>
 public sealed record StatusEdit(Guid? Id, string Name, StatusCategory Category, int? WipLimit);
+/// <summary>A removed status and where its tickets go.</summary>
+/// <param name="Id">The removed status.</param>
+/// <param name="MoveToId">Status that takes its tickets.</param>
 public sealed record StatusDeletion(Guid Id, Guid MoveToId);
+/// <summary>Workflow save: the new list and any deletions.</summary>
+/// <param name="Statuses">Statuses in the new order.</param>
+/// <param name="Deletions">Removed statuses.</param>
 public sealed record WorkflowRequest(StatusEdit[] Statuses, StatusDeletion[]? Deletions);
+/// <summary>Archive confirmation.</summary>
+/// <param name="ConfirmKey">The project key, typed to confirm.</param>
 public sealed record ArchiveRequest(string ConfirmKey);
+/// <summary>New project role for a seat.</summary>
+/// <param name="Role">The new project role.</param>
 public sealed record RoleRequest(ProjectRole Role);
 
 public static class ProjectEndpoints

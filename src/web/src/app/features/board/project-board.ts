@@ -14,6 +14,7 @@ import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
 
+/** localStorage key of the last board opened. */
 export const LAST_PROJECT_KEY = 'pm.board.lastProject';
 
 /**
@@ -39,38 +40,61 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
   templateUrl: './project-board.html',
 })
 export class ProjectBoard {
+  /** Project id (route param). */
   readonly id = input.required<string>();
+  /** Board or list (query param). */
   readonly view = input<'board' | 'list'>('board');
 
+  /** Projects API client. */
   private readonly projectsApi = inject(ProjectsApi);
+  /** Tickets API client. */
   private readonly api = inject(TicketsApi);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Ticket type options for the filter. */
   protected readonly types = TYPES;
+  /** Ticket type → display label, for the template. */
   protected readonly typeLabel = typeLabel;
 
+  /** The project with its statuses and permissions; null while loading. */
   protected readonly project = signal<Project | null>(null);
+  /** All tickets of the project. */
   protected readonly tickets = signal<TicketRow[]>([]);
+  /** Project members (for assignee and @mentions). */
   protected readonly people = signal<Person[]>([]);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
   // Filters
   protected readonly assignee = signal('');
+  /** Type filter; empty = all. */
   protected readonly type = signal('');
+  /** Label filter; empty = all. */
   protected readonly label = signal('');
+  /** Show only blocked tickets. */
   protected readonly blockedOnly = signal(false);
+  /** Search text (title or key). */
   protected readonly q = signal('');
+  /** List sort column and direction. */
   protected readonly sort = signal<{ key: SortKey; dir: 1 | -1 }>({ key: 'key', dir: -1 });
 
   /** Phones: one column at a time (swipe), cards move with the Move to menu instead of drag (canvas MobileBoard). */
   protected readonly narrow = signal(false);
+  /** Column shown on phones; null = first. */
   protected readonly activeColumn = signal<string | null>(null);
 
+  /** User id → name, for assignee labels. */
   private readonly names = computed(() => new Map(this.people().map((p) => [p.userId, p.name])));
+  /** Every label used in the project, sorted (filter options). */
   protected readonly labels = computed(() => [...new Set(this.tickets().flatMap((t) => t.labels))].sort());
 
+  /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
     const q = this.q().trim().toLowerCase();
     const [assignee, type, label, blocked] = [this.assignee(), this.type(), this.label(), this.blockedOnly()];
@@ -84,6 +108,7 @@ export class ProjectBoard {
     );
   });
 
+  /** Board columns: status, total count (for WIP) and filtered cards in rank order. */
   protected readonly columns = computed(() =>
     (this.project()?.statuses ?? []).map((status) => ({
       status,
@@ -95,6 +120,7 @@ export class ProjectBoard {
     })),
   );
 
+  /** List view rows, sorted. */
   protected readonly rows = computed(() => {
     const { key, dir } = this.sort();
     const value = (t: TicketRow): string | number => {

@@ -8,6 +8,7 @@ export type Visibility = 'Org' | 'Members';
 export type Category = 'ToDo' | 'InProgress' | 'Done';
 export type ProjectRole = 'ProjectManager' | 'TeamLead' | 'Developer' | 'Tester' | 'Viewer';
 
+/** Project roles with display labels. */
 export const PROJECT_ROLES: { value: ProjectRole; label: string }[] = [
   { value: 'ProjectManager', label: 'Project Manager' },
   { value: 'TeamLead', label: 'Team Lead' },
@@ -21,6 +22,7 @@ export const PROJECT_ROLES: { value: ProjectRole; label: string }[] = [
  */
 export const roleLabel = (r: ProjectRole) => PROJECT_ROLES.find((x) => x.value === r)?.label ?? r;
 
+/** Status categories with display labels. */
 export const CATEGORIES: { value: Category; label: string }[] = [
   { value: 'ToDo', label: 'To do' },
   { value: 'InProgress', label: 'In progress' },
@@ -92,7 +94,9 @@ export interface Person {
 /** Thin client for /api/projects. */
 @Injectable({ providedIn: 'root' })
 export class ProjectsApi {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Base URL of the projects API. */
   private readonly base = '/api/projects';
 
   /**

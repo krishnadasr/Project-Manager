@@ -17,8 +17,11 @@ export interface Me {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** The signed-in user; null when signed out. */
   readonly me = signal<Me | null>(null);
+  /** True when a user is signed in. */
   readonly signedIn = computed(() => this.me() !== null);
 
   /**

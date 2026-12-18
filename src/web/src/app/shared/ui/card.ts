@@ -16,8 +16,11 @@ export type Tone = 'ok' | 'risk' | 'block' | 'late' | 'watch' | 'pri';
   template: '<ng-content />',
 })
 export class Card {
+  /** Status colour tint, e.g. "blocked"; none = plain. */
   readonly tint = input<Tone>();
+  /** True for clear glass (Project health card). */
   readonly clear = input(false);
+  /** The card element (for the spotlight position). */
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   /**

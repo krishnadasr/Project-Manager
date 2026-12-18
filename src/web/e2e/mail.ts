@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** Folder the API writes dev emails to (E2E_MAIL_DIR). */
 const DIR = process.env['E2E_MAIL_DIR'] ?? '';
 
 /**

@@ -7,13 +7,16 @@ export type TicketType = 'Story' | 'Task' | 'Bug' | 'SubTask';
 export type Priority = 'Low' | 'Medium' | 'High' | 'Urgent';
 export type Severity = 'Minor' | 'Major' | 'Critical' | 'Blocker';
 
+/** Ticket types with display labels. */
 export const TYPES: { value: TicketType; label: string }[] = [
   { value: 'Story', label: 'Story' },
   { value: 'Task', label: 'Task' },
   { value: 'Bug', label: 'Bug' },
   { value: 'SubTask', label: 'Sub-task' },
 ];
+/** Priority options, lowest first. */
 export const PRIORITIES: Priority[] = ['Low', 'Medium', 'High', 'Urgent'];
+/** Bug severity options, mildest first. */
 export const SEVERITIES: Severity[] = ['Minor', 'Major', 'Critical', 'Blocker'];
 /**
  * Display label for a ticket type.
@@ -87,6 +90,7 @@ export interface Activity {
 
 @Injectable({ providedIn: 'root' })
 export class TicketsApi {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
 
   /**

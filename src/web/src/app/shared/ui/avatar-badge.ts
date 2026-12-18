@@ -21,8 +21,11 @@ export function initials(name: string): string {
   template: '{{ initials() }}',
 })
 export class Avatar {
+  /** Person's name (shown as initials; also the accessible label). */
   readonly name = input.required<string>();
+  /** Diameter in px. */
   readonly size = input(36);
+  /** Initials shown in the circle. */
   protected readonly initials = computed(() => initials(this.name()));
 }
 
@@ -33,5 +36,6 @@ export class Avatar {
   template: '<ng-content />',
 })
 export class Badge {
+  /** Status colour token, e.g. "ok"; none = neutral. */
   readonly tone = input<Tone>();
 }

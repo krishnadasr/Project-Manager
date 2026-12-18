@@ -30,10 +30,15 @@ import { AuthCard } from './auth-card';
   `,
 })
 export class ForgotPassword {
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Forgot-password form: the email. */
   protected readonly form = inject(FormBuilder).nonNullable.group({ email: ['', [Validators.required, Validators.email]] });
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** True once the email has been sent. */
   protected readonly sent = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
   /** Requests a reset link for the email. */
@@ -80,15 +85,22 @@ export class ForgotPassword {
   `,
 })
 export class ResetPassword {
+  /** Email from the link (query param). */
   readonly email = input('');
+  /** Token from the email link (query param). */
   readonly token = input('');
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Reset form: new password and its confirmation. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     password: ['', [Validators.required, Validators.minLength(12)]],
     confirm: [''],
   });
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** True once the password has been changed. */
   protected readonly done = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
   /** Checks both passwords match and sets the new password. */

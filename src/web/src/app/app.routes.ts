@@ -18,6 +18,7 @@ const soon = (path: string, title: string, when = 'soon') => ({
   loadComponent: () => import('./shared/coming-soon').then((m) => m.ComingSoon),
 });
 
+/** Top-level routes: public auth pages, then the signed-in shell with lazy feature pages. */
 export const routes: Routes = [
   // Listed one by one (their components stay lazy): a path-'' parent here would swallow '/' and render nothing.
   ...ACCOUNT_ROUTES,

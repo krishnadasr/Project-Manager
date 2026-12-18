@@ -35,15 +35,22 @@ import { AuthCard } from './auth-card';
   `,
 })
 export class SignIn {
+  /** Page to return to after sign-in (query param). */
   readonly returnUrl = input<string>();
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Email and password. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', Validators.required],
   });
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<Problem | null>(null);
+  /** True once the email has been sent. */
   protected readonly sent = signal(false);
 
   /** Signs in, then returns to the page the user came from. */

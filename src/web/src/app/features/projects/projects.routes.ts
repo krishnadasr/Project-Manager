@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 
+/** Routes under /projects: list, create, board, settings. */
 export const PROJECT_ROUTES: Routes = [
   { path: '', title: 'Projects', loadComponent: () => import('./projects-list').then((m) => m.ProjectsList) },
   { path: 'new', title: 'Create project', loadComponent: () => import('./create-project').then((m) => m.CreateProject) },

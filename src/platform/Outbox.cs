@@ -6,13 +6,21 @@ namespace Platform;
 
 public sealed class OutboxMessage
 {
+    /// <summary>Message id (UUID v7, so ids sort by time).</summary>
     public Guid Id { get; init; } = Guid.CreateVersion7();
+    /// <summary>Org the event belongs to; handlers run as this org.</summary>
     public Guid? OrgId { get; init; }
+    /// <summary>Full .NET type name of the event.</summary>
     public required string Type { get; init; }
+    /// <summary>The event as JSON.</summary>
     public required string Payload { get; init; }
+    /// <summary>When the event was queued.</summary>
     public DateTimeOffset OccurredAt { get; init; } = DateTimeOffset.UtcNow;
+    /// <summary>When every handler finished; null while pending.</summary>
     public DateTimeOffset? ProcessedAt { get; set; }
+    /// <summary>Failed tries so far.</summary>
     public int Attempts { get; set; }
+    /// <summary>Error from the last failed try (first 2000 chars).</summary>
     public string? LastError { get; set; }
 }
 
@@ -34,6 +42,9 @@ public interface IOutboxHandler<in T>
     Task HandleAsync(T message, Guid messageId, CancellationToken ct);
 }
 
+/// <summary>Links an event type name to its .NET type.</summary>
+/// <param name="TypeName">Full type name stored in the outbox.</param>
+/// <param name="MessageType">The .NET type.</param>
 public sealed record OutboxRoute(string TypeName, Type MessageType);
 
 public static class OutboxRegistration
@@ -52,6 +63,7 @@ public static class OutboxRegistration
 /// <summary>Runs every handler registered for a message, in a fresh scope "as" the message's org.</summary>
 public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IEnumerable<OutboxRoute> routes)
 {
+    /// <summary>Event type name → .NET type, for deserializing.</summary>
     private readonly Dictionary<string, Type> _types = routes.GroupBy(r => r.TypeName).ToDictionary(g => g.Key, g => g.First().MessageType);
 
     /// <summary>Deserializes the message and runs its handlers; unknown types are skipped.</summary>
@@ -78,6 +90,7 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IEnumerable<Ou
 
 public static class OutboxProcessor
 {
+    /// <summary>Tries before a message is parked.</summary>
     public const int MaxAttempts = 10;
 
     /// <summary>

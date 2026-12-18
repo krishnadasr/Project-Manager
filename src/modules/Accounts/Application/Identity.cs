@@ -34,6 +34,7 @@ internal sealed class ResetTokenProvider(
     IDataProtectionProvider protection, IOptions<ResetTokenOptions> options, ILogger<DataProtectorTokenProvider<AppUser>> log)
     : DataProtectorTokenProvider<AppUser>(protection, options, log)
 {
+    /// <summary>Name of the 30-minute password-reset token provider.</summary>
     public const string ProviderName = "Reset";
 }
 

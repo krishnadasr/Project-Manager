@@ -17,6 +17,7 @@ export type ButtonKind = '' | 'primary' | 'icon' | 'flat' | 'danger';
   },
 })
 export class Button {
+  /** Button style: "" (default), primary, icon, flat or danger. */
   readonly appButton = input<ButtonKind>('');
 }
 

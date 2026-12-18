@@ -35,12 +35,19 @@ import { AuthCard } from './auth-card';
   `,
 })
 export class VerifyEmail implements OnInit {
+  /** Email from the link (query param). */
   readonly email = input<string>();
+  /** User id from the verify link (query param). */
   readonly userId = input<string>();
+  /** Token from the email link (query param). */
   readonly token = input<string>();
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** True once the email has been sent. */
   protected readonly sent = signal(false);
 
   /** Verifies the email from the link and opens the app. */

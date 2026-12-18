@@ -7,14 +7,21 @@ namespace Projects.Infrastructure;
 public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> options, ITenantContext tenant)
     : ModuleDbContext(options, tenant)
 {
+    /// <summary>PostgreSQL schema of this module.</summary>
     public const string SchemaName = "projects";
 
+    /// <summary>This module's schema.</summary>
     public override string Schema => SchemaName;
 
+    /// <summary>Projects table.</summary>
     public DbSet<Project> Projects => Set<Project>();
+    /// <summary>Project seats.</summary>
     public DbSet<ProjectMember> Members => Set<ProjectMember>();
+    /// <summary>Workflow statuses.</summary>
     public DbSet<WorkflowStatus> Statuses => Set<WorkflowStatus>();
+    /// <summary>Current and former project keys.</summary>
     public DbSet<ProjectKey> Keys => Set<ProjectKey>();
+    /// <summary>Who starred which project.</summary>
     public DbSet<ProjectStar> Stars => Set<ProjectStar>();
 
     /// <summary>Maps projects, statuses, members, stars and former keys.</summary>

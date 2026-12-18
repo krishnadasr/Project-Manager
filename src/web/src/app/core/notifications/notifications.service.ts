@@ -23,10 +23,13 @@ export interface AppNotification {
  */
 @Injectable({ providedIn: 'root' })
 export class NotificationsService {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Unread notification count shown on the bell. */
   readonly unread = signal(0);
   /** Bumped on every live ping so open lists can refresh. */
   readonly pings = signal(0);
+  /** Live SignalR connection; null until started. */
   private hub: HubConnection | null = null;
 
   /** Loads the unread count and connects to the SignalR hub (once). */

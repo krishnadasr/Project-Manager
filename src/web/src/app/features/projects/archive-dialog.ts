@@ -40,11 +40,17 @@ import { ProjectsApi } from './projects.api';
   `,
 })
 export class ArchiveDialog {
+  /** This dialog; closes with true once archived. */
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
+  /** The project to archive. */
   protected readonly data = inject<{ id: string; key: string; name: string }>(DIALOG_DATA);
+  /** Projects API client. */
   private readonly api = inject(ProjectsApi);
+  /** Key typed to confirm. */
   protected readonly typed = signal('');
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
   /** Archives the project with the typed key, then closes the dialog. */

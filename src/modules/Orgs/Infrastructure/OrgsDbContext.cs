@@ -7,12 +7,17 @@ namespace Orgs.Infrastructure;
 public sealed class OrgsDbContext(DbContextOptions<OrgsDbContext> options, ITenantContext tenant)
     : ModuleDbContext(options, tenant)
 {
+    /// <summary>PostgreSQL schema of this module.</summary>
     public const string SchemaName = "orgs";
 
+    /// <summary>This module's schema.</summary>
     public override string Schema => SchemaName;
 
+    /// <summary>Orgs table.</summary>
     public DbSet<Org> Orgs => Set<Org>();
+    /// <summary>Org memberships.</summary>
     public DbSet<OrgMember> Members => Set<OrgMember>();
+    /// <summary>Org invites.</summary>
     public DbSet<Invite> Invites => Set<Invite>();
 
     /// <summary>Maps orgs, members and invites (unique email per org, token hash index).</summary>

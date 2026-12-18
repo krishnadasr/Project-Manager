@@ -43,6 +43,7 @@ export function localToday(now = new Date()): string {
 /** Cross-project reads for the signed-in user: My Day and the Pulse strip. */
 @Injectable({ providedIn: 'root' })
 export class WorkApi {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
 
   /** Loads My Day for the signed-in user. */
@@ -96,6 +97,7 @@ export interface Dashboard {
 /** Super Dashboard reads (FR-8). */
 @Injectable({ providedIn: 'root' })
 export class DashboardApi {
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
 
   /**

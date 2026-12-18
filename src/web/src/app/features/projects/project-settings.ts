@@ -14,6 +14,7 @@ import { ArchiveDialog } from './archive-dialog';
 import { ESTIMATES } from './create-project';
 import { CATEGORIES, Category, Estimates, OrgPerson, PROJECT_ROLES, Project, ProjectMember, ProjectRole, ProjectsApi, Visibility, roleLabel } from './projects.api';
 
+/** Settings tabs (some are coming soon). */
 const TABS: { id: string; label: string; icon: IconName; soon?: boolean }[] = [
   { id: 'general', label: 'General', icon: 'settings' },
   { id: 'members', label: 'Members', icon: 'workload' },
@@ -317,38 +318,65 @@ interface StatusDraft {
   `,
 })
 export class ProjectSettings {
+  /** Project id (route param). */
   readonly id = input.required<string>();
+  /** Selected tab (route param). */
   readonly tab = input('general');
+  /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
+  /** Projects API client. */
   private readonly api = inject(ProjectsApi);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Tabs, for the template. */
   protected readonly tabs = TABS;
+  /** Project role options. */
   protected readonly roles = PROJECT_ROLES;
+  /** Status category options. */
   protected readonly categories = CATEGORIES;
+  /** Estimate options. */
   protected readonly estimates = ESTIMATES;
+  /** Role → display label, for the template. */
   protected readonly roleLabel = roleLabel;
 
+  /** The project; null while loading. */
   protected readonly project = signal<Project | null>(null);
+  /** Project seats. */
   protected readonly members = signal<ProjectMember[]>([]);
+  /** Org members who can be added. */
   protected readonly orgPeople = signal<OrgPerson[]>([]);
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Name or email typed in the add-person box. */
   protected readonly who = signal('');
+  /** Role for the next person added. */
   protected readonly newRole = signal<ProjectRole>('Developer');
+  /** Workflow statuses being edited. */
   protected readonly drafts = signal<StatusDraft[]>([]);
+  /** Removed saved statuses and where their tickets go. */
   protected readonly deletions = signal<{ id: string; name: string; moveToId: string | null }[]>([]);
 
+  /** True when the user may edit settings. */
   protected readonly canEdit = computed(() => this.project()?.permissions.includes('project.settings.edit') ?? false);
+  /** True when the user may manage members. */
   protected readonly canManage = computed(() => this.project()?.permissions.includes('project.members.manage') ?? false);
+  /** Label of the selected tab. */
   protected readonly tabLabel = computed(() => TABS.find((t) => t.id === this.tab())?.label ?? '');
+  /** Saved statuses still in the list (targets for deleted ones). */
   protected readonly keptExisting = computed(() => this.drafts().filter((d): d is StatusDraft & { id: string } => d.id !== null));
+  /** True once the 30 days after archiving have passed. */
   protected readonly canDeleteNow = computed(() => {
     const at = this.project()?.canDeleteAt;
     return !!at && new Date(at).getTime() <= Date.now();
   });
 
+  /** General tab form. */
   protected readonly general = inject(FormBuilder).nonNullable.group({
     name: [''],
     key: [''],

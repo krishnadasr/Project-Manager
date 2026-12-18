@@ -5,12 +5,14 @@ namespace Platform;
 /// <summary>Every tenant-owned entity implements this; ModuleDbContext filters and stamps it.</summary>
 public interface IOrgScoped
 {
+    /// <summary>Org (tenant) that owns this row.</summary>
     Guid OrgId { get; set; }
 }
 
 /// <summary>The org of the current request. Guid.Empty means "no tenant": queries return nothing, writes are refused.</summary>
 public interface ITenantContext
 {
+    /// <summary>Current org id, or Guid.Empty for none.</summary>
     Guid OrgId { get; }
 }
 
@@ -20,10 +22,13 @@ public interface ITenantContext
 /// </summary>
 public sealed class TenantContext(IHttpContextAccessor? http = null) : ITenantContext
 {
+    /// <summary>Cookie claim that holds the user's current org id.</summary>
     public const string OrgClaim = "org_id";
 
+    /// <summary>Org set by Use(); wins over the cookie claim while set.</summary>
     private Guid? _override;
 
+    /// <summary>The override org if set, else the signed-in user's org.</summary>
     public Guid OrgId => _override ?? FromClaims();
 
     /// <summary>Runs as the given org until the returned handle is disposed.</summary>

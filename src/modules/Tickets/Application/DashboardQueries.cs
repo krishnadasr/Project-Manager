@@ -9,20 +9,65 @@ namespace Tickets.Application;
 
 public enum DashboardScope
 {
+    /// <summary>Every project the user can see.</summary>
     Portfolio,
+    /// <summary>One project.</summary>
     Project,
+    /// <summary>Only tickets assigned to the user.</summary>
     Mine,
 }
 
+/// <summary>One row of the dashboard Projects card.</summary>
+/// <param name="Id">Project id.</param>
+/// <param name="Key">Project key.</param>
+/// <param name="Name">Project name.</param>
+/// <param name="ToDo">Tickets to do.</param>
+/// <param name="InFlight">Tickets in progress.</param>
+/// <param name="Done">Tickets done.</param>
+/// <param name="Blocked">Blocked tickets.</param>
+/// <param name="Overdue">Tickets past their due date.</param>
 public sealed record ProjectSummary(Guid Id, string Key, string Name, int ToDo, int InFlight, int Done, int Blocked, int Overdue);
 
+/// <summary>Tickets in one status.</summary>
+/// <param name="Name">Status name.</param>
+/// <param name="Category">To do, in progress or done.</param>
+/// <param name="Count">How many.</param>
 public sealed record StatusCount(string Name, StatusCategory Category, int Count);
 
+/// <summary>One person's open work.</summary>
+/// <param name="UserId">The person; null for unassigned.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="Open">Open tickets.</param>
+/// <param name="Points">Open story points.</param>
+/// <param name="Overdue">Tickets past their due date.</param>
 public sealed record PersonLoad(Guid? UserId, string Name, int Open, decimal Points, int Overdue);
 
+/// <summary>One dashboard activity line.</summary>
+/// <param name="TicketId">The ticket.</param>
+/// <param name="Key">Ticket key, e.g. "MA-142".</param>
+/// <param name="Title">Ticket title.</param>
+/// <param name="ActorName">Who did it.</param>
+/// <param name="Kind">"Created" or "Changed".</param>
+/// <param name="Changes">Field changes.</param>
+/// <param name="At">When it happened.</param>
 public sealed record ActivityItem(Guid TicketId, string Key, string Title, string ActorName, string Kind, List<FieldChange> Changes, DateTimeOffset At);
 
 /// <summary>Super Dashboard (FR-8, beta widgets). Health score, burn-up, cycle time and milestones come in January.</summary>
+/// <param name="Scope">Portfolio, Mine or Project.</param>
+/// <param name="Projects">Projects counted.</param>
+/// <param name="Open">Open tickets.</param>
+/// <param name="Blocked">Blocked tickets.</param>
+/// <param name="OldestBlockedDays">Days the oldest block has lasted.</param>
+/// <param name="Overdue">Tickets past their due date.</param>
+/// <param name="DueThisWeek">Open tickets due in the next 7 days.</param>
+/// <param name="UnassignedDueThisWeek">Of those, how many have no assignee.</param>
+/// <param name="DoneThisWeek">Tickets finished in the last 7 days.</param>
+/// <param name="ProjectRows">Projects card rows.</param>
+/// <param name="Statuses">Tickets per status.</param>
+/// <param name="BlockedList">Blocked tickets, oldest first.</param>
+/// <param name="DueList">Tickets due soon.</param>
+/// <param name="Workload">Open work per person.</param>
+/// <param name="Activity">Recent changes.</param>
 public sealed record Dashboard(
     DashboardScope Scope, int Projects, int Open, int Blocked, int OldestBlockedDays, int Overdue, int DueThisWeek, int UnassignedDueThisWeek,
     int DoneThisWeek, IReadOnlyList<ProjectSummary> ProjectRows, IReadOnlyList<StatusCount> Statuses, IReadOnlyList<WorkItem> BlockedList,
@@ -31,6 +76,7 @@ public sealed record Dashboard(
 /// <summary>Reads only the projects the user can see (WorkQueries scope); the org filter applies underneath.</summary>
 public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IProjectsApi projectsApi, ICurrentUser me)
 {
+    /// <summary>Rows shown in each dashboard list.</summary>
     private const int ListSize = 8;
 
     /// <summary>Null when a Project scope names a project the user can't see (→ 404).</summary>

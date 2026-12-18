@@ -40,15 +40,22 @@ import { Button } from '../../shared/ui/button';
   `,
 })
 export class RichText {
+  /** Starting HTML. */
   readonly value = input<string | null>('');
+  /** Accessible label of the editor. */
   readonly label = input('Description');
+  /** Hint shown while empty. */
   readonly placeholder = input('');
+  /** True to show without editing. */
   readonly readonly = input(false);
+  /** Emits the HTML after each edit. */
   readonly changed = output<string>();
   /** Fires on blur, for save-on-leave editors. */
   readonly committed = output<string>();
+  /** The editable element. */
   private readonly area = viewChild.required<ElementRef<HTMLDivElement>>('area');
 
+  /** Cleans HTML before it goes into the page. */
   private readonly sanitizer = inject(DomSanitizer);
 
   /** Puts the sanitized starting HTML into the editor after first render. */

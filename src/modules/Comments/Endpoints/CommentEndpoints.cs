@@ -10,6 +10,9 @@ using Tickets.Application;
 
 namespace Comments.Endpoints;
 
+/// <summary>New or edited comment.</summary>
+/// <param name="Body">Comment text.</param>
+/// <param name="Mentions">Mentioned user ids.</param>
 public sealed record CommentRequest(string? Body, Guid[]? Mentions);
 
 /// <summary>FR-6: comments on tickets with @mentions. Read = project view; write = ticket edit; edit/delete = your own only.</summary>
@@ -158,6 +161,10 @@ public static class CommentEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>Result of CheckAsync: an error, or the ticket and access.</summary>
+    /// <param name="Error">Problem to return; null when allowed.</param>
+    /// <param name="Ticket">The ticket.</param>
+    /// <param name="Access">The caller's project access.</param>
     private sealed record Check(IResult? Error, TicketRef? Ticket = null, ProjectAccess? Access = null);
 
     /// <summary>401 signed out, 404 when the ticket or its project isn't visible, 403 when the permission is missing.</summary>

@@ -8,7 +8,9 @@ import { Card } from '../../shared/ui/card';
 import { Overlays } from '../../shared/ui/overlays';
 import { TicketPanel } from '../tickets/ticket-panel';
 
+/** One day in milliseconds. */
 const DAY = 86_400_000;
+/** Dashboard scope tabs. */
 const SCOPES: { id: DashboardScope; label: string }[] = [
   { id: 'Portfolio', label: 'Portfolio' },
   { id: 'Mine', label: 'My work' },
@@ -184,16 +186,27 @@ type Activity = Data['activity'][number];
   `,
 })
 export class Dashboard {
+  /** Dashboard API client. */
   private readonly api = inject(DashboardApi);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Scope tabs, for the template. */
   protected readonly scopes = SCOPES;
+  /** Selected scope. */
   protected readonly scope = signal<DashboardScope>('Portfolio');
+  /** Project picked for the Project scope. */
   protected readonly projectId = signal<string>('');
+  /** Projects for the picker (from the portfolio rows). */
   protected readonly projectList = signal<ProjectSummary[]>([]);
+  /** Loaded dashboard; null while loading. */
   protected readonly data = signal<Data | null>(null);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Largest status count (scales the status bars). */
   protected readonly maxStatus = computed(() => Math.max(1, ...(this.data()?.statuses.map((s) => s.count) ?? [])));
+  /** Largest open count per person (scales the workload bars). */
   protected readonly maxLoad = computed(() => Math.max(1, ...(this.data()?.workload.map((w) => w.open) ?? [])));
+  /** Name of the picked project. */
   protected readonly projectName = computed(() => this.projectList().find((p) => p.id === this.projectId())?.name ?? '');
 
   /** Loads now, and again on every live notification. */

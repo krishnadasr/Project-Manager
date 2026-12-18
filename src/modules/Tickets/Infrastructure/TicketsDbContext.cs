@@ -8,12 +8,17 @@ namespace Tickets.Infrastructure;
 public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options, ITenantContext tenant)
     : ModuleDbContext(options, tenant)
 {
+    /// <summary>PostgreSQL schema of this module.</summary>
     public const string SchemaName = "tickets";
 
+    /// <summary>This module's schema.</summary>
     public override string Schema => SchemaName;
 
+    /// <summary>Tickets table.</summary>
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    /// <summary>Last ticket number per project.</summary>
     public DbSet<TicketCounter> Counters => Set<TicketCounter>();
+    /// <summary>Ticket history.</summary>
     public DbSet<TicketActivity> Activity => Set<TicketActivity>();
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>

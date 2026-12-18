@@ -17,8 +17,10 @@ interface Section {
   empty: string;
 }
 
+/** One day in milliseconds. */
 const DAY = 86_400_000;
 
+/** My Day sections in display order. */
 const SECTIONS: Section[] = [
   { id: 'blocked', title: 'Blocked', tag: 'Blocked', tone: 'block', empty: 'Nothing of yours is blocked.' },
   { id: 'due', title: 'Due today', tag: 'Due', tone: 'late', empty: 'Nothing due today.' },
@@ -87,11 +89,17 @@ const SECTIONS: Section[] = [
   `,
 })
 export class MyDay {
+  /** My Day and Pulse API client. */
   private readonly api = inject(WorkApi);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Page load time, for the date line. */
   protected readonly now = new Date();
+  /** Loaded My Day; null while loading. */
   protected readonly day = signal<Day | null>(null);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Open tickets assigned to me (QA list not counted). */
   protected readonly total = computed(() => {
     const d = this.day();
     return d ? d.blocked.length + d.due.length + d.inReview.length + d.open.length : 0;

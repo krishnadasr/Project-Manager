@@ -3,6 +3,12 @@ using Tickets.Infrastructure;
 
 namespace Tickets.Application;
 
+/// <summary>A ticket summary for other modules.</summary>
+/// <param name="Id">Ticket id.</param>
+/// <param name="ProjectId">The project.</param>
+/// <param name="Number">Ticket number in its project.</param>
+/// <param name="Title">Ticket title.</param>
+/// <param name="AssigneeUserId">Assignee.</param>
 public sealed record TicketRef(Guid Id, Guid ProjectId, int Number, string Title, Guid? AssigneeUserId);
 
 /// <summary>Public face of Tickets for other modules (Comments). Tenant-filtered like every query.</summary>

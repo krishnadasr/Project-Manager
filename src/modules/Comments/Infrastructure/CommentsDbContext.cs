@@ -7,10 +7,13 @@ namespace Comments.Infrastructure;
 public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> options, ITenantContext tenant)
     : ModuleDbContext(options, tenant)
 {
+    /// <summary>PostgreSQL schema of this module.</summary>
     public const string SchemaName = "comments";
 
+    /// <summary>This module's schema.</summary>
     public override string Schema => SchemaName;
 
+    /// <summary>Comments table.</summary>
     public DbSet<Comment> Comments => Set<Comment>();
 
     /// <summary>Maps comments, indexed by ticket and time.</summary>
@@ -26,6 +29,8 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
 
 public static class CommentRules
 {
+    /// <summary>Longest comment allowed, in characters.</summary>
     public const int MaxLength = 5000;
+    /// <summary>Most people one comment can mention.</summary>
     public const int MaxMentions = 20;
 }

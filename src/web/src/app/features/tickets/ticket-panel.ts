@@ -223,26 +223,46 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 export class TicketPanel {
   /** Route param when opened as a full page. */
   readonly key = input<string>();
+  /** This dialog, to close it (null when opened as a page). */
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef, { optional: true });
+  /** Ticket key when opened as a side panel. */
   private readonly data = inject<{ key: string } | null>(DIALOG_DATA, { optional: true });
+  /** Tickets API client. */
   private readonly api = inject(TicketsApi);
+  /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Priority options. */
   protected readonly priorities = PRIORITIES;
+  /** Severity options. */
   protected readonly severities = SEVERITIES;
+  /** Ticket type → display label, for the template. */
   protected readonly typeLabel = typeLabel;
+  /** The loaded ticket; null while loading. */
   protected readonly ticket = signal<Ticket | null>(null);
+  /** Ticket history, newest first. */
   protected readonly activity = signal<Activity[]>([]);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
+  /** True when the user has this permission on the ticket's project. */
   private readonly can = (p: string) => this.ticket()?.permissions.includes(p) ?? false;
+  /** True when the ticket is assigned to the user. */
   private readonly mine = computed(() => this.ticket()?.assigneeUserId === this.auth.me()?.userId);
+  /** True when the user may edit fields. */
   protected readonly canEdit = computed(() => this.can('ticket.edit'));
+  /** True when the user may change the status. */
   protected readonly canMove = computed(() => this.canEdit() && (this.can('ticket.transition.any') || (this.mine() && this.can('ticket.transition.own'))));
+  /** True when the user may pass or fail QA. */
   protected readonly canQa = computed(() => this.can('ticket.qa'));
+  /** True while the "mark blocked" form is open. */
   protected readonly blocking = signal(false);
+  /** True when the user may change the assignee. */
   protected readonly canAssign = computed(() => this.canEdit() && (this.can('ticket.assign.any') || this.can('ticket.assign.self')));
   /** Without assign.any you can only pick yourself (or keep the current assignee shown). */
   protected readonly assignable = computed(() => {

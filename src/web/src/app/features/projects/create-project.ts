@@ -16,6 +16,7 @@ interface Seat {
   role: ProjectRole;
 }
 
+/** Project templates with their starting statuses. */
 export const TEMPLATES: { value: Template; name: string; hint: string; statuses: string[] }[] = [
   { value: 'Scrum', name: 'Scrum', hint: 'Sprints, backlog, burn-up', statuses: ['To do', 'In progress', 'In review', 'Ready for QA', 'Done'] },
   { value: 'Kanban', name: 'Kanban', hint: 'Continuous flow, WIP limits', statuses: ['To do', 'In progress', 'In review', 'Ready for QA', 'Done'] },
@@ -23,6 +24,7 @@ export const TEMPLATES: { value: Template; name: string; hint: string; statuses:
   { value: 'Generic', name: 'Generic', hint: 'Simple to do / doing / done', statuses: ['To do', 'In progress', 'Done'] },
   { value: 'Blank', name: 'Blank', hint: 'Start empty', statuses: ['To do', 'Done'] },
 ];
+/** Estimate options. */
 export const ESTIMATES: { value: Estimates; label: string }[] = [
   { value: 'PointsAndHours', label: 'Points and hours' },
   { value: 'PointsOnly', label: 'Points only' },
@@ -194,12 +196,19 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
   `,
 })
 export class CreateProject implements OnInit {
+  /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
+  /** Projects API client. */
   private readonly api = inject(ProjectsApi);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Templates, for the template. */
   protected readonly templates = TEMPLATES;
+  /** Estimate options. */
   protected readonly estimates = ESTIMATES;
+  /** Project role options. */
   protected readonly roles = PROJECT_ROLES;
+  /** Create project form. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     template: ['Scrum' as Template],
     name: [''],
@@ -211,21 +220,36 @@ export class CreateProject implements OnInit {
     estimates: ['PointsAndHours' as Estimates],
     visibility: ['Org' as Visibility],
   });
+  /** Live form values as a signal. */
   protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  /** Org members who can be added or picked as lead. */
   protected readonly people = signal<OrgPerson[]>([]);
+  /** People to add, with their roles. */
   protected readonly seats = signal<Seat[]>([]);
+  /** Name or email typed in the add-person box. */
   protected readonly who = signal('');
+  /** Role for the next person added. */
   protected readonly newRole = signal<ProjectRole>('Developer');
+  /** Add-person error; null when none. */
   protected readonly seatError = signal<string | null>(null);
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** True once the user edits the key (stops auto-suggest). */
   protected keyTouched = false;
 
+  /** Key as it will be saved (trimmed, upper case). */
   protected readonly keyUpper = computed(() => (this.v().key ?? '').trim().toUpperCase());
+  /** Statuses of the picked template. */
   protected readonly statuses = computed(() => TEMPLATES.find((t) => t.value === this.v().template)!.statuses);
+  /** Name of the picked template. */
   protected readonly templateName = computed(() => TEMPLATES.find((t) => t.value === this.v().template)!.name);
+  /** Label of the picked estimate option. */
   protected readonly estimateLabel = computed(() => ESTIMATES.find((e) => e.value === this.v().estimates)!.label);
+  /** Name of the picked lead. */
   protected readonly leadName = computed(() => this.people().find((p) => p.userId === this.v().leadUserId)?.name ?? this.auth.me()?.name ?? '');
+  /** How many added people get an email invite. */
   protected readonly invites = computed(() => this.seats().filter((s) => !s.userId).length);
 
   /** Loads org people and makes the user the default lead. */
@@ -307,5 +331,6 @@ export class CreateProject implements OnInit {
     }
   }
 
+  /** Role → display label, for the template. */
   protected readonly roleLabel = roleLabel;
 }

@@ -7,13 +7,16 @@ namespace Notifications.Infrastructure;
 public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbContext> options, ITenantContext tenant)
     : ModuleDbContext(options, tenant)
 {
+    /// <summary>PostgreSQL schema of this module.</summary>
     public const string SchemaName = "notifications";
 
     /// <summary>Postgres NOTIFY channel: the payload is the user id whose bell changed.</summary>
     public const string Channel = "pm_notifications";
 
+    /// <summary>This module's schema.</summary>
     public override string Schema => SchemaName;
 
+    /// <summary>Notifications table.</summary>
     public DbSet<Notification> Notifications => Set<Notification>();
 
     /// <summary>Tells every API instance (LISTEN) to ping this user's open tabs over SignalR. Sent on commit.</summary>

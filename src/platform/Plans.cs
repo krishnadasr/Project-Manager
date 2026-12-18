@@ -3,6 +3,7 @@ namespace Platform;
 /// <summary>Plan limits, defined once (requirements: "single registry").</summary>
 public static class Plans
 {
+    /// <summary>Name of the free plan (10 users).</summary>
     public const string Free = "Free";
 
     /// <summary>Most users (members plus pending invites) a plan allows. Null = unlimited.</summary>

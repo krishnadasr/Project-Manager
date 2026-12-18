@@ -5,6 +5,7 @@ import { AppNotification, NotificationFilter, NotificationsService } from '../..
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Button } from '../../shared/ui/button';
 
+/** All / Unread tabs. */
 const FILTERS: { value: NotificationFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'mentions', label: 'Mentions' },
@@ -65,11 +66,17 @@ const FILTERS: { value: NotificationFilter; label: string }[] = [
   `,
 })
 export class Notifications {
+  /** Bell count and live notification pings. */
   protected readonly svc = inject(NotificationsService);
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Filter tabs, for the template. */
   protected readonly filters = FILTERS;
+  /** Selected filter. */
   protected readonly filter = signal<NotificationFilter>('all');
+  /** Loaded notifications. */
   protected readonly items = signal<AppNotification[]>([]);
+  /** True once the first load has finished. */
   protected readonly loaded = signal(false);
 
   /** Loads the list when the filter changes or a live notification arrives. */

@@ -7,11 +7,26 @@ using Projects.Infrastructure;
 
 namespace Projects.Application;
 
+/// <summary>A joined project member.</summary>
+/// <param name="UserId">The user's id.</param>
+/// <param name="Name">Display name.</param>
 public sealed record PersonInfo(Guid UserId, string Name);
 
+/// <summary>A workflow status.</summary>
+/// <param name="Id">Status id.</param>
+/// <param name="Name">Status name.</param>
+/// <param name="Category">To do, in progress or done.</param>
+/// <param name="Position">Order on the board.</param>
+/// <param name="WipLimit">Column limit; null = none.</param>
 public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, int Position, int? WipLimit);
 
 /// <summary>A live (not archived) project the current user can open, with their rights and its statuses.</summary>
+/// <param name="Id">Project id.</param>
+/// <param name="Key">Project key, e.g. "MA".</param>
+/// <param name="Name">Project name.</param>
+/// <param name="Role">The user's project role, if a member.</param>
+/// <param name="Permissions">Effective permission names.</param>
+/// <param name="Statuses">Statuses in board order.</param>
 public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses);
 
 /// <summary>Public face of Projects for other modules (Tickets).</summary>

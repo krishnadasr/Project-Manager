@@ -121,21 +121,34 @@ export function mentionedIds(body: string, people: Person[]): string[] {
   `,
 })
 export class TicketComments {
+  /** The ticket whose comments are shown. */
   readonly ticketId = input.required<string>();
+  /** Project members who can be @mentioned. */
   readonly people = input<Person[]>([]);
+  /** True when the user may post. */
   readonly canComment = input(false);
 
+  /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** All comments, including deleted ones. */
   protected readonly comments = signal<TicketComment[]>([]);
+  /** Comments that are not deleted. */
   protected readonly visible = computed(() => this.comments().filter((c) => !c.deleted));
+  /** Text in the new-comment box. */
   protected readonly draft = signal('');
+  /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
+  /** Id of the comment being edited; null when none. */
   protected readonly editing = signal<string | null>(null);
   /** The text after the @ being typed, or null when not in a mention. */
   private readonly query = signal<string | null>(null);
+  /** Cursor position in the draft (where @mentions go). */
   private caret = 0;
+  /** Highlighted suggestion index. */
   protected readonly active = signal(0);
+  /** Up to 6 members matching the typed @name. */
   protected readonly suggestions = computed(() => {
     const q = this.query();
     return q === null ? [] : this.people().filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 6);

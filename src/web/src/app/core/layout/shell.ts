@@ -18,6 +18,7 @@ interface NavItem {
   icon: IconName;
 }
 
+/** Sidebar and bottom-bar navigation items. */
 const NAV: NavItem[] = [
   { path: '/my-day', label: 'My Day', icon: 'myDay' },
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -40,13 +41,21 @@ const NAV: NavItem[] = [
   templateUrl: './shell.html',
 })
 export class Shell {
+  /** Product name, for the template. */
   protected readonly brand = BRAND;
+  /** Navigation items, for the template. */
   protected readonly nav = NAV;
+  /** Light/dark theme. */
   protected readonly theme = inject(ThemeService);
+  /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
+  /** Name → initials, for the account button. */
   protected readonly initials = initials;
+  /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
+  /** Bell count and live notification pings. */
   protected readonly notes = inject(NotificationsService);
 
   /** Starts live notifications for the signed-in shell. */
