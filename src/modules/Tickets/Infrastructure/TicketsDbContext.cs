@@ -20,6 +20,10 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<TicketCounter> Counters => Set<TicketCounter>();
     /// <summary>Ticket history.</summary>
     public DbSet<TicketActivity> Activity => Set<TicketActivity>();
+    /// <summary>Sprints.</summary>
+    public DbSet<Sprint> Sprints => Set<Sprint>();
+    /// <summary>Remaining work per active-sprint day (burndown).</summary>
+    public DbSet<SprintDay> SprintDays => Set<SprintDay>();
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
     /// <param name="projectId">The project.</param>
@@ -54,6 +58,26 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
             e.HasIndex(x => x.ParentId);
             e.HasIndex(x => x.AssigneeUserId);
+            e.HasIndex(x => new { x.ProjectId, x.SprintId });
+        });
+        modelBuilder.Entity<Sprint>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(60);
+            e.Property(x => x.Goal).HasMaxLength(500);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.CommittedPoints).HasPrecision(9, 1);
+            e.Property(x => x.CommittedHours).HasPrecision(10, 2);
+            e.Property(x => x.DonePoints).HasPrecision(9, 1);
+            e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
+            // One active sprint per project (v1), also under concurrent Start clicks.
+            e.HasIndex(x => x.ProjectId).IsUnique().HasFilter("status = 'Active'").HasDatabaseName("ix_sprints_one_active");
+        });
+        modelBuilder.Entity<SprintDay>(e =>
+        {
+            e.ToTable("sprint_days");
+            e.HasKey(x => new { x.SprintId, x.Day });
+            e.Property(x => x.RemainingPoints).HasPrecision(9, 1);
+            e.Property(x => x.RemainingHours).HasPrecision(10, 2);
         });
         modelBuilder.Entity<TicketCounter>(e =>
         {

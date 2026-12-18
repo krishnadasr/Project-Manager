@@ -1,20 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Button } from '../../shared/ui/button';
 import { ProjectsApi } from '../projects/projects.api';
 import { LAST_PROJECT_KEY } from './project-board';
 
-/** Nav "Board": opens the board of the last project you looked at (else your first project). */
+/** Nav "Board" and "Backlog": opens that page of the last project you looked at (else your first project). Route data `page` = "" or "backlog". */
 @Component({
   selector: 'app-board-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, Button],
   template: `
     @if (empty()) {
-      <div class="page-head"><h1>Board</h1></div>
+      <div class="page-head"><h1>{{ title }}</h1></div>
       <section class="box stack" style="padding:20px">
         <b>No projects yet.</b>
-        <div class="mut">A board shows a project's tickets by status. Create or join a project first.</div>
+        <div class="mut">{{ title === 'Board' ? "A board shows a project's tickets by status." : "The backlog plans a project’s sprints." }} Create or join a project first.</div>
         <a appButton="primary" routerLink="/projects" style="align-self:start">Go to projects</a>
       </section>
     } @else {
@@ -27,6 +27,10 @@ export class BoardHome {
   protected readonly empty = signal(false);
   /** Router, for navigation. */
   private readonly router = inject(Router);
+  /** Sub-page of the project to open ("" = board). */
+  private readonly page: string = inject(ActivatedRoute).snapshot.data['page'] ?? '';
+  /** Page title for the empty state. */
+  protected readonly title = this.page === 'backlog' ? 'Backlog and sprints' : 'Board';
 
   /** Opens the last-used project's board, else the first; shows the empty state if none. */
   constructor() {
@@ -35,7 +39,7 @@ export class BoardHome {
       .then((projects) => {
         const last = localStorage.getItem(LAST_PROJECT_KEY);
         const target = projects.find((p) => p.id === last) ?? projects[0];
-        if (target) void this.router.navigate(['/projects', target.id], { replaceUrl: true });
+        if (target) void this.router.navigate(['/projects', target.id, ...(this.page ? [this.page] : [])], { replaceUrl: true });
         else this.empty.set(true);
       });
   }

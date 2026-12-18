@@ -63,7 +63,10 @@ public sealed class Ticket : IOrgScoped
     /// <summary>Current workflow status.</summary>
     public Guid StatusId { get; set; }
 
-    /// <summary>Order inside a board column (lower = higher up). New tickets get their number, so they go to the bottom.</summary>
+    /// <summary>The sprint it is planned in; null = backlog.</summary>
+    public Guid? SprintId { get; set; }
+
+    /// <summary>Order inside a board column and in the backlog (lower = higher up). New tickets get their number, so they go to the bottom.</summary>
     public double Rank { get; set; }
 
     /// <summary>Who it is assigned to.</summary>

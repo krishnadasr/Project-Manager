@@ -9,6 +9,7 @@ import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
+import { SprintSummary, SprintsApi } from '../backlog/sprints.api';
 import { Project, ProjectsApi, Status } from '../projects/projects.api';
 import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
 import { TicketPanel } from '../tickets/ticket-panel';
@@ -49,6 +50,8 @@ export class ProjectBoard {
   private readonly projectsApi = inject(ProjectsApi);
   /** Tickets API client. */
   private readonly api = inject(TicketsApi);
+  /** Sprints API client (board sprint filter). */
+  private readonly sprintsApi = inject(SprintsApi);
   /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
   /** Shows toast messages. */
@@ -79,6 +82,10 @@ export class ProjectBoard {
   protected readonly label = signal('');
   /** Show only blocked tickets. */
   protected readonly blockedOnly = signal(false);
+  /** Sprint filter: '' = all tickets, 'none' = backlog, else a sprint id. Set to the active sprint on first load. */
+  protected readonly sprint = signal<string | null>(null);
+  /** Open (planned or active) sprints, for the filter. */
+  protected readonly sprints = signal<SprintSummary[]>([]);
   /** Search text (title or key). */
   protected readonly q = signal('');
   /** List sort column and direction. */
@@ -97,13 +104,14 @@ export class ProjectBoard {
   /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
     const q = this.q().trim().toLowerCase();
-    const [assignee, type, label, blocked] = [this.assignee(), this.type(), this.label(), this.blockedOnly()];
+    const [assignee, type, label, blocked, sprint] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint()];
     return this.tickets().filter(
       (t) =>
         (!assignee || (assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
         (!type || t.type === type) &&
         (!label || t.labels.includes(label)) &&
         (!blocked || !!t.blockedReason) &&
+        (!sprint || (sprint === 'none' ? !t.sprintId : t.sprintId === sprint)) &&
         (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q)),
     );
   });
@@ -321,7 +329,10 @@ export class ProjectBoard {
    */
   private async load(id: string): Promise<void> {
     try {
-      const [p, tickets, members] = await Promise.all([this.projectsApi.get(id), this.api.list(id), this.projectsApi.members(id)]);
+      const [p, tickets, members, sprints] = await Promise.all([this.projectsApi.get(id), this.api.list(id), this.projectsApi.members(id), this.sprintsApi.list(id)]);
+      this.sprints.set(sprints.filter((x) => x.status !== 'Completed'));
+      // Once sprints exist the board shows the active sprint by default (plan Task 3); the user's choice then sticks.
+      this.sprint.update((v) => v ?? sprints.find((x) => x.status === 'Active')?.id ?? '');
       this.project.set(p);
       this.tickets.set(tickets);
       this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));

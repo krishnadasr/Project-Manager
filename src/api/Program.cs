@@ -138,6 +138,7 @@ app.MapAuthEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
 app.MapTicketEndpoints();
+app.MapSprintEndpoints();
 app.MapWorkEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
