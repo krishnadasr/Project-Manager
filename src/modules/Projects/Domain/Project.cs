@@ -81,6 +81,8 @@ public sealed class WorkflowStatus : IOrgScoped
     /// <summary>Soft delete: old activity entries still resolve the name.</summary>
     public DateTimeOffset? DeletedAt { get; set; }
 
+    /// <summary>Starting statuses for a template.</summary>
+    /// <param name="template">The template picked on create.</param>
     public static IEnumerable<(string Name, StatusCategory Category)> For(ProjectTemplate template) => template switch
     {
         ProjectTemplate.Blank => [("To do", StatusCategory.ToDo), ("Done", StatusCategory.Done)],

@@ -9,6 +9,9 @@ namespace Projects;
 
 public static class ProjectsModule
 {
+    /// <summary>Registers the Projects DbContext, the module API, project access checks and the invite-accepted handler.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddProjectsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<ProjectsDbContext>(o => o.UseNpgsql(connectionString,

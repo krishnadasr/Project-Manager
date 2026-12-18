@@ -30,6 +30,8 @@ public sealed record RoleRequest(ProjectRole Role);
 
 public static class ProjectEndpoints
 {
+    /// <summary>Maps /api/projects/* (list, create, settings, members, workflow, archive, delete).</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapProjectEndpoints(this IEndpointRouteBuilder app)
     {
         var all = app.MapGroup("/api/projects");
@@ -67,6 +69,11 @@ public static class ProjectEndpoints
         one.MapDelete("/", DeleteForGood).RequireProjectPermission(Permissions.ProjectView);
     }
 
+    /// <summary>GET /api/projects: projects the user can see, with counts and stars.</summary>
+    /// <param name="archived">True for archived projects, false or missing for live ones.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> List(bool? archived, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
     {
         if (!me.IsAuthenticated || await me.GetOrgRoleAsync(ct) is not { } role)
@@ -105,6 +112,12 @@ public static class ProjectEndpoints
         return Results.Ok(rows);
     }
 
+    /// <summary>POST /api/projects: creates a project with its template statuses and first members.</summary>
+    /// <param name="req">Name, key, template, visibility, members.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Create(CreateProjectRequest req, ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, CancellationToken ct)
     {
         var key = req.Key?.Trim().ToUpperInvariant() ?? "";
@@ -174,6 +187,12 @@ public static class ProjectEndpoints
         return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Key });
     }
 
+    /// <summary>GET /api/projects/{projectId}: details, statuses and the user's permissions.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="http">The current HTTP request.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Get(Guid projectId, HttpContext http, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
     {
         var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
@@ -203,6 +222,12 @@ public static class ProjectEndpoints
         });
     }
 
+    /// <summary>PUT /api/projects/{projectId}: saves name, key, description and settings (old key kept as an alias).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">The new details.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Update(Guid projectId, ProjectDetails req, ProjectsDbContext db, IOrgsApi orgs, CancellationToken ct)
     {
         var key = req.Key?.Trim().ToUpperInvariant() ?? "";
@@ -258,6 +283,12 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>POST/DELETE /api/projects/{projectId}/star: stars or unstars for the current user.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="on">True to star, false to unstar.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Star(Guid projectId, bool on, ProjectsDbContext db, ICurrentUser me, CancellationToken ct)
     {
         var userId = me.UserId;
@@ -275,10 +306,21 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>GET …/members: the project's seats, joined and pending.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> ListMembers(Guid projectId, ProjectsDbContext db, CancellationToken ct) =>
         Results.Ok(await db.Members.Where(m => m.ProjectId == projectId).OrderBy(m => m.UserId == null).ThenBy(m => m.Name)
             .Select(m => new { m.Id, m.UserId, m.Name, m.Email, m.Role, Pending = m.UserId == null, m.AddedAt }).ToListAsync(ct));
 
+    /// <summary>POST …/members: adds an org member or invites an email.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">User id or email, and the project role.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> AddMember(Guid projectId, PersonRequest req, ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, CancellationToken ct)
     {
         if (await AddPersonAsync(db, orgs, me, projectId, req, ct) is { } problem)
@@ -290,6 +332,12 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>PATCH …/members/{memberId}: changes a seat's role (a project keeps at least one manager).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="memberId">The project seat (member row) id.</param>
+    /// <param name="req">The new role.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> ChangeRole(Guid projectId, Guid memberId, RoleRequest req, ProjectsDbContext db, CancellationToken ct)
     {
         var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
@@ -308,6 +356,11 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>DELETE …/members/{memberId}: removes a seat (not the last manager).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="memberId">The project seat (member row) id.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> RemoveMember(Guid projectId, Guid memberId, ProjectsDbContext db, CancellationToken ct)
     {
         var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
@@ -327,6 +380,10 @@ public static class ProjectEndpoints
     }
 
     /// <summary>The list is the new order. Live statuses left out must be in deletions, naming where their tickets go.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">Ordered statuses and where deleted statuses' tickets move.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> SaveWorkflow(Guid projectId, WorkflowRequest req, ProjectsDbContext db, CancellationToken ct)
     {
         var current = await db.Statuses.Where(s => s.ProjectId == projectId && s.DeletedAt == null).ToListAsync(ct);
@@ -369,6 +426,11 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>POST …/archive: makes the project read-only (project key typed to confirm).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">The project key, typed to confirm.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Archive(Guid projectId, ArchiveRequest req, ProjectsDbContext db, CancellationToken ct)
     {
         var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
@@ -382,6 +444,11 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>DELETE /api/projects/{projectId}: deletes a project for good, 30 days after it was archived (Owner only).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="http">The current HTTP request.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> DeleteForGood(Guid projectId, HttpContext http, ProjectsDbContext db, CancellationToken ct)
     {
         if (!Permissions.OrgHas(http.ProjectAccess().OrgRole, Permissions.ProjectDeleteForGood))
@@ -408,6 +475,12 @@ public static class ProjectEndpoints
     }
 
     /// <summary>Adds an org member by id, or by email: an existing org member directly, anyone else via an org invite (seat stays pending).</summary>
+    /// <param name="db">The module database.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">User id or email, and the project role.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult?> AddPersonAsync(ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, Guid projectId, PersonRequest req, CancellationToken ct)
     {
         MemberInfo? member;
@@ -454,6 +527,11 @@ public static class ProjectEndpoints
         return null;
     }
 
+    /// <summary>Checks the project form fields; null when all are fine.</summary>
+    /// <param name="name">Project name.</param>
+    /// <param name="key">Project key.</param>
+    /// <param name="description">Optional description.</param>
+    /// <param name="sprintWeeks">Sprint length in weeks.</param>
     private static IResult? Validate(string? name, string key, string? description, int sprintWeeks) =>
         string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120 ? Invalid("name", "Name the project (up to 120 characters).")
         : !ProjectsService.IsValidKey(key) ? Invalid("key", "Key: 2 to 10 letters or digits, starting with a letter.")
@@ -461,17 +539,29 @@ public static class ProjectEndpoints
         : sprintWeeks is < 1 or > 4 ? Invalid("sprintLengthWeeks", "Sprint length is 1 to 4 weeks.")
         : null;
 
+    /// <summary>Validation problem for one field.</summary>
+    /// <param name="field">Form field name.</param>
+    /// <param name="message">Text shown under the field.</param>
     private static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 
+    /// <summary>409 problem: the key is used (now or before) in this org.</summary>
+    /// <param name="key">The taken key.</param>
     private static IResult KeyTaken(string key) =>
         Results.Problem(statusCode: 409, type: "key-taken", title: $"The key {key} is already used in your organization. Pick another.");
 
+    /// <summary>409 problem: the project needs at least one manager.</summary>
     private static IResult LastManager() =>
         Results.Problem(statusCode: 409, title: "A project needs at least one Project Manager.");
 
+    /// <summary>True when only one joined Project manager is left.</summary>
+    /// <param name="db">The module database.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<bool> IsLastManagerAsync(ProjectsDbContext db, Guid projectId, CancellationToken ct) =>
         await db.Members.CountAsync(m => m.ProjectId == projectId && m.Role == ProjectRole.ProjectManager, ct) <= 1;
 
+    /// <summary>Trimmed text, or null when empty.</summary>
+    /// <param name="s">Text from the form.</param>
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

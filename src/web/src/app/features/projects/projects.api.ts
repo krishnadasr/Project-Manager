@@ -15,6 +15,10 @@ export const PROJECT_ROLES: { value: ProjectRole; label: string }[] = [
   { value: 'Tester', label: 'Tester' },
   { value: 'Viewer', label: 'Viewer' },
 ];
+/**
+ * Display label for a project role.
+ * @param r The role.
+ */
 export const roleLabel = (r: ProjectRole) => PROJECT_ROLES.find((x) => x.value === r)?.label ?? r;
 
 export const CATEGORIES: { value: Category; label: string }[] = [
@@ -91,51 +95,121 @@ export class ProjectsApi {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/projects';
 
+  /**
+   * Projects the user can see.
+   * @param archived True for archived projects.
+   */
   list(archived = false): Promise<ProjectRow[]> {
     return firstValueFrom(this.http.get<ProjectRow[]>(this.base, { params: { archived } }));
   }
+  /**
+   * One project with its statuses and permissions.
+   * @param id The project id.
+   */
   get(id: string): Promise<Project> {
     return firstValueFrom(this.http.get<Project>(`${this.base}/${id}`));
   }
+  /**
+   * A free key suggested from the name.
+   * @param name The project name.
+   */
   suggestKey(name: string): Promise<{ key: string }> {
     return firstValueFrom(this.http.get<{ key: string }>(`${this.base}/key-suggestion`, { params: { name } }));
   }
+  /**
+   * Creates a project.
+   * @param body The create form values.
+   */
   create(body: object): Promise<{ id: string; key: string }> {
     return firstValueFrom(this.http.post<{ id: string; key: string }>(this.base, body));
   }
+  /**
+   * Saves project details.
+   * @param id The project id.
+   * @param body The settings form values.
+   */
   update(id: string, body: object): Promise<unknown> {
     return firstValueFrom(this.http.put(`${this.base}/${id}`, body));
   }
+  /**
+   * Stars or unstars a project.
+   * @param id The project id.
+   * @param on True to star.
+   */
   star(id: string, on: boolean): Promise<unknown> {
     return firstValueFrom(on ? this.http.post(`${this.base}/${id}/star`, {}) : this.http.delete(`${this.base}/${id}/star`));
   }
+  /**
+   * The project's seats.
+   * @param id The project id.
+   */
   members(id: string): Promise<ProjectMember[]> {
     return firstValueFrom(this.http.get<ProjectMember[]>(`${this.base}/${id}/members`));
   }
+  /**
+   * Adds an org member, or invites an email.
+   * @param id The project id.
+   * @param person User id or email, and role.
+   */
   addMember(id: string, person: Person): Promise<unknown> {
     return firstValueFrom(this.http.post(`${this.base}/${id}/members`, person));
   }
+  /**
+   * Changes a seat's role.
+   * @param id The project id.
+   * @param memberId The seat id.
+   * @param role The new role.
+   */
   setRole(id: string, memberId: string, role: ProjectRole): Promise<unknown> {
     return firstValueFrom(this.http.patch(`${this.base}/${id}/members/${memberId}`, { role }));
   }
+  /**
+   * Removes a seat.
+   * @param id The project id.
+   * @param memberId The seat id.
+   */
   removeMember(id: string, memberId: string): Promise<unknown> {
     return firstValueFrom(this.http.delete(`${this.base}/${id}/members/${memberId}`));
   }
+  /**
+   * Sends a pending seat's invite again.
+   * @param id The project id.
+   * @param memberId The seat id.
+   */
   resend(id: string, memberId: string): Promise<unknown> {
     return firstValueFrom(this.http.post(`${this.base}/${id}/members/${memberId}/resend`, {}));
   }
+  /**
+   * Saves the status list.
+   * @param id The project id.
+   * @param body Ordered statuses and deletions.
+   */
   saveWorkflow(id: string, body: object): Promise<unknown> {
     return firstValueFrom(this.http.put(`${this.base}/${id}/workflow`, body));
   }
+  /**
+   * Archives a project.
+   * @param id The project id.
+   * @param confirmKey The project key, typed to confirm.
+   */
   archive(id: string, confirmKey: string): Promise<unknown> {
     return firstValueFrom(this.http.post(`${this.base}/${id}/archive`, { confirmKey }));
   }
+  /**
+   * Restores an archived project.
+   * @param id The project id.
+   */
   restore(id: string): Promise<unknown> {
     return firstValueFrom(this.http.post(`${this.base}/${id}/restore`, {}));
   }
+  /**
+   * Deletes an archived project for good.
+   * @param id The project id.
+   */
   deleteForGood(id: string): Promise<unknown> {
     return firstValueFrom(this.http.delete(`${this.base}/${id}`));
   }
+  /** Everyone in the org (to add to projects). */
   orgPeople(): Promise<OrgPerson[]> {
     return firstValueFrom(this.http.get<OrgPerson[]>('/api/org/members'));
   }

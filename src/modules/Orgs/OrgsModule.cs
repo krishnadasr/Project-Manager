@@ -8,6 +8,9 @@ namespace Orgs;
 
 public static class OrgsModule
 {
+    /// <summary>Registers the Orgs DbContext, the module API and the current-user service.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddOrgsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<OrgsDbContext>(o => o.UseNpgsql(connectionString,

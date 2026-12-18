@@ -17,6 +17,8 @@ namespace Notifications;
 public static class NotificationsModule
 {
     /// <summary>Tables and outbox handlers (API and worker).</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddNotificationsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<NotificationsDbContext>(o => o.UseNpgsql(connectionString,
@@ -29,6 +31,8 @@ public static class NotificationsModule
     }
 
     /// <summary>API only: SignalR hub plus the LISTEN loop that forwards worker pings to open tabs.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddNotificationsRealtime(this IServiceCollection services, string connectionString)
     {
         services.AddSignalR();
@@ -45,6 +49,10 @@ public sealed class NotificationsHub : Hub;
 internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi orgs, IEmailSender email, IConfiguration config)
     : IOutboxHandler<CommentAdded>, IOutboxHandler<TicketAssigned>, IOutboxHandler<TicketBlocked>
 {
+    /// <summary>Notifies and emails each mentioned person (not the author).</summary>
+    /// <param name="m">The comment event.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(CommentAdded m, Guid messageId, CancellationToken ct)
     {
         foreach (var userId in m.Mentioned.Where(u => u != m.AuthorUserId))
@@ -62,6 +70,10 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
         }
     }
 
+    /// <summary>Notifies the new assignee.</summary>
+    /// <param name="m">The assignment event.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(TicketAssigned m, Guid messageId, CancellationToken ct) =>
         await AddAsync(new Notification
         {
@@ -69,6 +81,10 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
             TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, CreatedAt = m.At,
         }, ct);
 
+    /// <summary>Notifies the assignee when someone else blocks their ticket.</summary>
+    /// <param name="m">The blocked event.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(TicketBlocked m, Guid messageId, CancellationToken ct)
     {
         if (m.AssigneeUserId is { } assignee && assignee != m.ActorUserId)
@@ -82,6 +98,8 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
     }
 
     /// <summary>False if this event already made this notification (outbox replay): no second email.</summary>
+    /// <param name="n">The notification to save.</param>
+    /// <param name="ct">Cancels the request.</param>
     private async Task<bool> AddAsync(Notification n, CancellationToken ct)
     {
         if (await db.Notifications.AnyAsync(x => x.SourceId == n.SourceId && x.UserId == n.UserId, ct))
@@ -99,6 +117,8 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
 /// <summary>LISTENs on the notify channel and pings the user's tabs. Reconnects after a dropped connection.</summary>
 internal sealed partial class PushListener(string connectionString, IHubContext<NotificationsHub> hub, ILogger<PushListener> log) : BackgroundService
 {
+    /// <summary>Listens until the host stops, reconnecting after 5 s on errors.</summary>
+    /// <param name="stoppingToken">Signals host shutdown.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -126,6 +146,8 @@ internal sealed partial class PushListener(string connectionString, IHubContext<
         }
     }
 
+    /// <summary>Logs a dropped LISTEN connection.</summary>
+    /// <param name="ex">The error.</param>
     [LoggerMessage(LogLevel.Warning, "Notification LISTEN dropped; retrying in 5 s")]
     private partial void LogDropped(Exception ex);
 }

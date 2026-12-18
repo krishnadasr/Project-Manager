@@ -21,6 +21,8 @@ public sealed record CreateTicketRequest(
 
 public static class TicketEndpoints
 {
+    /// <summary>Maps ticket create/list under a project, and /api/tickets/* (by key, update, activity, QA, open counts).</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
     {
         var inProject = app.MapGroup("/api/projects/{projectId:guid}/tickets");
@@ -35,6 +37,14 @@ public static class TicketEndpoints
         tickets.MapPost("/{id:guid}/qa", Qa);
     }
 
+    /// <summary>POST /api/projects/{projectId}/tickets: creates a ticket with the next KEY-n number.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">Title, type, status, assignee and other fields.</param>
+    /// <param name="http">The current HTTP request.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Create(
         Guid projectId, CreateTicketRequest req, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
@@ -118,6 +128,12 @@ public static class TicketEndpoints
         return Results.Created($"/api/tickets/{access.Key}-{ticket.Number}", new { ticket.Id, Key = $"{access.Key}-{ticket.Number}" });
     }
 
+    /// <summary>GET /api/projects/{projectId}/tickets: newest 500 tickets, optionally the children of one.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="parentId">Only children of this ticket; null for all.</param>
+    /// <param name="http">The current HTTP request.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> List(Guid projectId, Guid? parentId, HttpContext http, TicketsDbContext db, CancellationToken ct)
     {
         var key = http.ProjectAccess().Key;
@@ -133,6 +149,13 @@ public static class TicketEndpoints
         }));
     }
 
+    /// <summary>GET /api/tickets/{key}: one ticket by KEY-n, with names and the caller's permissions.</summary>
+    /// <param name="key">Ticket key, e.g. "MA-142".</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> GetByKey(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
@@ -190,6 +213,14 @@ public static class TicketEndpoints
     }
 
     /// <summary>Fields present in the body change. Status needs transition rights, assignee needs assign rights; the rest needs edit rights.</summary>
+    /// <param name="id">The ticket.</param>
+    /// <param name="body">Raw JSON body (a missing field differs from null).</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="accessor">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="json">App JSON settings for reading the body.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Update(
         Guid id, JsonObject body, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, CancellationToken ct)
     {
@@ -211,8 +242,10 @@ public static class TicketEndpoints
         }
 
         var opts = json.Value.SerializerOptions;
+        // Read<T>(name): the body field "name" as T, or default when absent.
         T? Read<T>(string name) => body[name] is { } node ? node.Deserialize<T>(opts) : default;
         var changes = new List<FieldChange>();
+        // Track(field, from, to): records a field change for the activity log when the shown value differs.
         void Track(string field, object? from, object? to)
         {
             var (f, s) = (Show(from), Show(to));
@@ -430,6 +463,11 @@ public static class TicketEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>GET /api/tickets/{id}/activity: the newest 200 history entries.</summary>
+    /// <param name="id">The ticket.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Activity(Guid id, TicketsDbContext db, IProjectAccess access, CancellationToken ct)
     {
         var projectId = await db.Tickets.Where(t => t.Id == id).Select(t => (Guid?)t.ProjectId).FirstOrDefaultAsync(ct);
@@ -443,6 +481,11 @@ public static class TicketEndpoints
     }
 
     /// <summary>Open (not Done) tickets per project, for the projects the caller can see.</summary>
+    /// <param name="projectIds">Comma-separated project ids.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> OpenCounts(string? projectIds, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, CancellationToken ct)
     {
         var result = new Dictionary<Guid, int>();
@@ -459,6 +502,11 @@ public static class TicketEndpoints
     }
 
     /// <summary>KEY-n → the ticket and the caller's access to its project; null when either isn't visible.</summary>
+    /// <param name="key">Ticket key, e.g. "MA-142".</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<(Ticket Ticket, ProjectAccess Access)?> FindByKeyAsync(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, CancellationToken ct)
     {
         var dash = key.LastIndexOf('-');
@@ -476,6 +524,13 @@ public static class TicketEndpoints
     public sealed record QaRequest(string? Result, string? Note);
 
     /// <summary>FR-7 QA states: a ticket in Ready for QA passes (→ first Done status) or fails (→ In progress, note required).</summary>
+    /// <param name="id">The ticket.</param>
+    /// <param name="req">Result ("pass" or "fail") and the fail note.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="accessor">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Qa(Guid id, QaRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
@@ -528,6 +583,11 @@ public static class TicketEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>Null when the user may assign this person; else a problem (not a member, or only self-assign allowed).</summary>
+    /// <param name="access">The caller's project access.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="people">Joined project members.</param>
+    /// <param name="assignee">The proposed assignee.</param>
     private static IResult? CheckAssignee(ProjectAccess access, ICurrentUser me, IReadOnlyList<PersonInfo> people, Guid assignee)
     {
         if (people.All(p => p.UserId != assignee))
@@ -538,19 +598,30 @@ public static class TicketEndpoints
         return access.Can(Permissions.TicketAssignAny) || (assignee == me.UserId && access.Can(Permissions.TicketAssignSelf)) ? null : Forbidden();
     }
 
+    /// <summary>403 problem: the user may only assign themselves.</summary>
     private static IResult Forbidden() => Results.Problem(statusCode: 403, title: "You can assign tickets only to yourself.");
 
+    /// <summary>Error text when points or hours are out of range, else null.</summary>
+    /// <param name="points">Story points.</param>
+    /// <param name="hours">Estimated hours.</param>
     private static string? ValidateNumbers(decimal? points, decimal? hours) =>
         points is < 0 or > 1000 ? "Points must be between 0 and 1000."
         : hours is < 0 or > 10000 ? "Hours must be between 0 and 10000."
         : null;
 
+    /// <summary>Trimmed, lower-case, unique labels (max 20, 40 chars each).</summary>
+    /// <param name="labels">Labels as sent.</param>
     private static List<string> CleanLabels(string[]? labels) =>
         (labels ?? []).Select(l => l.Trim().ToLowerInvariant()).Where(l => l.Length is > 0 and <= 40).Distinct().Take(20).ToList();
 
+    /// <summary>Display name of a member, "Former member" if they left, null when unassigned.</summary>
+    /// <param name="people">Joined project members.</param>
+    /// <param name="userId">The user.</param>
     private static string? NameOf(IReadOnlyList<PersonInfo> people, Guid? userId) =>
         userId is null ? null : people.FirstOrDefault(p => p.UserId == userId)?.Name ?? "Former member";
 
+    /// <summary>A field value as text for the activity log.</summary>
+    /// <param name="value">The field value.</param>
     private static string? Show(object? value) => value switch
     {
         null => null,
@@ -559,8 +630,13 @@ public static class TicketEndpoints
         _ => Blank(value.ToString()),
     };
 
+    /// <summary>Validation problem for one field.</summary>
+    /// <param name="field">Form field name.</param>
+    /// <param name="message">Text shown under the field.</param>
     private static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 
+    /// <summary>Trimmed text, or null when empty.</summary>
+    /// <param name="s">Text from the form.</param>
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

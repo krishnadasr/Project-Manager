@@ -106,11 +106,16 @@ public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffs
 /// <summary>QA states live in the project's workflow by name (FR-7). shortcut: matched by status name; a "QA" status category when workflows get custom types.</summary>
 public static class QaStates
 {
+    /// <summary>True for the "Ready for QA" status.</summary>
+    /// <param name="statusName">Status name.</param>
     public static bool IsReadyForQa(string statusName) => statusName.Equals("Ready for QA", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for the "In review" status.</summary>
+    /// <param name="statusName">Status name.</param>
     public static bool IsInReview(string statusName) => statusName.Equals("In review", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Where a failed ticket goes: "In progress", else the first in-progress status that isn't a QA or review step.</summary>
+    /// <param name="statuses">The project's live statuses.</param>
     public static Projects.Application.StatusInfo? BackToWork(IReadOnlyList<Projects.Application.StatusInfo> statuses) =>
         statuses.FirstOrDefault(s => s.Name.Equals("In progress", StringComparison.OrdinalIgnoreCase))
         ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.InProgress && !IsReadyForQa(s.Name) && !IsInReview(s.Name));

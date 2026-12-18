@@ -15,6 +15,10 @@ export const TYPES: { value: TicketType; label: string }[] = [
 ];
 export const PRIORITIES: Priority[] = ['Low', 'Medium', 'High', 'Urgent'];
 export const SEVERITIES: Severity[] = ['Minor', 'Major', 'Critical', 'Blocker'];
+/**
+ * Display label for a ticket type.
+ * @param t The type.
+ */
 export const typeLabel = (t: TicketType) => TYPES.find((x) => x.value === t)?.label ?? t;
 
 export interface Person {
@@ -85,24 +89,56 @@ export interface Activity {
 export class TicketsApi {
   private readonly http = inject(HttpClient);
 
+  /**
+   * A project's tickets.
+   * @param projectId The project id.
+   */
   list(projectId: string): Promise<TicketRow[]> {
     return firstValueFrom(this.http.get<TicketRow[]>(`/api/projects/${projectId}/tickets`));
   }
+  /**
+   * Creates a ticket.
+   * @param projectId The project id.
+   * @param body The form values.
+   */
   create(projectId: string, body: object): Promise<{ id: string; key: string }> {
     return firstValueFrom(this.http.post<{ id: string; key: string }>(`/api/projects/${projectId}/tickets`, body));
   }
+  /**
+   * One ticket by key, e.g. "MA-142".
+   * @param key The ticket key.
+   */
   get(key: string): Promise<Ticket> {
     return firstValueFrom(this.http.get<Ticket>(`/api/tickets/${encodeURIComponent(key)}`));
   }
+  /**
+   * Saves changed fields only.
+   * @param id The ticket id.
+   * @param changes Fields to change.
+   */
   update(id: string, changes: object): Promise<unknown> {
     return firstValueFrom(this.http.patch(`/api/tickets/${id}`, changes));
   }
+  /**
+   * Records a QA pass or fail.
+   * @param id The ticket id.
+   * @param result Pass or Fail.
+   * @param note Why it failed (required for Fail).
+   */
   qa(id: string, result: 'Pass' | 'Fail', note?: string): Promise<unknown> {
     return firstValueFrom(this.http.post(`/api/tickets/${id}/qa`, { result, note }));
   }
+  /**
+   * The ticket's history.
+   * @param id The ticket id.
+   */
   activity(id: string): Promise<Activity[]> {
     return firstValueFrom(this.http.get<Activity[]>(`/api/tickets/${id}/activity`));
   }
+  /**
+   * Open tickets per project.
+   * @param projectIds Projects to count.
+   */
   openCounts(projectIds: string[]): Promise<Record<string, number>> {
     return firstValueFrom(this.http.get<Record<string, number>>('/api/tickets/open-counts', { params: { projectIds: projectIds.join(',') } }));
   }

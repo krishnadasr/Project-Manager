@@ -29,6 +29,7 @@ export class NotificationsService {
   readonly pings = signal(0);
   private hub: HubConnection | null = null;
 
+  /** Loads the unread count and connects to the SignalR hub (once). */
   async start(): Promise<void> {
     await this.refreshCount();
     if (this.hub) return;
@@ -52,12 +53,14 @@ export class NotificationsService {
     }
   }
 
+  /** Disconnects and clears the count (sign-out). */
   async stop(): Promise<void> {
     await this.hub?.stop();
     this.hub = null;
     this.unread.set(0);
   }
 
+  /** Reloads the unread count. */
   async refreshCount(): Promise<void> {
     try {
       this.unread.set((await firstValueFrom(this.http.get<{ count: number }>('/api/notifications/unread-count'))).count);
@@ -66,15 +69,24 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Loads the notification list.
+   * @param filter All or unread.
+   */
   list(filter: NotificationFilter): Promise<AppNotification[]> {
     return firstValueFrom(this.http.get<AppNotification[]>('/api/notifications', { params: { filter } }));
   }
 
+  /**
+   * Marks one notification read.
+   * @param id The notification id.
+   */
   async markRead(id: string): Promise<void> {
     await firstValueFrom(this.http.post(`/api/notifications/${id}/read`, {}));
     await this.refreshCount();
   }
 
+  /** Marks every notification read. */
   async markAllRead(): Promise<void> {
     await firstValueFrom(this.http.post('/api/notifications/read-all', {}));
     this.unread.set(0);

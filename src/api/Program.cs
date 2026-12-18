@@ -113,7 +113,8 @@ await app.RunAsync();
 
 public partial class Program
 {
-    /// <summary>Applies every module's migrations (dev startup and tests; cloud runs them in the deploy step).</summary>
+    /// <summary>Applies every module's migrations (dev startup, tests, and cloud when Database:MigrateOnStartup is on).</summary>
+    /// <param name="services">Root service provider.</param>
     public static async Task MigrateAsync(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();

@@ -20,6 +20,10 @@ export class Card {
   readonly clear = input(false);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /**
+   * Moves the card's cursor spotlight to the pointer.
+   * @param e The pointer event.
+   */
   protected spot(e: PointerEvent): void {
     const r = this.el.getBoundingClientRect();
     this.el.style.setProperty('--mx', `${e.clientX - r.left}px`);

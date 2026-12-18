@@ -16,7 +16,11 @@ import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tick
 
 export const LAST_PROJECT_KEY = 'pm.board.lastProject';
 
-/** A rank between two neighbours (either may be missing). */
+/**
+ * A rank between two neighbours (either may be missing).
+ * @param before Rank of the card above, if any.
+ * @param after Rank of the card below, if any.
+ */
 export function rankBetween(before?: number, after?: number): number {
   if (before === undefined && after === undefined) return 1;
   if (before === undefined) return after! - 1;
@@ -112,6 +116,7 @@ export class ProjectBoard {
     return [...this.filtered()].sort((a, b) => (value(a) < value(b) ? -dir : value(a) > value(b) ? dir : 0));
   });
 
+  /** Loads the board when the project changes and tracks the phone layout. */
   constructor() {
     effect(() => void this.load(this.id()));
     const mq = matchMedia('(max-width: 767px)');
@@ -121,55 +126,102 @@ export class ProjectBoard {
     inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onChange));
   }
 
+  /**
+   * True when the user has this project permission.
+   * @param p Permission name.
+   */
   protected can(p: string): boolean {
     return this.project()?.permissions.includes(p) ?? false;
   }
 
-  /** Same rule as the server: any ticket with transition.any, your own with transition.own. */
+  /**
+   * Same rule as the server: any ticket with transition.any, your own with transition.own.
+   * @param t The ticket.
+   */
   protected canMove(t: TicketRow): boolean {
     return this.can('ticket.transition.any') || (this.can('ticket.transition.own') && t.assigneeUserId === this.auth.me()?.userId);
   }
 
+  /**
+   * Display name of an assignee.
+   * @param id User id, or null when unassigned.
+   */
   protected person(id: string | null): string | undefined {
     return id ? (this.names().get(id) ?? 'Former member') : undefined;
   }
 
+  /**
+   * A status name, or "—".
+   * @param id Status id.
+   */
   protected statusName(id: string): string {
     return this.project()?.statuses.find((s) => s.id === id)?.name ?? '—';
   }
 
+  /**
+   * Badge tone for a status: "ok" when done, "watch" in progress.
+   * @param id Status id.
+   */
   protected tone(id: string): 'ok' | 'watch' | undefined {
     const c = this.project()?.statuses.find((s) => s.id === id)?.category;
     return c === 'Done' ? 'ok' : c === 'InProgress' ? 'watch' : undefined;
   }
 
+  /**
+   * Card meta line: "Bug · 3 pts · 4 h".
+   * @param t The ticket.
+   */
   protected estimate(t: TicketRow): string {
     const parts = [t.type === 'Bug' ? 'Bug' : '', t.points != null ? `${t.points} pt${t.points === 1 ? '' : 's'}` : '', t.hours != null ? `${t.hours} h` : ''];
     return parts.filter(Boolean).join(' · ');
   }
 
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
   protected blockedDays(t: TicketRow): number {
     return t.blockedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt)) / 86_400_000)) : 0;
   }
 
+  /**
+   * Switches board/list (kept in the URL).
+   * @param view Board or list.
+   */
   protected setView(view: 'board' | 'list'): void {
     void this.router.navigate([], { queryParams: { view: view === 'board' ? null : view }, replaceUrl: true });
   }
 
+  /**
+   * Sorts the list by a column; again flips the direction.
+   * @param key Column to sort by.
+   */
   protected sortBy(key: SortKey): void {
     this.sort.update((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : 1 }));
   }
 
+  /**
+   * aria-sort value for a column header.
+   * @param key Column.
+   */
   protected ariaSort(key: SortKey): string | null {
     const s = this.sort();
     return s.key === key ? (s.dir === 1 ? 'ascending' : 'descending') : null;
   }
 
+  /**
+   * Scrolls a column into view (phone column tabs).
+   * @param statusId The column's status id.
+   */
   protected showColumn(statusId: string): void {
     this.activeColumn.set(statusId);
     document.getElementById(`col-${statusId}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'start', block: 'nearest' });
   }
 
+  /**
+   * Drag-drop end: places the card between its new neighbours.
+   * @param event The CDK drop event.
+   */
   protected drop(event: CdkDragDrop<Status, Status, TicketRow>): void {
     const t = event.item.data;
     const status = event.container.data;
@@ -181,7 +233,11 @@ export class ProjectBoard {
     void this.move(t, status.id, rankBetween(others[i - 1]?.rank, others[i]?.rank));
   }
 
-  /** Move to menu (phones, keyboard): goes to the bottom of that column. */
+  /**
+   * Move to menu (phones, keyboard): goes to the bottom of that column.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   */
   protected moveTo(t: TicketRow, statusId: string): void {
     const ranks = this.tickets()
       .filter((x) => x.statusId === statusId && x.id !== t.id)
@@ -189,7 +245,12 @@ export class ProjectBoard {
     void this.move(t, statusId, rankBetween(ranks.length ? Math.max(...ranks) : undefined, undefined));
   }
 
-  /** Optimistic: the card moves at once; on failure it goes back and a toast says why. */
+  /**
+   * Optimistic: the card moves at once; on failure it goes back and a toast says why.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   * @param rank New position in the column.
+   */
   async move(t: TicketRow, statusId: string, rank: number): Promise<void> {
     const before = this.tickets();
     this.tickets.update((list) => list.map((x) => (x.id === t.id ? { ...x, statusId, rank } : x)));
@@ -201,20 +262,37 @@ export class ProjectBoard {
     }
   }
 
+  /**
+   * Opens the ticket side panel; reloads when it closes.
+   * @param t The ticket.
+   */
   protected open(t: TicketRow): void {
     this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load(this.id()));
   }
 
+  /**
+   * Opens New ticket for this project; reloads after.
+   * @param statusId Column to create in (optional).
+   */
   protected newTicket(statusId?: string): void {
     this.overlays
       .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId }, 'New ticket')
       .closed.subscribe(() => void this.load(this.id()));
   }
 
+  /**
+   * List view status change; keeps the rank.
+   * @param t The ticket.
+   * @param statusId The target status id.
+   */
   protected async changeStatus(t: TicketRow, statusId: string): Promise<void> {
     await this.move(t, statusId, t.rank);
   }
 
+  /**
+   * Loads the project, its tickets and members.
+   * @param id The project id.
+   */
   private async load(id: string): Promise<void> {
     try {
       const [p, tickets, members] = await Promise.all([this.projectsApi.get(id), this.api.list(id), this.projectsApi.members(id)]);

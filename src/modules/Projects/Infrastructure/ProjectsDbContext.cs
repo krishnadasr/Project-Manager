@@ -17,6 +17,8 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     public DbSet<ProjectKey> Keys => Set<ProjectKey>();
     public DbSet<ProjectStar> Stars => Set<ProjectStar>();
 
+    /// <summary>Maps projects, statuses, members, stars and former keys.</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected override void ConfigureModule(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Project>(e =>

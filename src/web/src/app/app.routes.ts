@@ -5,6 +5,12 @@ import { homeRedirect } from './core/auth/home';
 import { Shell } from './core/layout/shell';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
 
+/**
+ * A route that shows the "coming soon" page.
+ * @param path URL path.
+ * @param title Page title.
+ * @param when When it arrives, shown on the page.
+ */
 const soon = (path: string, title: string, when = 'soon') => ({
   path,
   title,

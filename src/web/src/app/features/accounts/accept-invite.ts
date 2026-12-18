@@ -71,6 +71,7 @@ export class AcceptInvite implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Loads the invite behind the link (or shows it expired). */
   async ngOnInit(): Promise<void> {
     try {
       this.invite.set(await firstValueFrom(this.http.get<InviteView>(`/api/invites/${encodeURIComponent(this.token())}`)));
@@ -79,6 +80,10 @@ export class AcceptInvite implements OnInit {
     }
   }
 
+  /**
+   * Accepts the invite (creating the account if new) and opens the app.
+   * @param i The invite being accepted.
+   */
   protected async submit(i: InviteView): Promise<void> {
     const { name, password } = this.form.getRawValue();
     if (!password || (!i.accountExists && !name.trim())) {

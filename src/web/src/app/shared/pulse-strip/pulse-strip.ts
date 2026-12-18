@@ -55,6 +55,7 @@ export class PulseStrip {
   });
   protected readonly collapsed = signal(localStorage.getItem(KEY) === '1');
 
+  /** Reloads the counts on every navigation and on each live notification. */
   constructor() {
     const sub = inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
@@ -67,11 +68,13 @@ export class PulseStrip {
     });
   }
 
+  /** Collapses or expands the strip and remembers it. */
   protected toggle(): void {
     this.collapsed.update((c) => !c);
     localStorage.setItem(KEY, this.collapsed() ? '1' : '0');
   }
 
+  /** Loads the counts (keeps the old ones on error). */
   private async load(): Promise<void> {
     try {
       this.pulse.set(await this.api.pulse());

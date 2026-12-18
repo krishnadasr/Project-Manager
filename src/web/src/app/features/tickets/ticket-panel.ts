@@ -251,6 +251,7 @@ export class TicketPanel {
     return this.can('ticket.assign.any') ? t.people : t.people.filter((p) => p.userId === this.auth.me()?.userId || p.userId === t.assigneeUserId);
   });
 
+  /** Loads the ticket whenever its key changes. */
   constructor() {
     effect(() => {
       const key = this.data?.key ?? this.key();
@@ -258,24 +259,47 @@ export class TicketPanel {
     });
   }
 
+  /**
+   * A status name, or "—".
+   * @param id Status id.
+   */
   protected statusName(id: string): string {
     return this.ticket()?.statuses.find((s) => s.id === id)?.name ?? '—';
   }
 
+  /**
+   * Badge tone for a status.
+   * @param id Status id.
+   */
   protected statusTone(id: string): 'ok' | 'watch' | undefined {
     const c = this.ticket()?.statuses.find((s) => s.id === id)?.category;
     return c === 'Done' ? 'ok' : c === 'InProgress' ? 'watch' : undefined;
   }
 
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
   protected blockedDays(t: Ticket): number {
     return t.blockedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt)) / 86_400_000)) : 0;
   }
 
+  /**
+   * Marks the ticket blocked.
+   * @param reason Why it is blocked.
+   * @param byKey Key of the blocking ticket (optional).
+   */
   protected async block(reason: string, byKey: string): Promise<void> {
     await this.save({ blockedReason: reason.trim(), blockedByKey: byKey.trim() || null });
     this.blocking.set(!this.ticket()?.blockedReason); // stays open if the server refused
   }
 
+  /**
+   * Records QA pass or fail.
+   * @param t The ticket.
+   * @param result Pass or Fail.
+   * @param note Why it failed.
+   */
   protected async qa(t: Ticket, result: 'Pass' | 'Fail', note?: string): Promise<void> {
     try {
       await this.api.qa(t.id, result, note?.trim());
@@ -287,19 +311,35 @@ export class TicketPanel {
     }
   }
 
+  /**
+   * Number from an input, or null when empty.
+   * @param e The input event.
+   */
   protected num(e: Event): number | null {
     const v = (e.target as HTMLInputElement).value;
     return v === '' ? null : +v;
   }
 
+  /**
+   * Comma-separated input to labels.
+   * @param e The input event.
+   */
   protected splitLabels(e: Event): string[] {
     return (e.target as HTMLInputElement).value.split(',').map((l) => l.trim()).filter(Boolean);
   }
 
+  /**
+   * Saves the description if it changed.
+   * @param html Editor HTML.
+   */
   protected saveDescription(html: string): Promise<void> | void {
     if ((html || null) !== (this.ticket()?.description ?? null)) return this.save({ description: html || null });
   }
 
+  /**
+   * Saves fields, reloads, and refreshes the history a moment later.
+   * @param changes Fields to change.
+   */
   protected async save(changes: object): Promise<void> {
     const t = this.ticket()!;
     try {
@@ -313,12 +353,20 @@ export class TicketPanel {
     }
   }
 
+  /**
+   * Opens New sub-task under this ticket.
+   * @param t The ticket.
+   */
   protected addSubTask(t: Ticket): void {
     this.overlays
       .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: t.projectId, parent: { id: t.id, key: t.key } }, 'New sub-task')
       .closed.subscribe(() => void this.load(t.key));
   }
 
+  /**
+   * Loads the ticket and its history.
+   * @param key The ticket key.
+   */
   private async load(key: string): Promise<void> {
     try {
       const t = await this.api.get(key);

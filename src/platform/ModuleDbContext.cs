@@ -20,6 +20,8 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
     /// <summary>Read by EF on every query (context members are parameterised), so one cached model serves all orgs.</summary>
     public Guid CurrentOrgId => tenant.OrgId;
 
+    /// <summary>Queues an event to commit with this context's changes.</summary>
+    /// <param name="message">The event payload.</param>
     void IOutbox.Add<T>(T message) => OutboxMessages.Add(new OutboxMessage
     {
         OrgId = CurrentOrgId == Guid.Empty ? null : CurrentOrgId,
@@ -27,8 +29,12 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
         Payload = JsonSerializer.Serialize(message),
     });
 
+    /// <summary>The module's own entity mapping.</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected abstract void ConfigureModule(ModelBuilder modelBuilder);
 
+    /// <summary>Adds the schema, outbox table, org filter and snake_case names around the module's mapping.</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected sealed override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -65,18 +71,24 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
         }
     }
 
+    /// <summary>Saves after checking every change stays in the current org.</summary>
+    /// <param name="acceptAllChangesOnSuccess">EF: reset change tracking after saving.</param>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         GuardTenant();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
+    /// <summary>Saves after checking every change stays in the current org.</summary>
+    /// <param name="acceptAllChangesOnSuccess">EF: reset change tracking after saving.</param>
+    /// <param name="cancellationToken">Cancels the save.</param>
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         GuardTenant();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    /// <summary>Stamps new rows with the current org and throws on any write outside it.</summary>
     private void GuardTenant()
     {
         foreach (var entry in ChangeTracker.Entries<IOrgScoped>())
@@ -104,6 +116,8 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
         }
     }
 
+    /// <summary>PascalCase to snake_case ("OrgId" → "org_id").</summary>
+    /// <param name="name">Table or column name.</param>
     private static string ToSnake(string name)
     {
         var sb = new StringBuilder(name.Length + 8);

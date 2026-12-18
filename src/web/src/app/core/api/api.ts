@@ -1,6 +1,10 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 
-/** Every API call carries the CSRF header the server requires on writes (see api Program.cs). */
+/**
+ * Every API call carries the CSRF header the server requires on writes (see api Program.cs).
+ * @param req The outgoing request.
+ * @param next Passes the request on.
+ */
 export const apiInterceptor: HttpInterceptorFn = (req, next) =>
   next(req.url.startsWith('/api') ? req.clone({ setHeaders: { 'X-Requested-With': 'XMLHttpRequest' } }) : req);
 
@@ -11,7 +15,10 @@ export interface Problem {
   errors?: Record<string, string[]>;
 }
 
-/** Turns an HTTP error into the server's ProblemDetails (or a generic message). */
+/**
+ * Turns an HTTP error into the server's ProblemDetails (or a generic message).
+ * @param err The caught error.
+ */
 export function problem(err: unknown): Problem {
   if (err instanceof HttpErrorResponse) {
     const body = (err.error ?? {}) as Partial<Problem>;

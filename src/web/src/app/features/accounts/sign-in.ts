@@ -46,6 +46,7 @@ export class SignIn {
   protected readonly error = signal<Problem | null>(null);
   protected readonly sent = signal(false);
 
+  /** Signs in, then returns to the page the user came from. */
   protected async submit(): Promise<void> {
     if (this.form.invalid) {
       this.error.set({ status: 0, title: 'Enter your email and password.' });
@@ -64,6 +65,7 @@ export class SignIn {
     }
   }
 
+  /** Sends a new verify-email link to the typed email. */
   protected async resend(): Promise<void> {
     await this.auth.resendVerification(this.form.getRawValue().email);
     this.error.set(null);

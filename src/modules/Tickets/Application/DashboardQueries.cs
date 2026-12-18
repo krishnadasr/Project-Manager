@@ -34,6 +34,10 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
     private const int ListSize = 8;
 
     /// <summary>Null when a Project scope names a project the user can't see (→ 404).</summary>
+    /// <param name="scope">Portfolio, Mine or Project.</param>
+    /// <param name="projectId">The project, for the Project scope.</param>
+    /// <param name="today">Today's date in the user's time zone.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<Dashboard?> GetAsync(DashboardScope scope, Guid? projectId, DateOnly today, CancellationToken ct)
     {
         if (scope == DashboardScope.Project && projectId is null) return null;
@@ -58,6 +62,7 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
         var projects = s.Projects.Select(p =>
         {
             var mine = rows.Where(r => r.ProjectId == p.Id).ToList();
+            // Count(c): this project's tickets whose status is in category c.
             int Count(StatusCategory c) => mine.Count(r => category(r.StatusId) == c);
             return new ProjectSummary(p.Id, p.Key, p.Name, Count(StatusCategory.ToDo), Count(StatusCategory.InProgress), Count(StatusCategory.Done),
                 mine.Count(r => r.BlockedAt is not null && category(r.StatusId) != StatusCategory.Done),

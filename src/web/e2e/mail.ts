@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 const DIR = process.env['E2E_MAIL_DIR'] ?? '';
 
-/** Waits for the newest dev email to `to` and returns its first link. */
+/**
+ * Waits for the newest dev email to `to` and returns its first link.
+ * @param to Recipient address.
+ * @param timeoutMs How long to wait, in ms.
+ */
 export async function lastLink(to: string, timeoutMs = 15_000): Promise<string> {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {

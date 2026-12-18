@@ -60,6 +60,7 @@ export class SignUp {
   protected readonly busy = signal(false);
   protected readonly error = signal<Problem | null>(null);
 
+  /** Checks the form and creates the account and workspace. */
   protected async submit(): Promise<void> {
     const f = this.form.controls;
     const msg = f.name.invalid

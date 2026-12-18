@@ -43,6 +43,7 @@ export class VerifyEmail implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly sent = signal(false);
 
+  /** Verifies the email from the link and opens the app. */
   async ngOnInit(): Promise<void> {
     const userId = this.userId();
     const token = this.token();
@@ -57,6 +58,7 @@ export class VerifyEmail implements OnInit {
     }
   }
 
+  /** Sends a new verify-email link. */
   protected async resend(): Promise<void> {
     await this.auth.resendVerification(this.email() ?? '');
     this.sent.set(true);

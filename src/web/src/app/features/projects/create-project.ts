@@ -228,11 +228,13 @@ export class CreateProject implements OnInit {
   protected readonly leadName = computed(() => this.people().find((p) => p.userId === this.v().leadUserId)?.name ?? this.auth.me()?.name ?? '');
   protected readonly invites = computed(() => this.seats().filter((s) => !s.userId).length);
 
+  /** Loads org people and makes the user the default lead. */
   async ngOnInit(): Promise<void> {
     this.people.set(await this.api.orgPeople());
     this.form.controls.leadUserId.setValue(this.auth.me()?.userId ?? '');
   }
 
+  /** Suggests a key from the name until the user edits the key. */
   protected async nameChanged(): Promise<void> {
     const name = this.form.controls.name.value.trim();
     if (this.keyTouched || !name) {
@@ -244,6 +246,7 @@ export class CreateProject implements OnInit {
     }
   }
 
+  /** Adds the typed person or email to the people list. */
   protected addSeat(): void {
     const text = this.who().trim().toLowerCase();
     const me = this.auth.me();
@@ -262,14 +265,24 @@ export class CreateProject implements OnInit {
     this.who.set('');
   }
 
+  /**
+   * Changes a listed person's role.
+   * @param i Row index.
+   * @param role The new role.
+   */
   protected setSeatRole(i: number, role: ProjectRole): void {
     this.seats.update((l) => l.map((s, j) => (j === i ? { ...s, role } : s)));
   }
 
+  /**
+   * Removes a listed person.
+   * @param i Row index.
+   */
   protected removeSeat(i: number): void {
     this.seats.update((l) => l.filter((_, j) => j !== i));
   }
 
+  /** Checks the form, creates the project and opens it. */
   protected async create(): Promise<void> {
     const f = this.form.getRawValue();
     if (!f.name.trim()) {

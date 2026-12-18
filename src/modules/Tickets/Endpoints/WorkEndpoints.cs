@@ -9,6 +9,8 @@ namespace Tickets.Endpoints;
 /// <summary>My Day, the Pulse strip and the Super Dashboard. `today` is the browser's local date (falls back to UTC).</summary>
 public static class WorkEndpoints
 {
+    /// <summary>Maps GET /api/my-day, /api/pulse and /api/dashboard (signed-in users only).</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapWorkEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api").AddEndpointFilter(async (ctx, next) =>
@@ -23,6 +25,7 @@ public static class WorkEndpoints
     }
 
     /// <summary>Browsers are at most a day either side of UTC; anything further is ignored.</summary>
+    /// <param name="local">The browser's local date, if sent.</param>
     internal static DateOnly Today(DateOnly? local)
     {
         var utc = DateOnly.FromDateTime(DateTime.UtcNow);

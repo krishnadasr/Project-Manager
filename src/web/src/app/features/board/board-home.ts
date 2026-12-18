@@ -26,6 +26,7 @@ export class BoardHome {
   protected readonly empty = signal(false);
   private readonly router = inject(Router);
 
+  /** Opens the last-used project's board, else the first; shows the empty state if none. */
   constructor() {
     void inject(ProjectsApi)
       .list()

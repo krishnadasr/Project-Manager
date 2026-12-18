@@ -20,7 +20,11 @@ export interface TicketComment {
   mine: boolean;
 }
 
-/** Text split into plain parts and @mentions of the given people (for bold display; never HTML). */
+/**
+ * Text split into plain parts and @mentions of the given people (for bold display; never HTML).
+ * @param body Comment text.
+ * @param people Project members.
+ */
 export function mentionParts(body: string, people: Person[]): { text: string; mention: boolean }[] {
   const names = people.map((p) => p.name).sort((a, b) => b.length - a.length);
   if (!names.length) return [{ text: body, mention: false }];
@@ -31,7 +35,11 @@ export function mentionParts(body: string, people: Person[]): { text: string; me
     .map((text) => ({ text, mention: text.startsWith('@') && names.includes(text.slice(1)) }));
 }
 
-/** Ids of the people whose "@Name" is still in the text. */
+/**
+ * Ids of the people whose "@Name" is still in the text.
+ * @param body Comment text.
+ * @param people Project members.
+ */
 export function mentionedIds(body: string, people: Person[]): string[] {
   const named = new Set(mentionParts(body, people).filter((p) => p.mention).map((p) => p.text.slice(1)));
   return people.filter((p) => named.has(p.name)).map((p) => p.userId);
@@ -133,14 +141,23 @@ export class TicketComments {
     return q === null ? [] : this.people().filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 6);
   });
 
+  /** Loads the comments whenever the ticket changes. */
   constructor() {
     effect(() => void this.load(this.ticketId()));
   }
 
+  /**
+   * Comment text split into plain and @mention parts.
+   * @param body Comment text.
+   */
   protected parts(body: string) {
     return mentionParts(body, this.people());
   }
 
+  /**
+   * Tracks the draft and opens @mention suggestions.
+   * @param el The comment box.
+   */
   protected typed(el: HTMLTextAreaElement): void {
     this.draft.set(el.value);
     this.caret = el.selectionStart;
@@ -149,6 +166,10 @@ export class TicketComments {
     this.active.set(0);
   }
 
+  /**
+   * Arrow keys, Enter/Tab and Escape for the suggestion list.
+   * @param e The key event.
+   */
   protected keys(e: KeyboardEvent): void {
     const list = this.suggestions();
     if (!list.length) return;
@@ -163,6 +184,10 @@ export class TicketComments {
     }
   }
 
+  /**
+   * Inserts the chosen @name.
+   * @param p The person picked.
+   */
   protected pick(p: Person): void {
     const text = this.draft();
     const start = text.slice(0, this.caret).lastIndexOf('@');
@@ -170,6 +195,7 @@ export class TicketComments {
     this.query.set(null);
   }
 
+  /** Posts the draft with its mentions. */
   protected async post(): Promise<void> {
     const body = this.draft().trim();
     this.busy.set(true);
@@ -186,6 +212,11 @@ export class TicketComments {
     }
   }
 
+  /**
+   * Saves an edited comment.
+   * @param c The comment.
+   * @param body New text.
+   */
   protected async saveEdit(c: TicketComment, body: string): Promise<void> {
     try {
       const updated = await firstValueFrom(
@@ -198,6 +229,10 @@ export class TicketComments {
     }
   }
 
+  /**
+   * Deletes your comment.
+   * @param c The comment.
+   */
   protected async remove(c: TicketComment): Promise<void> {
     try {
       await firstValueFrom(this.http.delete(`/api/comments/${c.id}`));
@@ -207,6 +242,10 @@ export class TicketComments {
     }
   }
 
+  /**
+   * Loads the ticket's comments.
+   * @param id The ticket id.
+   */
   private async load(id: string): Promise<void> {
     try {
       this.comments.set(await firstValueFrom(this.http.get<TicketComment[]>(`/api/tickets/${id}/comments`)));

@@ -12,6 +12,9 @@ namespace Accounts;
 
 public static class AccountsModule
 {
+    /// <summary>Registers Identity, the auth cookie, signing keys in the DB and the accounts DbContext.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddAccountsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<AccountsDbContext>(o => o.UseNpgsql(connectionString,
@@ -59,6 +62,9 @@ public static class AccountsModule
         return services;
     }
 
+    /// <summary>Answers with a bare status code instead of redirecting (the SPA handles navigation).</summary>
+    /// <param name="response">The response to set.</param>
+    /// <param name="code">HTTP status code.</param>
     private static Task Status(HttpResponse response, int code)
     {
         response.StatusCode = code;

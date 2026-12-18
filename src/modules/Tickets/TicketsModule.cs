@@ -10,6 +10,9 @@ namespace Tickets;
 
 public static class TicketsModule
 {
+    /// <summary>Registers the Tickets DbContext, the module API, My Day/dashboard queries and the ticket event handlers.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    /// <param name="connectionString">PostgreSQL connection string.</param>
     public static IServiceCollection AddTicketsModule(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<TicketsDbContext>(o => o.UseNpgsql(connectionString,
@@ -29,12 +32,23 @@ public static class TicketsModule
 /// <summary>Builds the activity log from ticket events; the message id makes replays harmless.</summary>
 internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<TicketCreated>, IOutboxHandler<TicketChanged>
 {
+    /// <summary>Logs a "Created" activity entry.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public Task HandleAsync(TicketCreated message, Guid messageId, CancellationToken ct) =>
         WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Created", At = message.At }, ct);
 
+    /// <summary>Logs a "Changed" activity entry with the field changes.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public Task HandleAsync(TicketChanged message, Guid messageId, CancellationToken ct) =>
         WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
 
+    /// <summary>Adds the entry unless it was already written (replayed message).</summary>
+    /// <param name="entry">The activity row (its id is the message id).</param>
+    /// <param name="ct">Cancels the request.</param>
     private async Task WriteAsync(TicketActivity entry, CancellationToken ct)
     {
         if (!await db.Activity.AnyAsync(a => a.Id == entry.Id, ct))
@@ -47,6 +61,10 @@ internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<Ticke
 
 internal sealed class MoveTicketsOffDeletedStatus(TicketsDbContext db) : IOutboxHandler<StatusDeleted>
 {
+    /// <summary>Moves tickets off a deleted status to the status picked in the workflow editor.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public Task HandleAsync(StatusDeleted message, Guid messageId, CancellationToken ct) =>
         db.Tickets.Where(t => t.ProjectId == message.ProjectId && t.StatusId == message.FromStatusId)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.StatusId, message.ToStatusId), ct);
@@ -54,6 +72,10 @@ internal sealed class MoveTicketsOffDeletedStatus(TicketsDbContext db) : IOutbox
 
 internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler<ProjectDeleted>
 {
+    /// <summary>Deletes a deleted project's tickets, activity and number counter.</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (used to skip replays).</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(ProjectDeleted message, Guid messageId, CancellationToken ct)
     {
         var ids = db.Tickets.Where(t => t.ProjectId == message.ProjectId).Select(t => t.Id);

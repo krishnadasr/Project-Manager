@@ -49,16 +49,19 @@ export class Shell {
   private readonly overlays = inject(Overlays);
   protected readonly notes = inject(NotificationsService);
 
+  /** Starts live notifications for the signed-in shell. */
   constructor() {
     void this.notes.start();
   }
 
+  /** Stops live notifications, signs out and goes to Sign in. */
   protected async signOut(): Promise<void> {
     await this.notes.stop();
     await this.auth.signOut();
     await this.router.navigateByUrl('/sign-in');
   }
 
+  /** Opens the New ticket dialog (its code loads on first use). */
   protected newTicket(): void {
     // Lazy: the dialog's code loads only when someone creates a ticket.
     void import('../../features/tickets/create-ticket').then(({ CreateTicket }) => this.overlays.openDialog(CreateTicket, {}, 'New ticket'));

@@ -31,7 +31,10 @@ export interface Pulse {
   dueToday: number;
 }
 
-/** The browser's local date as yyyy-mm-dd ("today" for due dates). */
+/**
+ * The browser's local date as yyyy-mm-dd ("today" for due dates).
+ * @param now The time to use (tests pass one).
+ */
 export function localToday(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -42,10 +45,12 @@ export function localToday(now = new Date()): string {
 export class WorkApi {
   private readonly http = inject(HttpClient);
 
+  /** Loads My Day for the signed-in user. */
   myDay(): Promise<MyDay> {
     return firstValueFrom(this.http.get<MyDay>('/api/my-day', { params: { today: localToday() } }));
   }
 
+  /** Loads the Pulse strip counts. */
   pulse(): Promise<Pulse> {
     return firstValueFrom(this.http.get<Pulse>('/api/pulse', { params: { today: localToday() } }));
   }
@@ -93,6 +98,11 @@ export interface Dashboard {
 export class DashboardApi {
   private readonly http = inject(HttpClient);
 
+  /**
+   * Loads the dashboard.
+   * @param scope Portfolio, Mine or Project.
+   * @param projectId The project, for the Project scope.
+   */
   get(scope: DashboardScope, projectId?: string): Promise<Dashboard> {
     const params: Record<string, string> = { scope, today: localToday() };
     if (projectId) params['projectId'] = projectId;

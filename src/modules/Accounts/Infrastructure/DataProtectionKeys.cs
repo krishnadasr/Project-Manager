@@ -20,6 +20,7 @@ public sealed class DataProtectionKey
 /// </summary>
 internal sealed class DbKeyRepository(IServiceScopeFactory scopes) : IXmlRepository
 {
+    /// <summary>Loads every stored key.</summary>
     public IReadOnlyCollection<XElement> GetAllElements()
     {
         using var scope = scopes.CreateScope();
@@ -27,6 +28,9 @@ internal sealed class DbKeyRepository(IServiceScopeFactory scopes) : IXmlReposit
         return [.. db.DataProtectionKeys.AsNoTracking().Select(k => k.Xml).ToList().Select(XElement.Parse)];
     }
 
+    /// <summary>Saves a newly created key.</summary>
+    /// <param name="element">The key as XML.</param>
+    /// <param name="friendlyName">Key name chosen by the framework.</param>
     public void StoreElement(XElement element, string friendlyName)
     {
         using var scope = scopes.CreateScope();

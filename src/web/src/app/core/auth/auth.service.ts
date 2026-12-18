@@ -21,11 +21,15 @@ export class AuthService {
   readonly me = signal<Me | null>(null);
   readonly signedIn = computed(() => this.me() !== null);
 
-  /** Org-level permission check. UI only hides; the server decides. */
+  /**
+   * Org-level permission check. UI only hides; the server decides.
+   * @param permission An org permission name.
+   */
   can(permission: string): boolean {
     return this.me()?.permissions.includes(permission) ?? false;
   }
 
+  /** Loads the signed-in user (null when signed out). */
   async load(): Promise<Me | null> {
     try {
       this.me.set(await firstValueFrom(this.http.get<Me>('/api/auth/me')));
@@ -35,39 +39,72 @@ export class AuthService {
     return this.me();
   }
 
+  /**
+   * Signs in and loads the user.
+   * @param email The email address.
+   * @param password The password.
+   */
   async signIn(email: string, password: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/auth/signin', { email, password, remember: true }));
     await this.load();
   }
 
+  /** Signs out and clears the user. */
   async signOut(): Promise<void> {
     await firstValueFrom(this.http.post('/api/auth/signout', {}));
     this.me.set(null);
   }
 
+  /**
+   * Creates an account and its workspace.
+   * @param body Name, email, password, workspace name, terms, beta code.
+   */
   signUp(body: { name: string; email: string; password: string; orgName: string; acceptTerms: boolean; inviteCode?: string }): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/auth/signup', body));
   }
 
+  /**
+   * Confirms the email from the link, then loads the user.
+   * @param userId User id from the link.
+   * @param token Token from the email link.
+   */
   async verifyEmail(userId: string, token: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/auth/verify-email', { userId, token }));
     await this.load();
   }
 
+  /**
+   * Sends a new verify-email link.
+   * @param email The email address.
+   */
   resendVerification(email: string): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/auth/resend-verification', { email }));
   }
 
+  /**
+   * Emails a password reset link.
+   * @param email The email address.
+   */
   forgotPassword(email: string): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/auth/forgot-password', { email }));
   }
 
+  /**
+   * Sets a new password from a reset link.
+   * @param email The email address.
+   * @param token Token from the email link.
+   * @param password The new password.
+   */
   resetPassword(email: string, token: string, password: string): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/auth/reset-password', { email, token, password }));
   }
 }
 
-/** Signed-in pages. Sends others to sign in and back afterwards. */
+/**
+ * Signed-in pages. Sends others to sign in and back afterwards.
+ * @param _route Unused.
+ * @param state The router state (its URL becomes the return URL).
+ */
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   return auth.signedIn() || inject(Router).createUrlTree(['/sign-in'], { queryParams: { returnUrl: state.url } });
@@ -76,7 +113,10 @@ export const authGuard: CanActivateFn = (_route, state) => {
 /** Sign-in / sign-up pages: already signed in → go home. */
 export const guestGuard: CanActivateFn = () => !inject(AuthService).signedIn() || inject(Router).createUrlTree(['/']);
 
-/** Only lets a returnUrl point inside this app. */
+/**
+ * Only lets a returnUrl point inside this app.
+ * @param url The returnUrl query value.
+ */
 export function safeReturnUrl(url: string | null | undefined): string {
   return url && url.startsWith('/') && !url.startsWith('//') ? url : '/';
 }

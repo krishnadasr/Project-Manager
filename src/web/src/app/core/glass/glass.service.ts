@@ -14,11 +14,19 @@ export const GLASS_PRESETS: { name: string; cards: number; buttons: number }[] =
   { name: 'Strong', cards: 90, buttons: 70 },
 ];
 
-/** Level 0–100 → the 0–1 value `_glass.scss` derives every glass value from. Reduced transparency forces 0. */
+/**
+ * Level 0–100 → the 0–1 value `_glass.scss` derives every glass value from. Reduced transparency forces 0.
+ * @param level Glass level 0–100.
+ * @param reduced True when the user prefers reduced transparency.
+ */
 export function glassValue(level: number, reduced: boolean): number {
   return reduced ? 0 : Math.min(100, Math.max(0, Math.round(level))) / 100;
 }
 
+/**
+ * Saved level for a glass kind (default when missing or invalid).
+ * @param kind Cards or buttons.
+ */
 function read(kind: GlassKind): number {
   const n = parseInt(localStorage.getItem(GLASS_KEYS[kind]) ?? '', 10);
   return isNaN(n) ? GLASS_DEFAULTS[kind] : Math.min(100, Math.max(0, n));
@@ -32,6 +40,11 @@ export class GlassService {
   readonly cards = signal(read('cards'));
   readonly buttons = signal(read('buttons'));
 
+  /**
+   * Sets, applies and saves one glass level.
+   * @param kind Cards or buttons.
+   * @param level Level 0–100.
+   */
   set(kind: GlassKind, level: number): void {
     const v = Math.min(100, Math.max(0, Math.round(level)));
     this[kind].set(v);
@@ -39,11 +52,17 @@ export class GlassService {
     this.root.style.setProperty(VARS[kind], String(glassValue(v, this.reduced)));
   }
 
+  /**
+   * Sets both glass levels at once.
+   * @param cards Card level 0–100.
+   * @param buttons Button level 0–100.
+   */
   preset(cards: number, buttons: number): void {
     this.set('cards', cards);
     this.set('buttons', buttons);
   }
 
+  /** Back to the default levels. */
   reset(): void {
     this.preset(GLASS_DEFAULTS.cards, GLASS_DEFAULTS.buttons);
   }

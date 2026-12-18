@@ -14,6 +14,8 @@ public sealed record InviteRequest(string Email, OrgRole Role);
 
 public static class OrgEndpoints
 {
+    /// <summary>Maps /api/permissions and /api/org/* (members, invites).</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapOrgEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/permissions", () => Results.Ok(new { org = Permissions.Org, project = Permissions.Project }));
@@ -49,6 +51,11 @@ public static class OrgEndpoints
         }).RequireOrgPermission(Permissions.OrgMembersInvite);
     }
 
+    /// <summary>POST /api/org/invites: invites an email with a role (only an Owner may invite an Owner).</summary>
+    /// <param name="req">Email and role.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="me">The current user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Invite(InviteRequest req, IOrgsApi orgs, ICurrentUser me, CancellationToken ct)
     {
         if (!new EmailAddressAttribute().IsValid(req.Email) || string.IsNullOrWhiteSpace(req.Email))
@@ -69,10 +76,16 @@ public static class OrgEndpoints
         };
     }
 
+    /// <summary>409 problem: the Free plan's 10 users are used.</summary>
     public static IResult LimitReached() =>
         Results.Problem(statusCode: 409, type: "plan-limit", title: "The Free plan allows up to 10 users. Upgrade to add more people.");
 
-    /// <summary>Body fields present are changed: "role" and/or "reportsToUserId" (null clears the manager).</summary>
+    /// <summary>PATCH /api/org/members/{userId}. Body fields present are changed: "role" and/or "reportsToUserId" (null clears the manager).</summary>
+    /// <param name="userId">The member to change.</param>
+    /// <param name="body">Raw JSON body (so a missing field differs from null).</param>
+    /// <param name="db">Orgs database.</param>
+    /// <param name="me">The current user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> UpdateMember(Guid userId, JsonObject body, OrgsDbContext db, ICurrentUser me, CancellationToken ct)
     {
         var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
@@ -119,6 +132,10 @@ public static class OrgEndpoints
     }
 
     /// <summary>The manager must be another member, and the line must not loop back.</summary>
+    /// <param name="db">Orgs database.</param>
+    /// <param name="userId">The member getting a manager.</param>
+    /// <param name="managerId">The proposed manager.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<bool> IsValidManagerAsync(OrgsDbContext db, Guid userId, Guid managerId, CancellationToken ct)
     {
         var lines = await db.Members.ToDictionaryAsync(m => m.UserId, m => m.ReportsToUserId, ct);

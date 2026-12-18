@@ -196,6 +196,7 @@ export class Dashboard {
   protected readonly maxLoad = computed(() => Math.max(1, ...(this.data()?.workload.map((w) => w.open) ?? [])));
   protected readonly projectName = computed(() => this.projectList().find((p) => p.id === this.projectId())?.name ?? '');
 
+  /** Loads now, and again on every live notification. */
   constructor() {
     // Live: a notification ping (block, assignment, mention) refreshes the numbers. The effect's first run is the initial load.
     const notes = inject(NotificationsService);
@@ -205,17 +206,26 @@ export class Dashboard {
     });
   }
 
+  /**
+   * Switches Portfolio / My work / Project and reloads.
+   * @param s The scope.
+   */
   protected setScope(s: DashboardScope): void {
     this.scope.set(s);
     if (s === 'Project' && !this.projectId()) this.projectId.set(this.projectList()[0]?.id ?? '');
     void this.load();
   }
 
+  /**
+   * Picks the project for the Project scope.
+   * @param id The project id.
+   */
   protected pick(id: string): void {
     this.projectId.set(id);
     void this.load();
   }
 
+  /** Loads the dashboard for the current scope. */
   private async load(): Promise<void> {
     if (this.scope() === 'Project' && !this.projectId()) {
       this.data.set(null);
@@ -232,32 +242,60 @@ export class Dashboard {
     }
   }
 
+  /**
+   * Opens the ticket side panel; reloads when it closes.
+   * @param t The ticket.
+   */
   protected open(t: WorkItem): void {
     this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load());
   }
 
+  /**
+   * 0 → "today", 1 → "1 day", n → "n days".
+   * @param n Number of days.
+   */
   protected days(n: number): string {
     return n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`;
   }
 
+  /**
+   * Whole days since the ticket was blocked.
+   * @param t The ticket.
+   */
   protected blockedDays(t: WorkItem): number {
     return Math.max(0, Math.floor((Date.now() - Date.parse(t.blockedAt ?? '')) / DAY) || 0);
   }
 
+  /**
+   * True when the due date has passed.
+   * @param t The ticket.
+   */
   protected late(t: WorkItem): boolean {
     return !!t.dueDate && t.dueDate < localToday();
   }
 
+  /**
+   * "2 days late", "Today", "Tomorrow" or "In n days".
+   * @param t The ticket.
+   */
   protected dueText(t: WorkItem): string {
     const diff = Math.round((Date.parse(t.dueDate ?? '') - Date.parse(localToday())) / DAY);
     return diff < 0 ? `${-diff} ${diff === -1 ? 'day' : 'days'} late` : diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `In ${diff} days`;
   }
 
+  /**
+   * Blocked/overdue summary for a project row.
+   * @param p The project row.
+   */
   protected projectNote(p: ProjectSummary): string {
     const parts = [p.blocked && `${p.blocked} blocked`, p.overdue && `${p.overdue} overdue`].filter(Boolean);
     return parts.length ? parts.join(' · ') : 'Nothing blocked or overdue';
   }
 
+  /**
+   * One activity line, e.g. "moved MA-1 to Done".
+   * @param a The activity entry.
+   */
   protected describe(a: Activity): string {
     if (a.kind === 'Created') return `created ${a.key}`;
     const c = a.changes[0];
@@ -268,6 +306,10 @@ export class Dashboard {
     return `changed ${c.field.toLowerCase()} on ${a.key}`;
   }
 
+  /**
+   * Short age: "now", "5 min", "3 h", "2 d".
+   * @param at ISO time.
+   */
   protected ago(at: string): string {
     const m = Math.floor((Date.now() - Date.parse(at)) / 60_000);
     return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`;

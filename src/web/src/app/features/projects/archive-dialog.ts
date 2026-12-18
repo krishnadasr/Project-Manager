@@ -47,6 +47,7 @@ export class ArchiveDialog {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Archives the project with the typed key, then closes the dialog. */
   protected async archive(): Promise<void> {
     this.busy.set(true);
     try {

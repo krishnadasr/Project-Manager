@@ -11,6 +11,8 @@ namespace Notifications.Endpoints;
 /// <summary>FR-10: your own notifications only (org filter + user id).</summary>
 public static class NotificationEndpoints
 {
+    /// <summary>Maps the SignalR hub and /api/notifications (list, unread count, mark read, mark all read) for the signed-in user.</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapNotificationEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapHub<NotificationsHub>("/api/hubs/notifications");

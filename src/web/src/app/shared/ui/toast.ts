@@ -12,12 +12,21 @@ export class Toasts {
   readonly items = signal<ToastItem[]>([]);
   private next = 0;
 
+  /**
+   * Shows a toast that hides itself.
+   * @param text Message.
+   * @param ms How long it stays, in ms.
+   */
   show(text: string, ms = 4000): void {
     const id = ++this.next;
     this.items.update((l) => [...l, { id, text }]);
     setTimeout(() => this.dismiss(id), ms);
   }
 
+  /**
+   * Hides a toast.
+   * @param id The toast id.
+   */
   dismiss(id: number): void {
     this.items.update((l) => l.filter((t) => t.id !== id));
   }

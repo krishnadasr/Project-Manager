@@ -99,10 +99,15 @@ export class MyDay {
   /** Ready for QA only for people who test somewhere (the server sends it empty otherwise). */
   protected readonly sections = computed(() => SECTIONS.filter((s) => s.id !== 'readyForQa' || (this.day()?.readyForQa.length ?? 0) > 0));
 
+  /** Loads My Day. */
   constructor() {
     void this.load();
   }
 
+  /**
+   * Row meta line: blocked days and reason, due date, points, high priority.
+   * @param t The ticket.
+   */
   protected meta(t: WorkItem): string {
     const parts: string[] = [];
     if (t.blockedReason) {
@@ -118,10 +123,15 @@ export class MyDay {
     return parts.join(' · ');
   }
 
+  /**
+   * Opens the ticket side panel; reloads when it closes.
+   * @param t The ticket.
+   */
   protected open(t: WorkItem): void {
     this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load());
   }
 
+  /** Loads My Day. */
   private async load(): Promise<void> {
     try {
       this.day.set(await this.api.myDay());

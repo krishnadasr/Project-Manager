@@ -12,6 +12,10 @@ import { BRAND } from './core/brand';
 class BrandTitle extends TitleStrategy {
   private readonly title = inject(Title);
 
+  /**
+   * Sets the tab title to "Page · Brand".
+   * @param state The router state being shown.
+   */
   override updateTitle(state: RouterStateSnapshot): void {
     const page = this.buildTitle(state);
     this.title.setTitle(page ? `${page} · ${BRAND.name}` : BRAND.name);

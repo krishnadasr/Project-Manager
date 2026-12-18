@@ -175,19 +175,29 @@ export class Members implements OnInit {
     role: ['Member' as OrgRole],
   });
 
+  /** Loads the permission table, members and invites. */
   async ngOnInit(): Promise<void> {
     this.matrix.set(await firstValueFrom(this.http.get<{ project: Record<string, string[]> }>('/api/permissions')));
     await this.reload();
   }
 
+  /**
+   * "TeamLead" → "Team Lead".
+   * @param role Role name.
+   */
   protected spaced(role: string): string {
     return role.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
 
+  /**
+   * A member's name, or "—".
+   * @param userId The member's user id.
+   */
   protected nameOf(userId: string | null): string {
     return this.members().find((m) => m.userId === userId)?.name ?? '—';
   }
 
+  /** Sends an invite from the form. */
   protected async send(): Promise<void> {
     if (this.invite.invalid) {
       this.inviteError.set('Enter a valid email address.');
@@ -207,26 +217,54 @@ export class Members implements OnInit {
     }
   }
 
+  /**
+   * Changes a member's org role.
+   * @param m The member.
+   * @param role The new role.
+   */
   protected setRole(m: Member, role: OrgRole): Promise<void> {
     return this.patch(m, { role }, `${m.name} is now ${ROLE_LABEL[role]}.`);
   }
 
+  /**
+   * Sets who a member reports to.
+   * @param m The member.
+   * @param managerId Manager's user id; empty clears it.
+   */
   protected setManager(m: Member, managerId: string): Promise<void> {
     return this.patch(m, { reportsToUserId: managerId || null }, `Manager line updated for ${m.name}.`);
   }
 
+  /**
+   * Sends an invite again.
+   * @param i The pending invite.
+   */
   protected async resend(i: PendingInvite): Promise<void> {
     await this.run(() => firstValueFrom(this.http.post(`/api/org/invites/${i.id}/resend`, {})), `Invite sent again to ${i.email}.`);
   }
 
+  /**
+   * Cancels an invite.
+   * @param i The pending invite.
+   */
   protected async revoke(i: PendingInvite): Promise<void> {
     await this.run(() => firstValueFrom(this.http.delete(`/api/org/invites/${i.id}`)), `Invite for ${i.email} cancelled.`);
   }
 
+  /**
+   * Saves member changes.
+   * @param m The member.
+   * @param body Fields to change.
+   * @param done Toast text on success.
+   */
   private patch(m: Member, body: object, done: string): Promise<void> {
     return this.run(() => firstValueFrom(this.http.patch(`/api/org/members/${m.userId}`, body)), done);
   }
 
+  /**
+   * Runs a call, shows a toast and reloads.
+   * @param call The API call.
+   */
   private async run(call: () => Promise<unknown>, done: string): Promise<void> {
     try {
       await call();
@@ -237,6 +275,7 @@ export class Members implements OnInit {
     await this.reload();
   }
 
+  /** Reloads members, and invites when the user may invite. */
   private async reload(): Promise<void> {
     this.members.set(await firstValueFrom(this.http.get<Member[]>('/api/org/members')));
     this.invites.set(this.canInvite() ? await firstValueFrom(this.http.get<PendingInvite[]>('/api/org/invites')) : []);

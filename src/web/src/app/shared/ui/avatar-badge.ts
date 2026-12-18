@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Tone } from './card';
 
-/** Up to two initials, as the avatar shows them. */
+/**
+ * Up to two initials, as the avatar shows them.
+ * @param name Display name.
+ */
 export function initials(name: string): string {
   return name
     .split(/\s+/)

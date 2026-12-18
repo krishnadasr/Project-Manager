@@ -72,6 +72,7 @@ export class Notifications {
   protected readonly items = signal<AppNotification[]>([]);
   protected readonly loaded = signal(false);
 
+  /** Loads the list when the filter changes or a live notification arrives. */
   constructor() {
     effect(() => {
       this.svc.pings(); // live: reload when a new one arrives
@@ -79,6 +80,10 @@ export class Notifications {
     });
   }
 
+  /**
+   * The sentence shown for a notification.
+   * @param n The notification.
+   */
   protected describe(n: AppNotification): string {
     switch (n.kind) {
       case 'Mention':
@@ -90,16 +95,25 @@ export class Notifications {
     }
   }
 
+  /**
+   * Marks it read and opens its ticket.
+   * @param n The notification.
+   */
   protected async open(n: AppNotification): Promise<void> {
     if (!n.read) await this.svc.markRead(n.id);
     await this.router.navigate(['/tickets', n.ticketKey]);
   }
 
+  /** Marks all read and reloads. */
   protected async readAll(): Promise<void> {
     await this.svc.markAllRead();
     await this.load(this.filter());
   }
 
+  /**
+   * Loads the list.
+   * @param filter All or unread.
+   */
   private async load(filter: NotificationFilter): Promise<void> {
     this.items.set(await this.svc.list(filter));
     this.loaded.set(true);

@@ -21,6 +21,9 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
 {
     private const int Cap = 300;
 
+    /// <summary>The signed-in user's open tickets split into My Day sections.</summary>
+    /// <param name="today">Today's date in the user's time zone.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<MyDay> MyDayAsync(DateOnly today, CancellationToken ct)
     {
         var scope = await ScopeAsync(ct);
@@ -40,6 +43,8 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
     }
 
     /// <summary>Counts for the Pulse strip across every project the user can see (FR-8.1).</summary>
+    /// <param name="today">Today's date in the user's time zone.</param>
+    /// <param name="ct">Cancels the request.</param>
     public async Task<Pulse> PulseAsync(DateOnly today, CancellationToken ct)
     {
         var open = (await ScopeAsync(ct)).Open(db.Tickets);
@@ -49,6 +54,9 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
             await open.CountAsync(t => t.DueDate == today, ct));
     }
 
+    /// <summary>Loads the projects the user can see (optionally just one).</summary>
+    /// <param name="ct">Cancels the request.</param>
+    /// <param name="projectId">Limit to this project; null for all.</param>
     internal async Task<Scope> ScopeAsync(CancellationToken ct, Guid? projectId = null)
     {
         var projects = (await projectsApi.GetVisibleProjectsAsync(ct)).Where(p => projectId is null || p.Id == projectId).ToList();
@@ -66,23 +74,34 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
 
         public List<Guid> DoneIds => [.. _statuses.Values.Where(s => s.Category == StatusCategory.Done).Select(s => s.Id)];
 
+        /// <summary>A status by id, or null.</summary>
+        /// <param name="id">Status id.</param>
         public StatusInfo? Status(Guid id) => _statuses.GetValueOrDefault(id);
 
+        /// <summary>A status name, or "—" when unknown.</summary>
+        /// <param name="id">Status id.</param>
         public string StatusName(Guid id) => _statuses.TryGetValue(id, out var s) ? s.Name : "—";
 
+        /// <summary>A project name, or "—" when unknown.</summary>
+        /// <param name="id">Project id.</param>
         public string ProjectName(Guid id) => _projects.TryGetValue(id, out var p) ? p.Name : "—";
 
         /// <summary>Not-done tickets of the visible projects.</summary>
+        /// <param name="tickets">The ticket query to filter.</param>
         public IQueryable<Ticket> Open(IQueryable<Ticket> tickets)
         {
             var (ids, done) = (ProjectIds, DoneIds);
             return tickets.Where(t => ids.Contains(t.ProjectId) && !done.Contains(t.StatusId));
         }
 
+        /// <summary>Ticket row to a list item with its KEY-n, project and status names.</summary>
+        /// <param name="t">The ticket.</param>
         public WorkItem Item(Ticket t) =>
             new(t.Id, $"{_projects[t.ProjectId].Key}-{t.Number}", t.Title, t.Type, t.ProjectId, ProjectName(t.ProjectId), StatusName(t.StatusId),
                 t.Priority, t.DueDate, t.Points, t.BlockedReason, t.BlockedAt);
 
+        /// <summary>Many tickets to list items.</summary>
+        /// <param name="tickets">The tickets.</param>
         public List<WorkItem> Items(IEnumerable<Ticket> tickets) => [.. tickets.Select(Item)];
     }
 }

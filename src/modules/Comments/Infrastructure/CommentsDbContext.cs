@@ -13,6 +13,8 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
 
     public DbSet<Comment> Comments => Set<Comment>();
 
+    /// <summary>Maps comments, indexed by ticket and time.</summary>
+    /// <param name="modelBuilder">EF model builder.</param>
     protected override void ConfigureModule(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<Comment>(e =>
         {

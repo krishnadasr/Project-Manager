@@ -15,6 +15,8 @@ public sealed record CommentRequest(string? Body, Guid[]? Mentions);
 /// <summary>FR-6: comments on tickets with @mentions. Read = project view; write = ticket edit; edit/delete = your own only.</summary>
 public static class CommentEndpoints
 {
+    /// <summary>Maps comment list/add under a ticket, and edit/delete by comment id.</summary>
+    /// <param name="app">The route builder.</param>
     public static void MapCommentEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/tickets/{ticketId:guid}/comments", List);
@@ -23,6 +25,13 @@ public static class CommentEndpoints
         app.MapDelete("/api/comments/{id:guid}", Delete);
     }
 
+    /// <summary>GET /api/tickets/{ticketId}/comments: the ticket's comments, oldest first.</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> List(Guid ticketId, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
     {
         if (await CheckAsync(ticketId, null, tickets, access, me, ct) is { Error: { } error })
@@ -34,6 +43,15 @@ public static class CommentEndpoints
         return Results.Ok(rows.Select(c => View(c, me.UserId)));
     }
 
+    /// <summary>POST /api/tickets/{ticketId}/comments: posts a comment and queues mention notifications.</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="req">Comment body and mentioned user ids.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Add(
         Guid ticketId, CommentRequest req, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
@@ -68,6 +86,14 @@ public static class CommentEndpoints
     }
 
     /// <summary>Editing never sends new mention notifications (only the first post does).</summary>
+    /// <param name="id">The comment.</param>
+    /// <param name="req">New body and mentions.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Edit(
         Guid id, CommentRequest req, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
@@ -100,6 +126,13 @@ public static class CommentEndpoints
         return Results.Ok(View(comment, me.UserId));
     }
 
+    /// <summary>DELETE /api/comments/{id}: blanks your own comment (it shows as deleted).</summary>
+    /// <param name="id">The comment.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Delete(Guid id, CommentsDbContext db, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
     {
         var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == id && c.DeletedAt == null, ct);
@@ -128,6 +161,12 @@ public static class CommentEndpoints
     private sealed record Check(IResult? Error, TicketRef? Ticket = null, ProjectAccess? Access = null);
 
     /// <summary>401 signed out, 404 when the ticket or its project isn't visible, 403 when the permission is missing.</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="permission">Project permission needed; null to only need view.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="access">Checks the user's access to a project.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<Check> CheckAsync(Guid ticketId, string? permission, ITicketsApi tickets, IProjectAccess access, ICurrentUser me, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
@@ -151,6 +190,10 @@ public static class CommentEndpoints
     }
 
     /// <summary>Only joined project members can be mentioned; anyone else is dropped silently.</summary>
+    /// <param name="mentions">User ids sent by the client.</param>
+    /// <param name="projectId">The project.</param>
+    /// <param name="projects">Projects module API.</param>
+    /// <param name="ct">Cancels the request.</param>
     private static async Task<List<Guid>> CleanMentionsAsync(Guid[]? mentions, Guid projectId, IProjectsApi projects, CancellationToken ct)
     {
         if (mentions is not { Length: > 0 })
@@ -162,11 +205,16 @@ public static class CommentEndpoints
         return mentions.Where(members.Contains).Distinct().Take(CommentRules.MaxMentions).ToList();
     }
 
+    /// <summary>Null when the body is non-empty and within the length limit.</summary>
+    /// <param name="body">Comment text.</param>
     private static IResult? Validate(string? body) =>
         string.IsNullOrWhiteSpace(body) || body.Trim().Length > CommentRules.MaxLength
             ? Results.ValidationProblem(new Dictionary<string, string[]> { ["body"] = [$"Write a comment (up to {CommentRules.MaxLength} characters)."] })
             : null;
 
+    /// <summary>A comment as the client sees it, with "mine" set for the caller.</summary>
+    /// <param name="c">The comment.</param>
+    /// <param name="me">The caller's user id.</param>
     private static object View(Comment c, Guid me) => new
     {
         c.Id,
