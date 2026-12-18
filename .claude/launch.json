@@ -40,7 +40,9 @@
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "UseArtifactsOutput": "true",
-        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art"
+        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art",
+        "Email__DropFolder": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/mail",
+        "RateLimits__Auth__PermitPerMinute": "1000"
       },
       "port": 5181
     },
@@ -56,7 +58,8 @@
       "env": {
         "DOTNET_ENVIRONMENT": "Development",
         "UseArtifactsOutput": "true",
-        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art"
+        "ArtifactsPath": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/art",
+        "Email__DropFolder": "C:/Users/krish/AppData/Local/Temp/claude/s/312014069989/scratchpad/mail"
       },
       "port": 0
     },

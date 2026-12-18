@@ -38,7 +38,7 @@
         <a appButton="icon" class="bell" routerLink="/notifications" [attr.aria-label]="notes.unread() ? 'Notifications, ' + notes.unread() + ' unread' : 'Notifications'"
           ><app-icon name="bell" />@if (notes.unread()) {<span class="count num" aria-hidden="true">{{ notes.unread() > 99 ? '99+' : notes.unread() }}</span>}</a
         >
-        <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="'Account menu for ' + (auth.me()?.name ?? '')">
+        <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="initials(auth.me()?.name ?? '') + ', account menu for ' + (auth.me()?.name ?? '')">
           <app-avatar [name]="auth.me()?.name ?? '?'" />
         </button>
         <ng-template #meMenu>
@@ -66,7 +66,7 @@
   <a class="tab" routerLink="/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
   <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
   <a class="tab" routerLink="/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
-  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="more" [size]="23" /><span>More</span></a>
+  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page" aria-label="More pages"><app-icon name="more" [size]="23" /><span>More</span></a>
 </nav>
 
 <app-toast-host />

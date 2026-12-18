@@ -5,6 +5,7 @@ using Accounts.Endpoints;
 using Accounts.Infrastructure;
 using Comments;
 using Comments.Endpoints;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Orgs;
 using Orgs.Endpoints;
@@ -41,7 +42,33 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+
+// Container Apps ingress terminates TLS and appends the client IP: trust only the last hop it adds, so
+// https is seen (Secure cookie, HSTS) and the auth rate limit counts real clients, not the proxy.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+
+// The API only serves JSON: no sniffing, no framing, no referrer leaks.
+app.Use((ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h.XContentTypeOptions = "nosniff";
+    h.XFrameOptions = "DENY";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    return next(ctx);
+});
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

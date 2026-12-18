@@ -115,3 +115,10 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Live refresh on a notification ping; Project picker lists portfolio projects; no projects → empty message.
 - Appearance: theme switch, presets highlight when both sliders match, sliders keyboard-operable, values survive reload (pre-paint script), disabled with reduced transparency.
 - Screens: Dashboard + Profile desktop, 390 px, light + dark.
+
+## Milestone 1 pass (Task 5, 19 Dec) — done
+- Full suites: `dotnet test` 30 (all projects) and `ng test` 17 — pass. Must-for-beta added: lockout, auth rate limit 429, duplicate email any case, Developer moves only own tickets, CSRF header, cross-org My Day/Pulse/Dashboard, numbering per project, security headers + Secure cookie behind the proxy.
+- E2E (Chromium + WebKit): sign up → verify → project → invite → ticket → Move to → @mention → live bell + Notifications page — pass twice in a row.
+- axe WCAG 2.2 A/AA: Sign in + My Day, Board, Dashboard, Notifications, Profile × light/dark × 1280/390 px — 0 violations after fixes.
+- Lighthouse (production build, gzip, local): Sign in mobile 97 / a11y 100 / BP 100, LCP 2.4 s; My Day, Board, Dashboard mobile 95, LCP 2.7 s (slow-4G simulation); desktop 100.
+- Still open for the cloud: Lighthouse on the deployed SWA (HTTP/2, brotli, cache headers), service worker registration, cookie flags and headers on the real domain, data-protection keys surviving a restart, E2E in CI, manual device check (iPhone Safari, Android Chrome).

@@ -6,7 +6,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { BRAND } from '../brand';
 import { ThemeService } from '../theme/theme.service';
 import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
-import { Avatar } from '../../shared/ui/avatar-badge';
+import { Avatar, initials } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon, IconName } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
@@ -44,6 +44,7 @@ export class Shell {
   protected readonly nav = NAV;
   protected readonly theme = inject(ThemeService);
   protected readonly auth = inject(AuthService);
+  protected readonly initials = initials;
   private readonly router = inject(Router);
   private readonly overlays = inject(Overlays);
   protected readonly notes = inject(NotificationsService);

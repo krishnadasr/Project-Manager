@@ -1,6 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Tone } from './card';
 
+/** Up to two initials, as the avatar shows them. */
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
+
 @Component({
   selector: 'app-avatar',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -10,14 +20,7 @@ import { Tone } from './card';
 export class Avatar {
   readonly name = input.required<string>();
   readonly size = input(36);
-  protected readonly initials = computed(() =>
-    this.name()
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0].toUpperCase())
-      .join(''),
-  );
+  protected readonly initials = computed(() => initials(this.name()));
 }
 
 @Component({
