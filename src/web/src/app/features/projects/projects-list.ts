@@ -19,7 +19,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
   imports: [RouterLink, CdkMenu, CdkMenuItem, CdkMenuTrigger, Avatar, Button, Field, Icon],
   styles: `
     .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-    .lead { display: flex; align-items: center; gap: 8px; }
+    .lead { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
     .actions { display: flex; gap: 4px; justify-content: flex-end; }
     .starred { color: var(--sand-ink); }
     .filter { width: 220px; }

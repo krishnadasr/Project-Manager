@@ -130,12 +130,12 @@ export const ROLE_LABEL: Record<OrgRole, string> = { Owner: 'Owner', Admin: 'Org
     <section class="box matrix" aria-label="Permission matrix">
       <h2>Permission matrix</h2>
       <div class="mut small" style="margin-bottom:10px">Read-only: what each project role can do.</div>
-      <table class="table">
+      <table class="table keep">
         <thead>
           <tr>
             <th>Permission</th>
             @for (r of projectRoles(); track r) {
-              <th>{{ r }}</th>
+              <th>{{ spaced(r) }}</th>
             }
           </tr>
         </thead>
@@ -178,6 +178,10 @@ export class Members implements OnInit {
   async ngOnInit(): Promise<void> {
     this.matrix.set(await firstValueFrom(this.http.get<{ project: Record<string, string[]> }>('/api/permissions')));
     await this.reload();
+  }
+
+  protected spaced(role: string): string {
+    return role.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
 
   protected nameOf(userId: string | null): string {

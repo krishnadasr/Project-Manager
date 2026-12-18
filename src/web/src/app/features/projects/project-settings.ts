@@ -51,11 +51,13 @@ interface StatusDraft {
     .col { flex: 0 0 120px; min-height: 80px; padding: 8px; border-radius: 10px; background: var(--pri-soft); font-size: 12px; font-weight: 600; }
     .deleted { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--block) 8%, transparent); margin-top: 10px; }
     .person { display: flex; align-items: center; gap: 10px; }
+    @media (max-width: 1200px) { .grid3 { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 900px) {
-      .layout { grid-template-columns: 1fr; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
       .grid2, .grid3 { grid-template-columns: 1fr; }
-      .status { grid-template-columns: 24px minmax(0, 1fr) 36px; }
-      .status .cat, .status .wip, .status .ins { grid-column: 2 / -1; }
+      .status { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 36px; grid-template-areas: "h n n d" ". c w i"; padding: 8px 0; border-top: 1px solid var(--line); }
+      .status .handle { grid-area: h; } .status .nm { grid-area: n; } .status .del { grid-area: d; }
+      .status .cat { grid-area: c; } .status .wip { grid-area: w; } .status .ins { grid-area: i; }
     }
   `,
   template: `
@@ -223,7 +225,7 @@ interface StatusDraft {
                   @for (s of drafts(); track s; let i = $index) {
                     <div class="status" cdkDrag>
                       <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="menu" [size]="16" /></span>
-                      <input appField [value]="s.name" [attr.aria-label]="'Status ' + (i + 1) + ' name'" [disabled]="!canEdit()" (input)="edit(i, { name: $any($event.target).value })" maxlength="40" />
+                      <input appField class="nm" [value]="s.name" [attr.aria-label]="'Status ' + (i + 1) + ' name'" [disabled]="!canEdit()" (input)="edit(i, { name: $any($event.target).value })" maxlength="40" />
                       <select appField class="cat" [attr.aria-label]="'Category of ' + s.name" [disabled]="!canEdit()" (change)="edit(i, { category: $any($event.target).value })">
                         @for (c of categories; track c.value) {
                           <option [value]="c.value" [selected]="c.value === s.category">{{ c.label }}</option>
@@ -232,7 +234,7 @@ interface StatusDraft {
                       <input appField class="wip" type="number" min="1" max="999" placeholder="WIP –" [value]="s.wipLimit ?? ''" [attr.aria-label]="'WIP limit of ' + s.name" [disabled]="!canEdit()" (input)="edit(i, { wipLimit: +$any($event.target).value || null })" />
                       @if (canEdit()) {
                         <button appButton="icon" class="ins" type="button" [attr.aria-label]="'Add a status after ' + s.name" title="Insert below" (click)="insert(i + 1)"><app-icon name="plus" [size]="16" /></button>
-                        <button appButton="icon" type="button" [attr.aria-label]="'Delete status ' + s.name" (click)="remove(i)"><app-icon name="close" [size]="16" /></button>
+                        <button appButton="icon" class="del" type="button" [attr.aria-label]="'Delete status ' + s.name" (click)="remove(i)"><app-icon name="close" [size]="16" /></button>
                       }
                     </div>
                   }

@@ -53,6 +53,7 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
     .summary dd { margin: 0; }
     .radio { display: flex; gap: 10px; align-items: start; padding: 8px 0; }
     @media (max-width: 1100px) { .templates { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 1200px) { .grid3 { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 900px) {
       .layout { grid-template-columns: 1fr; }
       .summary { position: static; }

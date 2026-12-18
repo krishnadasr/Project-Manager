@@ -592,20 +592,21 @@ textarea.field {
   vertical-align: middle;
 }
 @media (max-width: 767px) {
-  .table thead {
+  /* .keep: stays a (scrollable) table on phones */
+  .table:not(.keep) thead {
     display: none;
   }
-  .table tr {
+  .table:not(.keep) tr {
     display: grid;
     gap: 4px;
     padding: 12px;
     border-top: 1px solid var(--line);
   }
-  .table td {
+  .table:not(.keep) td {
     border: 0;
     padding: 0;
   }
-  .table td[data-label]::before {
+  .table:not(.keep) td[data-label]::before {
     content: attr(data-label) ': ';
     color: var(--mut);
   }
@@ -617,6 +618,9 @@ textarea.field {
   overflow-x: auto;
   padding-bottom: 4px;
   margin-bottom: 16px;
+}
+.tabs > * {
+  flex: none;
 }
 .menu-head {
   display: flex;

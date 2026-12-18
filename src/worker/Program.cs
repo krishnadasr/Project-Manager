@@ -7,6 +7,8 @@ var builder = Host.CreateApplicationBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
     ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
 
+// Module services expect it; outside a request it simply has no user.
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddPlatform();
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
