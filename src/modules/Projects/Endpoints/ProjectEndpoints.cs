@@ -590,6 +590,7 @@ public static class ProjectEndpoints
         await db.Statuses.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
         await db.Stars.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
         await db.Keys.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+        await db.CustomFields.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
         db.Projects.Remove(p);
         db.Outbox.Add(new ProjectDeleted(projectId));
         await db.SaveChangesAsync(ct);
