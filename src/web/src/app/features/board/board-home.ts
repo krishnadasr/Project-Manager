@@ -4,7 +4,7 @@ import { Button } from '../../shared/ui/button';
 import { ProjectsApi } from '../projects/projects.api';
 import { LAST_PROJECT_KEY } from './project-board';
 
-/** Nav "Board" and "Backlog": opens that page of the last project you looked at (else your first project). Route data `page` = "" or "backlog". */
+/** Nav "Board", "Backlog" and "Drive": opens that page of the last project you looked at (else your first project). Route data `page` = "", "backlog" or "drive". */
 @Component({
   selector: 'app-board-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -14,7 +14,7 @@ import { LAST_PROJECT_KEY } from './project-board';
       <div class="page-head"><h1>{{ title }}</h1></div>
       <section class="box stack" style="padding:20px">
         <b>No projects yet.</b>
-        <div class="mut">{{ title === 'Board' ? "A board shows a project's tickets by status." : "The backlog plans a project’s sprints." }} Create or join a project first.</div>
+        <div class="mut">{{ blurb }} Create or join a project first.</div>
         <a appButton="primary" routerLink="/projects" style="align-self:start">Go to projects</a>
       </section>
     } @else {
@@ -30,7 +30,10 @@ export class BoardHome {
   /** Sub-page of the project to open ("" = board). */
   private readonly page: string = inject(ActivatedRoute).snapshot.data['page'] ?? '';
   /** Page title for the empty state. */
-  protected readonly title = this.page === 'backlog' ? 'Backlog and sprints' : 'Board';
+  protected readonly title = this.page === 'backlog' ? 'Backlog and sprints' : this.page === 'drive' ? 'Drive' : 'Board';
+  /** One line on what the page is for. */
+  protected readonly blurb =
+    this.page === 'backlog' ? 'The backlog plans a project’s sprints.' : this.page === 'drive' ? 'The Drive holds a project’s files.' : 'A board shows a project’s tickets by status.';
 
   /** Opens the last-used project's board, else the first; shows the empty state if none. */
   constructor() {
