@@ -3,6 +3,7 @@
 reviewed: false
 
 First deployed 19 Dec 2026 from `main` (weeks 1–3: accounts, orgs, projects, tickets, board, comments, notifications, My Day, dashboard, sprints, backlog, burndown).
+Updated 19 Dec 2026: redeployed from `main` at `b885499` (PR #6, SMTP email sender) and switched real email on through Gmail SMTP.
 This file holds **no secrets**. Passwords, tokens and the certificate live only in your password manager, the certificate file and Azure.
 
 ---
@@ -17,7 +18,8 @@ This file holds **no secrets**. Passwords, tokens and the certificate live only 
 | Log Analytics workspace | `pm-logs` | East Asia | Daily cap **0.1 GB** |
 | Container Apps environment | `pm-env` | East Asia | Consumption plan |
 | Container App | `pm-app` | East Asia | Image from GHCR, port 8080, external ingress, **min 0 / max 1 replica**, 0.5 vCPU / 1 GiB |
-| Image | `ghcr.io/krishnadasr/pm-app:<git sha>` | GitHub Container Registry (private) | Built from `src/api/Dockerfile` |
+| Image | `ghcr.io/krishnadasr/pm-app:<git sha>` | GitHub Container Registry (private) | Built from `src/api/Dockerfile`; live tag = the `main` commit deployed last (`b885499…`) |
+| Email | Gmail SMTP (`smtp.gmail.com:587`) | Google | Sent from the owner's Gmail address with an app password named `pm-app`; about 500 emails a day |
 
 **App URL:** https://pm-app.lemonhill-603515b8.eastasia.azurecontainerapps.io
 **Health:** `/api/health` (alive) and `/api/health/ready` (DB reachable) → `{"status":"ready"}`
@@ -56,6 +58,15 @@ B1MS PostgreSQL was refused for this subscription in Central India and Southeast
 9. Created the Container App `pm-app` with secrets and env vars (section 3), then set `App__BaseUrl` to the app URL.
 10. Checked `/api/health/ready` → `{"status":"ready"}`.
 
+**Email switched on (same day, after PR #6 merged):**
+
+11. `git switch main; git pull`, built and pushed the image for merge commit `b885499` (PR #6 adds `SmtpEmailSender`), then `az containerapp update --image` to deploy it. Health check returned ready.
+12. Turned on 2-Step Verification on the Google account and created a Gmail **app password** `pm-app` (16 letters, spaces removed).
+13. Stored it as Container Apps secret `smtppw` and set the `Email__Smtp__*` env vars (section 3). Setting env vars creates a new revision, so the app restarted with email on.
+14. Restarted the app (section 5.8) and tested with **Forgot password** on the owner's own account: the email should arrive within a minute (check spam the first time).
+
+How the app decides: when `Email__Smtp__Host` is set it uses `SmtpEmailSender` (built-in .NET SMTP client, port 587 with STARTTLS); when it is empty it falls back to writing emails to the log (`DEV EMAIL to …`), as before.
+
 ---
 
 ## 3. Configuration in the app
@@ -67,6 +78,7 @@ B1MS PostgreSQL was refused for this subscription in Central India and Southeast
 | `codes` | `Beta__SignupCodes` | Comma-separated beta invite codes needed to create a workspace |
 | `dppfx` | `DataProtection__CertificatePfx` | The `.pfx` file as base64 |
 | `dppw` | `DataProtection__CertificatePassword` | The `.pfx` password |
+| `smtppw` | `Email__Smtp__Password` | Gmail app password `pm-app` |
 | registry password | — | The `pm-pull` GitHub token (`read:packages`) |
 
 ### Plain env vars
@@ -76,6 +88,11 @@ B1MS PostgreSQL was refused for this subscription in Central India and Southeast
 | `Database__MigrateOnStartup` | `true` |
 | `Outbox__RunInApi` | `true` |
 | `App__BaseUrl` | `https://pm-app.lemonhill-603515b8.eastasia.azurecontainerapps.io` (used in email links) |
+| `Email__Smtp__Host` | `smtp.gmail.com` |
+| `Email__Smtp__Port` | `587` |
+| `Email__Smtp__Username` | the owner's Gmail address |
+| `Email__Smtp__From` | the same Gmail address (Gmail rewrites any other From) |
+| `Email__Smtp__FromName` | sender name shown in inboxes, e.g. `Project Manager` |
 
 ### Where each credential lives (keep a copy of each in your password manager)
 | Credential | Used for | If lost |
@@ -83,6 +100,7 @@ B1MS PostgreSQL was refused for this subscription in Central India and Southeast
 | DB admin password (`pmadmin`) | App → DB | Reset it (section 5.3), update secret `db` |
 | Certificate `pm-dataprotection.pfx` + its password | Encrypts sign-in keys | Everyone is signed out and emailed links stop working. **Keep an offline copy.** |
 | Beta codes | Sign-up | Set new ones (section 5.4) |
+| Gmail app password `pm-app` | Sending email | Revoke it at myaccount.google.com/apppasswords, make a new one, `az containerapp secret set … --secrets "smtppw=…"`, restart (5.8). Changing your Google password also revokes it |
 | `pm-pull` token | Azure pulls the image | Make a new one (section 5.5). It expires: check the date on GitHub |
 | `pm-push` token | Pushing images by hand | Make a new one. Delete it if CI does all pushes |
 
@@ -203,7 +221,7 @@ az postgres flexible-server start -g $RG -n $PG
 The app already costs nothing while idle (min 0 replicas). Add a **budget alert** in the portal: Cost Management → Budgets.
 
 ### 5.12 Turn on real email (SMTP)
-The app sends through any SMTP provider once `Email__Smtp__Host` is set; without it, emails only go to the log. Needs an image built from a commit that includes `SmtpEmailSender` (branch `email-smtp`, merged to `main`), deployed with 5.6.
+The app sends through any SMTP provider once `Email__Smtp__Host` is set; without it, emails only go to the log. Live since 19 Dec 2026 (image from `main` at `b885499` or later). The commands below are also how to change provider or password later.
 
 Simplest provider for the beta: **Gmail with an app password** (about 500 emails a day, sent from your Gmail address).
 1. Google account → Security → turn on 2-Step Verification → **App passwords** → create one named `pm-app`. Copy the 16-letter password (no spaces).
@@ -221,19 +239,79 @@ If sending fails, the error is in the app log (5.2); a sign-up whose email fails
 
 ---
 
-## 6. Automatic deploys from GitHub (not set up yet)
+## 6. Automatic deploys from GitHub
 
-`.github/workflows/ci.yml` has a `deploy-preview` job: on every push to `main` it builds the image, pushes it to GHCR with the repo's own token and runs `az containerapp update`. It is off until these exist:
-
-```powershell
-az ad sp create-for-rbac --name pm-deploy --role contributor --scopes (az group show -n $RG --query id -o tsv) --json-auth | gh secret set AZURE_CREDENTIALS
-gh variable set RESOURCE_GROUP --body $RG
-gh variable set APP_NAME --body $APP
-gh variable set DEPLOY_ENABLED --body true
+### How it works
+`.github/workflows/ci.yml`, job `deploy-preview`:
 ```
-Then on GitHub: your profile → **Packages** → `pm-app` → **Package settings** → **Manage Actions access** → add `Project-Manager` with **Write**. (The package was first pushed from your PC, so the repo has no rights to it until you add them.)
+merge a PR into main (or push to main)
+  → CI jobs "backend" and "web" run (build, lint, tests)
+  → only if both pass AND variable DEPLOY_ENABLED = true:
+      build the image (src/api/Dockerfile) → push ghcr.io/krishnadasr/pm-app:<commit sha>   (repo's GITHUB_TOKEN)
+      azure/login with secret AZURE_CREDENTIALS
+      az containerapp update -n $APP_NAME -g $RESOURCE_GROUP --image <that tag>
+  → new revision starts, runs DB migrations, takes traffic once healthy
+```
+- Pushes to other branches and PRs only run the checks. Only `main` deploys.
+- Secrets and settings in Azure (DB, email, beta codes, certificate) are not touched; only the image changes.
+- Every deploy is visible in GitHub → **Actions** → run → job `deploy-preview`, and in Azure as a new revision (5.1).
 
-To stop auto-deploys: `gh variable set DEPLOY_ENABLED --body false`.
+### What is set up (19 Dec 2026)
+| Piece | Value | Done |
+|---|---|---|
+| Repo secret `AZURE_CREDENTIALS` | Login of service principal `pm-deploy`, role **Contributor** on `pm-rg` only | ✅ |
+| Repo variable `RESOURCE_GROUP` | `pm-rg` | ✅ |
+| Repo variable `APP_NAME` | `pm-app` | ✅ |
+| Repo variable `DEPLOY_ENABLED` | `true` | ✅ |
+| Package `pm-app` → Manage Actions access → `Project-Manager` = **Write** | lets the workflow push images | ⬜ do on GitHub |
+| First automatic deploy run | — | ⬜ |
+
+Commands used:
+```powershell
+az ad sp create-for-rbac --name pm-deploy --role contributor --scopes (az group show -n pm-rg --query id -o tsv) --json-auth | gh secret set AZURE_CREDENTIALS
+gh variable set RESOURCE_GROUP --body pm-rg; gh variable set APP_NAME --body pm-app; gh variable set DEPLOY_ENABLED --body true
+```
+The service principal's credentials go straight from `az` into the GitHub secret and are never shown. (`--json-auth` prints a deprecation warning about `--sdk-auth`; it still works.)
+
+Package access (needed because the first image was pushed from your PC): GitHub → avatar → **Your profile** → **Packages** → `pm-app` → **Package settings** → **Manage Actions access** → **Add repository** → `Project-Manager` → **Write**.
+
+### Daily use
+Work on a branch → open a PR → CI checks run → merge into `main` → it deploys by itself (about 5–8 minutes). Then:
+```powershell
+gh run list --branch main --limit 3                    # did the last main run pass?
+gh run watch                                           # follow a run that is in progress
+az containerapp show -g pm-rg -n pm-app --query "properties.template.containers[0].image" -o tsv   # tag = last main commit
+curl.exe -s "https://pm-app.lemonhill-603515b8.eastasia.azurecontainerapps.io/api/health/ready"
+```
+
+### Deploy now without a new commit
+Re-run the latest `main` run (put the real number from the list, no `< >`):
+```powershell
+gh run list --branch main --limit 1
+gh run rerun 50460771543
+```
+If `deploy-preview` shows as *skipped* on a re-run, the run kept the old variable values; the next merge into `main` deploys.
+
+### Control
+| Want | Do |
+|---|---|
+| Pause auto-deploys | `gh variable set DEPLOY_ENABLED --body false` (back on: `true`) |
+| Approve each deploy by hand | Repo **Settings → Environments → `preview`** → **Required reviewers** → add yourself; approve in Actions when a run waits |
+| Roll back a bad deploy | Section 5.7 (point the app at an older tag). Migrations are not undone |
+| Deploy by hand anyway | Section 5.6 still works |
+
+### When it fails
+| Failing step | Likely cause | Fix |
+|---|---|---|
+| `backend` or `web` | A test, lint or build broke | Fix on a branch, merge again; nothing was deployed |
+| Build and push → `denied` / `403` | Package Actions access missing | Add `Project-Manager` with **Write** (above) |
+| `azure/login` | Secret missing or the principal's password expired (1 year by default) | Run the `az ad sp create-for-rbac …` line again (it resets the password and updates the secret) |
+| `az containerapp update` → authorization error | Principal has no rights on `pm-rg` | Re-run the same line (it re-creates the role assignment) |
+| Deploy job green but app broken | New code or migration failed on start | `az containerapp logs show -g pm-rg -n pm-app --type system --tail 50`; roll back (5.7) |
+
+### Renewals
+- `pm-deploy` password: expires about **19 Dec 2027**. Renew with the `az ad sp create-for-rbac …` line above.
+- `pm-pull` token (Azure pulls images with it): check its expiry on GitHub; renew with 5.5.
 
 ---
 
@@ -257,11 +335,14 @@ To stop auto-deploys: `gh variable set DEPLOY_ENABLED --body false`.
 
 - [ ] **Delete the leftover empty server** from the failed attempt (holds no data; can't be undone):
   `az postgres flexible-server delete -g pm-rg -n pmdb4025 --yes` (check first with `az postgres flexible-server show -g pm-rg -n pmdb4025`).
-- [ ] **Email**: merge `email-smtp`, deploy it (5.6), then set the SMTP settings (5.12). Until then, links are in the log.
+- [x] **Email**: PR #6 merged and deployed, Gmail SMTP switched on (section 2, steps 11–14).
+- [ ] Confirm a real sign-up gets its verify email (not only Forgot password), and that emails don't land in spam for other people. If they do, move to a provider with your own domain (Brevo, Postmark) once a brand domain exists.
+- [ ] Email subjects still say `[BRAND]` until a brand name is chosen (`Brand.cs`).
 - [ ] **Change your GitHub account password** (it was typed in plain text in a terminal) and delete unused tokens (`ghp_SVqE…` if replaced).
 - [ ] Rotate the DB and certificate passwords if they were ever pasted anywhere (5.3; for the certificate, a new `.pfx` signs everyone out once).
 - [ ] Liveness/readiness probes on `/api/health` and `/api/health/ready` (not set by the CLI create; Azure uses a default TCP probe).
-- [ ] Turn on auto-deploys (section 6).
+- [ ] Auto-deploys: secret + variables set; add package Actions access and check the first run (section 6).
+- [ ] Renew the `pm-deploy` login before ~19 Dec 2027 (section 6, Renewals).
 - [ ] Go-live checks in `docs/LAUNCH-CHECKLIST.md` (headers, cookies, restart keeps you signed in, Lighthouse, real phones).
 - [ ] Budget alert in Cost Management.
 
