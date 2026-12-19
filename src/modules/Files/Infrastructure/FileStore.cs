@@ -37,7 +37,19 @@ public interface IFileStore
     /// <param name="ct">Cancels the call.</param>
     Task<long?> SizeAsync(string path, CancellationToken ct);
 
-    /// <summary>Deletes the blob if it exists.</summary>
+    /// <summary>Opens a stored blob for reading (server-side work such as thumbnails).</summary>
+    /// <param name="path">Blob path.</param>
+    /// <param name="ct">Cancels the call.</param>
+    Task<Stream> OpenReadAsync(string path, CancellationToken ct);
+
+    /// <summary>Writes a blob made by the server (thumbnails), replacing any old one.</summary>
+    /// <param name="path">Blob path.</param>
+    /// <param name="data">The bytes.</param>
+    /// <param name="contentType">Content type to store.</param>
+    /// <param name="ct">Cancels the call.</param>
+    Task WriteAsync(string path, Stream data, string contentType, CancellationToken ct);
+
+    /// <summary>Deletes the blob and its thumbnail if they exist.</summary>
     /// <param name="path">Blob path.</param>
     /// <param name="ct">Cancels the call.</param>
     Task DeleteAsync(string path, CancellationToken ct);
@@ -105,7 +117,19 @@ internal sealed class AzureBlobFileStore : IFileStore
     }
 
     /// <inheritdoc />
-    public Task DeleteAsync(string path, CancellationToken ct) => Container.GetBlobClient(path).DeleteIfExistsAsync(cancellationToken: ct);
+    public async Task<Stream> OpenReadAsync(string path, CancellationToken ct) =>
+        await Container.GetBlobClient(path).OpenReadAsync(cancellationToken: ct);
+
+    /// <inheritdoc />
+    public Task WriteAsync(string path, Stream data, string contentType, CancellationToken ct) =>
+        Container.GetBlobClient(path).UploadAsync(data, new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } }, ct);
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(string path, CancellationToken ct)
+    {
+        await Container.GetBlobClient(path).DeleteIfExistsAsync(cancellationToken: ct);
+        await Container.GetBlobClient(Thumbnails.PathOf(path)).DeleteIfExistsAsync(cancellationToken: ct);
+    }
 
     private BlobContainerClient Container => _container ?? throw new InvalidOperationException("File storage is not configured (Storage:ConnectionString).");
 }

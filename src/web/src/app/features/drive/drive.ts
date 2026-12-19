@@ -210,7 +210,7 @@ interface Group {
                           <td>
                             <button class="pick" type="button" [attr.aria-pressed]="selected()?.id === f.id" (click)="select(f)">
                               @if (f.image) {
-                                <img class="ico" [src]="url(f)" alt="" loading="lazy" />
+                                <img class="ico" [src]="thumb(f)" alt="" loading="lazy" />
                               } @else {
                                 <span class="ico"><app-icon name="file" [size]="16" /></span>
                               }
@@ -231,7 +231,7 @@ interface Group {
                   @for (f of g.files; track f.id) {
                     <button class="tile" type="button" [class.sel]="selected()?.id === f.id" [attr.aria-pressed]="selected()?.id === f.id" (click)="select(f)">
                       @if (f.image) {
-                        <img class="ico" [src]="url(f)" alt="" loading="lazy" />
+                        <img class="ico" [src]="thumb(f)" alt="" loading="lazy" />
                       } @else {
                         <span class="ico"><app-icon name="file" [size]="28" /></span>
                       }
@@ -257,7 +257,7 @@ interface Group {
                 <button appButton="icon" class="flat" type="button" aria-label="Close details" (click)="selectedId.set(null)"><app-icon name="close" [size]="16" /></button>
               </div>
               @if (f.image) {
-                <img class="preview" [src]="url(f)" [alt]="'Preview of ' + f.name" />
+                <img class="preview" [src]="thumb(f)" [alt]="'Preview of ' + f.name" />
               } @else if (f.preview) {
                 <a appButton [href]="url(f)" target="_blank" rel="noopener"><app-icon name="expand" [size]="16" />Open preview</a>
               }
@@ -481,6 +481,14 @@ export class Drive {
    */
   protected url(f: DriveFile, download = false): string {
     return this.api.contentUrl(this.id(), f.id, download);
+  }
+
+  /**
+   * Small preview of an image file.
+   * @param f The file.
+   */
+  protected thumb(f: DriveFile): string {
+    return this.api.contentUrl(this.id(), f.id, false, true);
   }
 
   /**

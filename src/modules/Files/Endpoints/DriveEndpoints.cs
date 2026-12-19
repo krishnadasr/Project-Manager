@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Orgs.Application;
 using Platform;
 using Projects.Application;
@@ -195,9 +196,10 @@ public static class DriveEndpoints
     /// <param name="store">The blob store.</param>
     /// <param name="tickets">Tickets module API.</param>
     /// <param name="me">The signed-in user.</param>
+    /// <param name="logs">Logs a thumbnail that failed.</param>
     /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> Confirm(
-        Guid projectId, Guid fileId, HttpContext http, FilesDbContext db, IFileStore store, ITicketsApi tickets, ICurrentUser me, CancellationToken ct)
+        Guid projectId, Guid fileId, HttpContext http, FilesDbContext db, IFileStore store, ITicketsApi tickets, ICurrentUser me, ILoggerFactory logs, CancellationToken ct)
     {
         var f = await db.Files.FirstOrDefaultAsync(x => x.Id == fileId && x.ProjectId == projectId && x.UploadedBy == me.UserId, ct);
         if (f is null)
@@ -220,6 +222,19 @@ public static class DriveEndpoints
             }
 
             f.ConfirmedAt = DateTimeOffset.UtcNow;
+            if (FileTypes.IsImage(f.Name))
+            {
+                try
+                {
+                    f.HasThumb = await Thumbnails.MakeAsync(store, f.BlobPath, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // A missing thumbnail only means the full image loads; the upload itself is fine.
+                    logs.CreateLogger("Files.Thumbnails").LogWarning(e, "No thumbnail for file {FileId}", f.Id);
+                }
+            }
+
             await db.SaveChangesAsync(ct);
         }
 
@@ -230,15 +245,21 @@ public static class DriveEndpoints
     /// <param name="projectId">The project.</param>
     /// <param name="fileId">The file.</param>
     /// <param name="download">True to force a download.</param>
+    /// <param name="thumb">True for the small preview (falls back to the original when there is none).</param>
     /// <param name="db">The module database.</param>
     /// <param name="store">The blob store.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Content(Guid projectId, Guid fileId, bool? download, FilesDbContext db, IFileStore store, CancellationToken ct)
+    private static async Task<IResult> Content(Guid projectId, Guid fileId, bool? download, bool? thumb, FilesDbContext db, IFileStore store, CancellationToken ct)
     {
         var f = await db.Files.FirstOrDefaultAsync(x => x.Id == fileId && x.ProjectId == projectId && x.ConfirmedAt != null, ct);
         if (f is null || !store.IsReady)
         {
             return PermissionFilters.NotFound();
+        }
+
+        if (thumb == true && download != true && f.HasThumb)
+        {
+            return Results.Redirect(store.ReadUrl(Thumbnails.PathOf(f.BlobPath), Path.ChangeExtension(f.Name, ".webp"), "image/webp", true, LinkLife).ToString());
         }
 
         var inline = download != true && FileTypes.IsInline(f.Name);

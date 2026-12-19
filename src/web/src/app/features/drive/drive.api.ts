@@ -136,9 +136,10 @@ export class DriveApi {
    * @param projectId The project.
    * @param fileId The file.
    * @param download True to save instead of opening.
+   * @param thumb True for the small preview (the server falls back to the original).
    */
-  contentUrl(projectId: string, fileId: string, download = false): string {
-    return `/api/projects/${projectId}/drive/files/${fileId}/content${download ? '?download=true' : ''}`;
+  contentUrl(projectId: string, fileId: string, download = false, thumb = false): string {
+    return `/api/projects/${projectId}/drive/files/${fileId}/content${download ? '?download=true' : thumb ? '?thumb=true' : ''}`;
   }
 
   /**
