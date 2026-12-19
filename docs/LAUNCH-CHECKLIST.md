@@ -100,3 +100,16 @@ Checks after a deploy that touches files (`BETA-UPDATE-DEPLOY.md` Step 6):
 - [x] 19 Dec: headers, CSP host, health and unauthenticated file calls checked on the live URL (`BETA-CHECKS-REPORT.md`); signed-in checks wait for a test-account sign-in.
 - [ ] Phone camera upload (Android, iPhone): owner.
 - [ ] No 503 from Files in the Container App logs; storage cost $0.00: owner.
+
+## 5. Owner tasks from week 7: do last, before the public launch
+Everything else can go ahead without these; they are the final steps before the marketing site is public (`docs/week-7/DECISIONS.md`, `REPORT.md`).
+- [ ] **Confirm Task 0 defaults** (DECISIONS #1–#3): app under `/app` with 301s, `@angular/ssr` (new build-time dependency), noindex until the brand is real. Before any deploy of week 7.
+- [ ] **Brand name and domain**: set `BRAND` and `SITE_URL`; indexing turns on by itself (`INDEXABLE`), then re-run `scripts/shots.mts` for new OG cards.
+- [ ] **Billing country** and every legal `[PLACEHOLDER]` in `legal.config.ts` (company, address, registration, contact, log retention).
+- [ ] **Legal review** of all six legal pages, then set `LEGAL.reviewed: true` to remove the draft banner.
+- [ ] **About page story** (`[PLACEHOLDER]` in `marketing/forms.ts`).
+- [ ] **Business plan storage** figure (shows 50 GB "to be raised", `marketing/pricing.ts`).
+- [ ] **Analytics**: set `GA4_ID` and `SEARCH_CONSOLE_TOKEN` in `marketing/services.ts`.
+- [ ] **Secrets** (user-secrets / Key Vault): `Marketing__OwnerEmail` (contact form recipient), `Admin__Emails` (who sees the Admin inbox).
+- [ ] **Review user-facing text** marked `reviewed: false` (features, pricing, legal, week-7 REPORT/DECISIONS).
+- [ ] **Launch test pass**: the "Week 7" list in `docs/TEST-PLAN.md` (Rich Results, OG previews, Lighthouse, axe, cross-browser, consent in EU/UK, deployed redirects).
