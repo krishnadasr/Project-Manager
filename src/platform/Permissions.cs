@@ -77,6 +77,8 @@ public static class Permissions
     public const string FileUpload = "file.upload";
     /// <summary>Rename, move and delete anyone's files and folders (FR-17.8: PM and Team Lead).</summary>
     public const string FileDeleteAny = "file.delete.any";
+    /// <summary>Edit and delete anyone's time entries (week-5 plan: the PM).</summary>
+    public const string TimeEditAny = "time.edit.any";
 
     /// <summary>Permissions each org role has.</summary>
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
@@ -90,7 +92,7 @@ public static class Permissions
 
     /// <summary>Every project permission that changes something.</summary>
     private static readonly string[] Write =
-        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa, SprintManage, FileUpload, FileDeleteAny];
+        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa, SprintManage, FileUpload, FileDeleteAny, TimeEditAny];
 
     /// <summary>Permissions each project role has.</summary>
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>

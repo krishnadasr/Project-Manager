@@ -59,6 +59,8 @@ export interface BurndownDay {
   ideal: number;
   /** Null for days still ahead. */
   actual: number | null;
+  /** All work in the sprint that day (burn-up); null for days ahead. */
+  scope: number | null;
   working: boolean;
 }
 

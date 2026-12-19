@@ -58,6 +58,7 @@ export class More {
     { path: '/projects', label: 'Projects', icon: 'projects' },
     { path: '/backlog', label: 'Backlog and sprints', icon: 'backlog' },
     { path: '/drive', label: 'Drive', icon: 'drive' },
+    { path: '/timesheet', label: 'Timesheet', icon: 'timesheet' },
     { path: '/notifications', label: 'Notifications', icon: 'bell' },
     { path: '/search', label: 'Search', icon: 'search' },
   ];

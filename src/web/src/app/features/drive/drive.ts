@@ -6,6 +6,9 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Toasts } from '../../shared/ui/toast';
+import { AskData, AskDialog } from '../../shared/ui/ask-dialog';
+import { Overlays } from '../../shared/ui/overlays';
+import { firstValueFrom } from 'rxjs';
 import { LAST_PROJECT_KEY } from '../board/project-board';
 import { Project, ProjectsApi } from '../projects/projects.api';
 import { Attachments } from './attachments';
@@ -330,6 +333,8 @@ export class Drive {
   private readonly projects = inject(ProjectsApi);
   /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Opens dialogs (folder rename). */
+  private readonly overlays = inject(Overlays);
   /** The signed-in user. */
   private readonly auth = inject(AuthService);
 
@@ -555,8 +560,9 @@ export class Drive {
    * @param f The folder.
    */
   protected async renameFolder(f: DriveFolder): Promise<void> {
-    const name = prompt('Folder name', f.name)?.trim();
-    if (!name || name === f.name) return;
+    const ask: AskData = { title: 'Rename folder', confirm: 'Rename', value: f.name, label: 'Folder name' };
+    const name = await firstValueFrom(this.overlays.openDialog<string | true, AskData, AskDialog>(AskDialog, ask, 'Rename folder').closed);
+    if (typeof name !== 'string' || name === f.name) return;
     await this.act(() => this.api.moveFolder(this.id(), f.id, { name }), 'Folder renamed.');
   }
 

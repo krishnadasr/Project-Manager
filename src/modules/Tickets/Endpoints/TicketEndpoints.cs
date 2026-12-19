@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Platform;
 using Projects.Application;
+using Tickets.Application;
 using Tickets.Domain;
 using Tickets.Infrastructure;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -31,10 +32,11 @@ namespace Tickets.Endpoints;
 /// <param name="Actual">Bug: what happens instead.</param>
 /// <param name="Environment">Bug: where it happens.</param>
 /// <param name="Severity">Bug: how bad it is.</param>
+/// <param name="Fields">Custom field values (field id → value).</param>
 public sealed record CreateTicketRequest(
     TicketType Type, string Title, string? Description, Guid? StatusId, Guid? AssigneeUserId, Priority? Priority,
     decimal? Points, decimal? Hours, string[]? Labels, DateOnly? DueDate, Guid? ParentId,
-    string? Steps, string? Expected, string? Actual, string? Environment, Severity? Severity);
+    string? Steps, string? Expected, string? Actual, string? Environment, Severity? Severity, JsonObject? Fields = null);
 
 public static class TicketEndpoints
 {
@@ -103,6 +105,12 @@ public static class TicketEndpoints
             errors["points"] = [numberError];
         }
 
+        var custom = CustomValues.Apply(await projects.GetCustomFieldsAsync(projectId, ct), req.Type, req.Fields, null, people.Select(p => p.UserId).ToList(), creating: true);
+        if (custom.Error is { } customError)
+        {
+            errors["fields"] = [customError];
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -132,6 +140,7 @@ public static class TicketEndpoints
             Actual = req.Type == TicketType.Bug ? Blank(req.Actual) : null,
             Environment = req.Type == TicketType.Bug ? Blank(req.Environment) : null,
             Severity = req.Type == TicketType.Bug ? req.Severity : null,
+            Fields = custom.Json,
             ReporterUserId = me.UserId,
         };
         db.Tickets.Add(ticket);
@@ -157,12 +166,12 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.Fields })
             .ToListAsync(ct);
         return Results.Ok(rows.Select(t => new
         {
             t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
-            t.BlockedReason, t.BlockedAt,
+            t.BlockedReason, t.BlockedAt, Fields = CustomValues.Read(t.Fields),
         }));
     }
 
@@ -215,6 +224,8 @@ public static class TicketEndpoints
             t.Actual,
             t.Environment,
             t.Severity,
+            Fields = CustomValues.Read(t.Fields),
+            CustomFields = (await projects.GetCustomFieldsAsync(projectId, ct)).Where(f => Projects.Domain.CustomFieldRules.Applies(f.AppliesTo, t.Type.ToString())),
             t.BlockedReason,
             t.BlockedAt,
             BlockedBy = blocker is null || blockerProject is null ? null : new { blocker.Id, Key = $"{blockerProject.Key}-{blocker.Number}", blocker.Title },
@@ -483,6 +494,19 @@ public static class TicketEndpoints
                     Track("Severity", t.Severity, severity);
                     t.Severity = severity;
                 }
+            }
+
+            if (body.ContainsKey("fields"))
+            {
+                var custom = CustomValues.Apply(await projects.GetCustomFieldsAsync(t.ProjectId, ct), t.Type, body["fields"] as JsonObject, t.Fields,
+                    people.Select(p => p.UserId).ToList(), creating: false);
+                if (custom.Error is { } customError)
+                {
+                    return Invalid("fields", customError);
+                }
+
+                changes.AddRange(custom.Changes);
+                t.Fields = custom.Json;
             }
         }
         catch (JsonException)

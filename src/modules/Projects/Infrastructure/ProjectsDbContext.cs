@@ -23,6 +23,8 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     public DbSet<ProjectKey> Keys => Set<ProjectKey>();
     /// <summary>Who starred which project.</summary>
     public DbSet<ProjectStar> Stars => Set<ProjectStar>();
+    /// <summary>Custom ticket fields.</summary>
+    public DbSet<CustomField> CustomFields => Set<CustomField>();
 
     /// <summary>Maps projects, statuses, members, stars and former keys.</summary>
     /// <param name="modelBuilder">EF model builder.</param>
@@ -65,6 +67,13 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             e.ToTable("keys");
             e.Property(x => x.Key).HasMaxLength(10);
             e.HasIndex(x => new { x.OrgId, x.Key }).IsUnique();
+        });
+        modelBuilder.Entity<CustomField>(e =>
+        {
+            e.ToTable("custom_fields");
+            e.Property(x => x.Name).HasMaxLength(60);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.ProjectId, x.Position });
         });
         modelBuilder.Entity<ProjectStar>(e =>
         {

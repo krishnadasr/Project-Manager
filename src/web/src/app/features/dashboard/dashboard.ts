@@ -2,21 +2,25 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { RouterLink } from '@angular/router';
 import { NotificationsService } from '../../core/notifications/notifications.service';
 import { problem } from '../../core/api/api';
-import { Dashboard as Data, DashboardApi, DashboardScope, ProjectSummary, WorkItem, localToday } from '../../core/api/work';
+import { Dashboard as Data, DashboardApi, DashboardScope, Health, ProjectSummary, WorkItem, localToday } from '../../core/api/work';
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Card } from '../../shared/ui/card';
 import { Overlays } from '../../shared/ui/overlays';
 import { Burndown } from '../backlog/burndown';
 import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
 import { TicketPanel } from '../tickets/ticket-panel';
+import { Burnup } from './burnup';
+import { HealthCard, bandColor } from './health-card';
 
 /** One day in milliseconds. */
 const DAY = 86_400_000;
-/** Dashboard scope tabs. */
-const SCOPES: { id: DashboardScope; label: string }[] = [
+/** Dashboard scope tabs (canvas order). My team and My reports show only to people with reports (FR-8.2). */
+const SCOPES: { id: DashboardScope; label: string; managers?: true }[] = [
   { id: 'Portfolio', label: 'Portfolio' },
   { id: 'Mine', label: 'My work' },
+  { id: 'Team', label: 'My team', managers: true },
   { id: 'Project', label: 'Project' },
+  { id: 'Reports', label: 'My reports', managers: true },
 ];
 
 type Activity = Data['activity'][number];
@@ -25,7 +29,7 @@ type Activity = Data['activity'][number];
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Card, RouterLink, Burndown],
+  imports: [Avatar, Card, RouterLink, Burndown, Burnup, HealthCard],
   styles: `
     .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -34,6 +38,8 @@ type Activity = Data['activity'][number];
     .projects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .pc { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--pri-soft); }
     .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+    .hb { font-weight: 600; }
     .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--track); }
     .meter { flex-grow: 1; height: 8px; border-radius: 4px; background: var(--track); }
     .meter > div { height: 8px; border-radius: 4px; background: var(--pri); }
@@ -50,7 +56,7 @@ type Activity = Data['activity'][number];
     .whead { display: flex; align-items: center; gap: 6px; }
     select { height: 36px; }
     @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: minmax(0, 1fr); } .seg { overflow-x: auto; max-width: 100%; } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .projects, .two { grid-template-columns: minmax(0, 1fr); } .seg { overflow-x: auto; max-width: 100%; } }
   `,
   template: `
     <div class="page-head">
@@ -62,7 +68,9 @@ type Activity = Data['activity'][number];
     <div class="bar" style="margin-bottom:16px">
       <div class="seg glass" role="tablist" aria-label="Scope">
         @for (s of scopes; track s.id) {
-          <button type="button" role="tab" [attr.aria-selected]="scope() === s.id" (click)="setScope(s.id)">{{ s.label }}</button>
+          @if (!s.managers || hasReports()) {
+            <button type="button" role="tab" [attr.aria-selected]="scope() === s.id" (click)="setScope(s.id)">{{ s.label }}</button>
+          }
         }
       </div>
       @if (scope() === 'Project') {
@@ -79,20 +87,26 @@ type Activity = Data['activity'][number];
     } @else if (data(); as d) {
       <div class="stack" style="gap:16px">
         <div class="kpis">
-          <app-card class="kpi"><span class="mut small">Open tickets</span><b class="num">{{ d.open }}</b><span class="mut small">{{ d.scope === 'Project' ? projectName() : 'across ' + d.projects + (d.projects === 1 ? ' project' : ' projects') }}</span></app-card>
+          <app-card class="kpi"><span class="mut small">Open tickets</span><b class="num">{{ d.open }}</b><span class="mut small">{{ d.scope === 'Project' ? projectName() : d.scope === 'Team' || d.scope === 'Reports' ? d.people + (d.people === 1 ? ' person' : ' people') : 'across ' + d.projects + (d.projects === 1 ? ' project' : ' projects') }}</span></app-card>
           <app-card class="kpi" [tint]="d.blocked ? 'block' : undefined"><span class="mut small">Blocked</span><b class="num" [style.color]="d.blocked ? 'var(--block)' : null">{{ d.blocked }}</b><span class="mut small">{{ d.blocked ? 'oldest ' + days(d.oldestBlockedDays) : 'nothing blocked' }}</span></app-card>
           <app-card class="kpi" [tint]="d.overdue ? 'late' : undefined"><span class="mut small">Overdue</span><b class="num" [style.color]="d.overdue ? 'var(--late)' : null">{{ d.overdue }}</b><span class="mut small">past the due date</span></app-card>
           <app-card class="kpi"><span class="mut small">Due this week</span><b class="num">{{ d.dueThisWeek }}</b><span class="mut small">{{ d.unassignedDueThisWeek }} unassigned</span></app-card>
           <app-card class="kpi"><span class="mut small">Done this week</span><b class="num">{{ d.doneThisWeek }}</b><span class="mut small">last 7 days</span></app-card>
         </div>
 
-        @if (d.scope !== 'Mine') {
+        @if (d.scope === 'Portfolio') {
           <app-card [clear]="true">
-            <div class="whead"><h2>Projects</h2><span class="mut small">Health score comes in January</span></div>
+            <div class="whead"><h2>Projects</h2></div>
             <div class="projects">
               @for (p of d.projectRows; track p.id) {
                 <a class="pc" [routerLink]="['/projects', p.id]" style="color:inherit;text-decoration:none">
-                  <div class="bar"><b class="grow">{{ p.name }}</b><span class="mut small">{{ p.key }}</span></div>
+                  <div class="bar"><b class="grow">{{ p.name }}</b>
+                    @if (p.health !== null) {
+                      <span class="small hb num" [style.color]="band(p.healthBand)" [attr.aria-label]="'Health ' + p.health + ', ' + p.healthBand">{{ p.health }} · {{ p.healthBand }}</span>
+                    } @else {
+                      <span class="mut small">{{ p.key }}</span>
+                    }
+                  </div>
                   <div class="split" role="img" [attr.aria-label]="'Done ' + p.done + ', in flight ' + p.inFlight + ', to do ' + p.toDo">
                     <div [style.flex]="p.done" style="background:var(--pri)"></div>
                     <div [style.flex]="p.inFlight" style="background:var(--sand)"></div>
@@ -109,17 +123,30 @@ type Activity = Data['activity'][number];
         }
 
         @if (d.scope === 'Project') {
-          <app-card>
-            <div class="whead"><h2 class="grow">Sprint progress</h2><a class="small" [routerLink]="['/projects', projectId(), 'backlog']">Backlog</a></div>
-            @if (sprint(); as sp) {
-              <div class="small" style="margin:4px 0 8px">
-                <b>{{ sp.name }}</b> · {{ sp.done }} of {{ sp.committed }} {{ sp.unit }} done · {{ sp.remaining }} remaining · {{ sp.workingDaysLeft }} working day{{ sp.workingDaysLeft === 1 ? '' : 's' }} left@if (sp.blocked) { · {{ sp.blocked }} blocked}
-              </div>
-              <app-burndown [data]="sp" />
+          <div class="two">
+            @if (health(); as h) {
+              <app-health-card [projectId]="projectId()" [health]="h" />
             } @else {
-              <div class="mut small">No sprint is running in this project.</div>
+              <app-card [clear]="true"><div class="mut small">Loading health…</div></app-card>
             }
-          </app-card>
+            <app-card>
+              <div class="whead"><h2 class="grow">Sprint progress</h2><a class="small" [routerLink]="['/projects', projectId(), 'backlog']">Backlog</a></div>
+              @if (sprint(); as sp) {
+                <div class="small" style="margin:4px 0 8px">
+                  <b>{{ sp.name }}</b> · {{ sp.done }} of {{ sp.committed }} {{ sp.unit }} done · {{ sp.remaining }} remaining · {{ sp.workingDaysLeft }} working day{{ sp.workingDaysLeft === 1 ? '' : 's' }} left@if (sp.blocked) { · {{ sp.blocked }} blocked}
+                </div>
+                <app-burndown [data]="sp" />
+              } @else {
+                <div class="mut small">No sprint is running in this project.</div>
+              }
+            </app-card>
+          </div>
+          @if (sprint(); as sp) {
+            <app-card>
+              <div class="whead"><h2>Sprint burn-up</h2><span class="mut small">{{ sp.name }}: scope and done</span></div>
+              <app-burnup [data]="sp" />
+            </app-card>
+          }
         }
 
         <div class="grid">
@@ -151,6 +178,18 @@ type Activity = Data['activity'][number];
             </div>
           </app-card>
 
+          <app-card [tint]="d.blocked ? 'block' : undefined">
+            <div class="whead"><h2>Blockers by age</h2></div>
+            @for (a of d.blockedAges; track a.label) {
+              <div class="srow">
+                <span>{{ a.label }}</span>
+                <div class="meter"><div [style.width.%]="(a.count / maxAge()) * 100" [style.background]="$index >= 2 ? 'var(--block)' : 'var(--risk)'"></div></div>
+                <b class="num">{{ a.count }}</b>
+              </div>
+            }
+            <div class="mut small">Open blocked tickets by how long they have waited</div>
+          </app-card>
+
           <app-card [tint]="d.overdue ? 'late' : undefined">
             <div class="whead"><h2>Overdue and due soon</h2></div>
             <div class="list">
@@ -174,11 +213,11 @@ type Activity = Data['activity'][number];
                 <div class="meter"><div [style.width.%]="(w.open / maxLoad()) * 100"></div></div>
                 <b class="num">{{ w.open }}</b>
               </div>
-              <div class="mut small" style="margin:-8px 0 0 120px">{{ w.points }} pts{{ w.overdue ? ' · ' + w.overdue + ' overdue' : '' }}</div>
+              <div class="mut small" style="margin:-8px 0 0 120px">{{ w.sprintPoints }} pts · {{ w.sprintHours }} h in active sprints{{ w.blocked ? ' · ' + w.blocked + ' blocked' : '' }}{{ w.overdue ? ' · ' + w.overdue + ' overdue' : '' }}</div>
             } @empty {
-              <div class="mut small">No open tickets.</div>
+              <div class="mut small">{{ d.scope === 'Team' || d.scope === 'Reports' ? 'Nobody reports to you yet.' : 'No open tickets.' }}</div>
             }
-            <div class="mut small">Open tickets per person. Hours per day come with the Workload page.</div>
+            <div class="mut small">Open tickets per person; points and hours still open in active sprints.</div>
           </app-card>
 
           <app-card>
@@ -194,7 +233,7 @@ type Activity = Data['activity'][number];
             }
           </app-card>
         </div>
-        <div class="later">Project health score, cycle time, milestones, Deep dive, Customize, and the My team / My reports scopes come in January.</div>
+        <div class="later">Cycle time, milestones, Deep dive and Customize come later.</div>
       </div>
     } @else {
       <div class="mut">Loading…</div>
@@ -208,6 +247,12 @@ export class Dashboard {
   private readonly sprints = inject(SprintsApi);
   /** Active sprint of the picked project (Project scope); null when none. */
   protected readonly sprint = signal<ActiveSprint | null>(null);
+  /** Health of the picked project (Project scope); null while loading. */
+  protected readonly health = signal<Health | null>(null);
+  /** True when someone reports to the user (shows My team / My reports). */
+  protected readonly hasReports = signal(false);
+  /** Band → token colour, for the template. */
+  protected readonly band = bandColor;
   /** Opens dialogs and side panels. */
   private readonly overlays = inject(Overlays);
   /** Scope tabs, for the template. */
@@ -226,6 +271,8 @@ export class Dashboard {
   protected readonly maxStatus = computed(() => Math.max(1, ...(this.data()?.statuses.map((s) => s.count) ?? [])));
   /** Largest open count per person (scales the workload bars). */
   protected readonly maxLoad = computed(() => Math.max(1, ...(this.data()?.workload.map((w) => w.open) ?? [])));
+  /** Largest blocker-age bucket. */
+  protected readonly maxAge = computed(() => Math.max(1, ...(this.data()?.blockedAges.map((a) => a.count) ?? [])));
   /** Name of the picked project. */
   protected readonly projectName = computed(() => this.projectList().find((p) => p.id === this.projectId())?.name ?? '');
 
@@ -267,8 +314,14 @@ export class Dashboard {
     }
     try {
       const project = this.scope() === 'Project' ? this.projectId() : undefined;
-      const [d, sprint] = await Promise.all([this.api.get(this.scope(), project), project ? this.sprints.active(project).catch(() => null) : null]);
+      const [d, sprint, health] = await Promise.all([
+        this.api.get(this.scope(), project),
+        project ? this.sprints.active(project).catch(() => null) : null,
+        project ? this.api.health(project).catch(() => null) : null,
+      ]);
       this.sprint.set(sprint);
+      this.health.set(health);
+      this.hasReports.set(d.hasReports);
       if (d.scope === 'Portfolio') this.projectList.set(d.projectRows);
       this.error.set(null);
       this.data.set(d);

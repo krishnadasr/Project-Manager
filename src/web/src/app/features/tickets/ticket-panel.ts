@@ -12,6 +12,8 @@ import { Toasts } from '../../shared/ui/toast';
 import { Attachments } from '../drive/attachments';
 import { Attachment, DriveApi } from '../drive/drive.api';
 import { CreateTicket, CreateTicketData } from './create-ticket';
+import { CustomFieldInputs } from './custom-fields';
+import { TimeLog } from '../time/time-log';
 import { RichText } from './rich-text';
 import { TicketComments } from './ticket-comments';
 import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from './tickets.api';
@@ -23,7 +25,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 @Component({
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments],
+  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog],
   styles: `
     :host { display: block; }
     .page { max-width: 900px; padding: 20px; }
@@ -95,6 +97,9 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           >Labels
           <input appField [value]="t.labels.join(', ')" [disabled]="!canEdit()" placeholder="payments, ios" (change)="save({ labels: splitLabels($event) })" />
         </label>
+        @if (t.customFields.length) {
+          <app-custom-field-inputs [fields]="t.customFields" [values]="t.fields ?? {}" [people]="t.people" [disabled]="!canEdit()" (changed)="save({ fields: $event })" />
+        }
 
         <div class="label">
           Description
@@ -197,6 +202,10 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
             [canRemove]="canEdit()"
             (changed)="loadFiles(t)"
           />
+        </section>
+
+        <section aria-label="Time">
+          <app-time-log [ticketId]="t.id" />
         </section>
 
         <app-ticket-comments
