@@ -126,3 +126,20 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 ## Week 2 — Deploy prep (Task 6)
 - Covered weekly: beta code required when set (none, wrong, right with case/spaces); signing keys stored in the DB; `/api/health/ready` 200; CSP hashes checked after build (CI).
 - Cloud only (go-live check in `docs/LAUNCH-CHECKLIST.md`): stay signed in across an API restart; emailed link works after a restart; migrations on first start against an empty Azure DB; readiness probe fails when the DB firewall blocks the app; SWA linked backend keeps `/api` same-origin; headers on the real domain.
+
+## Week 3 — Sprint settings, estimation, backlog, burndown (FR-3.7, FR-3.8, FR-5) — Milestone 2
+- Covered weekly: Wed 6 Jan 2027 + 3 weeks → Tue 26 Jan 2027, 15 working days; same with holiday 26 Jan → 14 working days (`SprintCalendarTests`); sprint settings save/read back, no working days or pattern without `{n}` → 400; plan → start → burn down (committed, done, remaining, ideal ends at 0); complete with "ask" and unfinished tickets → 400, then to backlog; T-shirt scale keeps 13 and flags it off-scale (`SprintsTests`); Developer/Viewer read but can't edit settings or create sprints, org A gets 404 on org B's backlog/sprints (`SprintAccessTests`); backlog helpers (spec).
+- Sprint dates: 2 weeks from Mon 4 Jan 2027 → End Sun 17 Jan 2027, 10 working days.
+- Custom minimum: Fri 8 Jan 2027, 3 days → End Sun 10 Jan 2027.
+- Custom limits: 2 or 43 days → rejected (3–42), in settings and in Edit sprint.
+- Burndown ideal: 30 points over 10 working days → 3 per working day, flat on weekends and holidays.
+- Carry-over: 2 unfinished tickets, rule "next sprint" → both in the next sprint (created if none planned); the completed sprint keeps its history and burndown.
+- One active sprint: starting a second while one is active → 409 with "… is still active. Complete it before starting another sprint."
+- Edit sprint: moving an end date shifts later planned sprints by the same days; a completed sprint can't be edited (409); renaming only changes nothing else.
+- Backlog: drag rank persists; drag into a planned sprint; "Move to" menu on phones; Developer/Viewer see no drag handles and get 403 on `sprintId` PATCH; a ticket can't join a completed sprint or another project's sprint.
+- Capacity: empty until the first completed sprint, then average done points of the last 3; over-capacity colour.
+- Estimation: points only / hours only hide the other field; changing scale keeps values and flags off-scale ones.
+- Board: defaults to the active sprint once sprints exist; "All tickets" and "Backlog" filters.
+- Burndown: snapshot per ticket change (outbox) and on start; days before the first snapshot carry the first value; "today" is the UTC date; hover/focus tooltip and screen-reader table.
+- Dashboard Project scope: Sprint progress card shows the active sprint, hidden when none.
+- Screens: Backlog, Edit sprint, Complete sprint, Sprints and Estimation tabs, More page — desktop + 390 px, light + dark; keyboard drag alternative (Move to).

@@ -23,6 +23,7 @@ public static class TicketsModule
         services.AddScoped<DashboardQueries>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
+        services.AddOutboxHandler<TicketChanged, BurndownRecorder>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectTickets>();
         return services;
@@ -72,13 +73,16 @@ internal sealed class MoveTicketsOffDeletedStatus(TicketsDbContext db) : IOutbox
 
 internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler<ProjectDeleted>
 {
-    /// <summary>Deletes a deleted project's tickets, activity and number counter.</summary>
+    /// <summary>Deletes a deleted project's sprints, tickets, activity and number counter.</summary>
     /// <param name="message">The event payload.</param>
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
     public async Task HandleAsync(ProjectDeleted message, Guid messageId, CancellationToken ct)
     {
         var ids = db.Tickets.Where(t => t.ProjectId == message.ProjectId).Select(t => t.Id);
+        var sprintIds = db.Sprints.Where(s => s.ProjectId == message.ProjectId).Select(s => s.Id);
+        await db.SprintDays.Where(d => sprintIds.Contains(d.SprintId)).ExecuteDeleteAsync(ct);
+        await db.Sprints.Where(s => s.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Activity.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
         await db.Tickets.Where(t => t.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);

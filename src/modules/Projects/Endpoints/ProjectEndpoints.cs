@@ -68,6 +68,23 @@ public sealed record ArchiveRequest(string ConfirmKey);
 /// <param name="Role">The new project role.</param>
 public sealed record RoleRequest(ProjectRole Role);
 
+/// <summary>Sprints tab (FR-3.7, FR-5.5).</summary>
+/// <param name="SprintLengthWeeks">Default length in weeks (1 to 4), used when no custom length is set.</param>
+/// <param name="SprintCustomDays">Custom length in days (3 to 42); null = weeks.</param>
+/// <param name="SprintStartDay">Weekday new sprints start on.</param>
+/// <param name="WorkingDays">Working weekdays.</param>
+/// <param name="Holidays">Days off.</param>
+/// <param name="SprintNamePattern">Name pattern; {n} is the number.</param>
+/// <param name="CarryOver">Where unfinished tickets go on complete.</param>
+public sealed record SprintSettingsRequest(
+    int SprintLengthWeeks, int? SprintCustomDays, DayOfWeek SprintStartDay, DayOfWeek[]? WorkingDays, DateOnly[]? Holidays,
+    string? SprintNamePattern, CarryOverRule CarryOver);
+
+/// <summary>Estimation tab (FR-3.8).</summary>
+/// <param name="Estimates">Points, hours or both.</param>
+/// <param name="PointScale">Allowed point values.</param>
+public sealed record EstimationRequest(Estimates Estimates, PointScale PointScale);
+
 public static class ProjectEndpoints
 {
     /// <summary>Maps /api/projects/* (list, create, settings, members, workflow, archive, delete).</summary>
@@ -100,6 +117,19 @@ public static class ProjectEndpoints
         }).RequireProjectPermission(Permissions.ProjectMembersManage);
 
         one.MapPut("/workflow", SaveWorkflow).RequireProjectPermission(Permissions.ProjectSettingsEdit);
+        one.MapPut("/sprint-settings", SaveSprintSettings).RequireProjectPermission(Permissions.ProjectSettingsEdit);
+        one.MapPut("/estimation", async (Guid projectId, EstimationRequest req, ProjectsDbContext db, CancellationToken ct) =>
+        {
+            if (!Enum.IsDefined(req.Estimates) || !Enum.IsDefined(req.PointScale))
+            {
+                return Invalid("estimates", "Pick an estimate mode and a point scale.");
+            }
+
+            // Ticket points are never rewritten: values off the new scale are flagged where they show.
+            await db.Projects.Where(p => p.Id == projectId).ExecuteUpdateAsync(
+                u => u.SetProperty(p => p.Estimates, req.Estimates).SetProperty(p => p.PointScale, req.PointScale), ct);
+            return Results.NoContent();
+        }).RequireProjectPermission(Permissions.ProjectSettingsEdit);
         one.MapPost("/archive", Archive).RequireProjectPermission(Permissions.ProjectArchive);
         one.MapPost("/restore", async (Guid projectId, ProjectsDbContext db, CancellationToken ct) =>
         {
@@ -249,7 +279,16 @@ public static class ProjectEndpoints
             p.StartDate,
             p.TargetEnd,
             p.SprintLengthWeeks,
+            p.SprintCustomDays,
+            p.SprintLengthDays,
+            p.SprintStartDay,
+            WorkingDays = p.WorkingDays.Select(d => (DayOfWeek)d),
+            p.Holidays,
+            p.SprintNamePattern,
+            p.CarryOver,
             p.Estimates,
+            p.PointScale,
+            PointValues = PointScales.Values(p.PointScale),
             p.Visibility,
             p.ArchivedAt,
             CanDeleteAt = p.ArchivedAt?.Add(Project.DeleteAfter),
@@ -462,6 +501,40 @@ public static class ProjectEndpoints
             status.Position = i;
         }
 
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>PUT …/sprint-settings: default length, start day, working days, holidays, name pattern, carry-over rule.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">The Sprints tab form.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="ct">Cancels the request.</param>
+    private static async Task<IResult> SaveSprintSettings(Guid projectId, SprintSettingsRequest req, ProjectsDbContext db, CancellationToken ct)
+    {
+        var pattern = req.SprintNamePattern?.Trim() ?? "";
+        var days = (req.WorkingDays ?? []).Where(Enum.IsDefined).Distinct().Order().ToList();
+        string? error =
+            req.SprintCustomDays is { } custom && !SprintCalendar.IsValidLength(custom) ? "A custom sprint is 3 to 42 days." :
+            req.SprintLengthWeeks is < 1 or > 4 ? "Sprint length is 1 to 4 weeks." :
+            !Enum.IsDefined(req.SprintStartDay) ? "Pick the day sprints start on." :
+            days.Count == 0 ? "Pick at least one working day." :
+            req.Holidays?.Length > 100 ? "Keep the holiday list under 100 days." :
+            pattern.Length is 0 or > 40 || !pattern.Contains("{n}", StringComparison.Ordinal) ? "The name pattern needs {n} for the number (up to 40 characters)." :
+            !Enum.IsDefined(req.CarryOver) ? "Pick what happens to unfinished tickets." : null;
+        if (error is not null)
+        {
+            return Invalid("sprints", error);
+        }
+
+        var p = await db.Projects.FirstAsync(x => x.Id == projectId, ct);
+        p.SprintLengthWeeks = req.SprintLengthWeeks;
+        p.SprintCustomDays = req.SprintCustomDays;
+        p.SprintStartDay = req.SprintStartDay;
+        p.WorkingDays = days.Select(d => (int)d).ToList();
+        p.Holidays = (req.Holidays ?? []).Distinct().Order().ToList();
+        p.SprintNamePattern = pattern;
+        p.CarryOver = req.CarryOver;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }

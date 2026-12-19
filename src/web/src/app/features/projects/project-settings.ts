@@ -12,18 +12,55 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { ArchiveDialog } from './archive-dialog';
 import { ESTIMATES } from './create-project';
-import { CATEGORIES, Category, Estimates, OrgPerson, PROJECT_ROLES, Project, ProjectMember, ProjectRole, ProjectsApi, Visibility, roleLabel } from './projects.api';
+import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
+import { CATEGORIES, CarryOver, Category, Estimates, OrgPerson, PROJECT_ROLES, PointScale, Project, ProjectMember, ProjectRole, ProjectsApi, Visibility, Weekday, roleLabel } from './projects.api';
 
 /** Settings tabs (some are coming soon). */
 const TABS: { id: string; label: string; icon: IconName; soon?: boolean }[] = [
   { id: 'general', label: 'General', icon: 'settings' },
   { id: 'members', label: 'Members', icon: 'workload' },
   { id: 'workflow', label: 'Workflow', icon: 'workflow' },
-  { id: 'sprints', label: 'Sprints', icon: 'calendar', soon: true },
+  { id: 'sprints', label: 'Sprints', icon: 'calendar' },
   { id: 'fields', label: 'Fields', icon: 'sliders', soon: true },
-  { id: 'estimation', label: 'Estimation', icon: 'flag', soon: true },
+  { id: 'estimation', label: 'Estimation', icon: 'flag' },
   { id: 'archive', label: 'Archive', icon: 'archive' },
 ];
+
+/** Weekdays Monday first, with short labels. */
+const WEEKDAYS: { value: Weekday; short: string }[] = [
+  { value: 'Monday', short: 'Mon' },
+  { value: 'Tuesday', short: 'Tue' },
+  { value: 'Wednesday', short: 'Wed' },
+  { value: 'Thursday', short: 'Thu' },
+  { value: 'Friday', short: 'Fri' },
+  { value: 'Saturday', short: 'Sat' },
+  { value: 'Sunday', short: 'Sun' },
+];
+
+/** Point scales with their values (same as the server's PointScales). */
+const SCALES: { value: PointScale; label: string; values: string[] }[] = [
+  { value: 'Fibonacci', label: 'Fibonacci', values: ['1', '2', '3', '5', '8', '13'] },
+  { value: 'Linear', label: '1–10', values: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] },
+  { value: 'TShirt', label: 'T-shirt (XS–XL)', values: ['XS 1', 'S 2', 'M 3', 'L 5', 'XL 8'] },
+];
+
+/** Carry-over choices for the end of a sprint. */
+const CARRY: { value: CarryOver; label: string }[] = [
+  { value: 'Ask', label: 'Ask each time' },
+  { value: 'NextSprint', label: 'Move unfinished tickets to the next sprint' },
+  { value: 'Backlog', label: 'Move unfinished tickets back to the backlog' },
+];
+
+interface SprintDraft {
+  /** 'w1'…'w4' or 'custom'. */
+  lengthMode: string;
+  customDays: number;
+  startDay: Weekday;
+  workingDays: Weekday[];
+  holidays: string[];
+  pattern: string;
+  carryOver: CarryOver;
+}
 
 interface StatusDraft {
   id: string | null;
@@ -52,6 +89,14 @@ interface StatusDraft {
     .col { flex: 0 0 120px; min-height: 80px; padding: 8px; border-radius: 10px; background: var(--pri-soft); font-size: 12px; font-weight: 600; }
     .deleted { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--block) 8%, transparent); margin-top: 10px; }
     .person { display: flex; align-items: center; gap: 10px; }
+    .num-h { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--pri-soft); color: var(--pri); font-size: 12px; margin-right: 8px; }
+    .field-row { display: grid; gap: 6px; margin-top: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+    .chip[aria-pressed='true'] { background: var(--pri-soft); border-color: var(--pri); color: var(--pri); font-weight: 600; }
+    .chip:disabled { cursor: default; opacity: .7; }
+    .radio { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+    .seg { flex-wrap: wrap; }
     @media (max-width: 1200px) { .grid3 { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 900px) {
       .layout { grid-template-columns: minmax(0, 1fr); }
@@ -282,6 +327,152 @@ interface StatusDraft {
           </div>
         }
 
+        @case ('sprints') {
+          <div class="layout">
+            <div>
+              <section class="box">
+                <h2><span class="num-h">1</span>Sprint length</h2>
+                <span class="mut small" id="len-label">Default length for new sprints</span>
+                <div class="seg glass" role="radiogroup" aria-labelledby="len-label" style="margin-top:6px">
+                  @for (w of [1, 2, 3, 4]; track w) {
+                    <button type="button" role="radio" [attr.aria-checked]="sprintForm().lengthMode === 'w' + w" [disabled]="!canEdit()" (click)="setSprint({ lengthMode: 'w' + w })">{{ w }} week{{ w > 1 ? 's' : '' }}</button>
+                  }
+                  <button type="button" role="radio" [attr.aria-checked]="sprintForm().lengthMode === 'custom'" [disabled]="!canEdit()" (click)="setSprint({ lengthMode: 'custom' })">Custom</button>
+                </div>
+                @if (sprintForm().lengthMode === 'custom') {
+                  <label class="label field-row" style="max-width:200px">Days (3 to 42)
+                    <input appField type="number" min="3" max="42" [value]="sprintForm().customDays" [disabled]="!canEdit()" (input)="setSprint({ customDays: +$any($event.target).value })" />
+                  </label>
+                } @else {
+                  <div class="mut small" style="margin-top:6px">Custom: any length from 3 to 42 days.</div>
+                }
+                <div class="field-row">
+                  <span class="mut small" id="start-label">Sprints start on</span>
+                  <div class="seg glass" role="radiogroup" aria-labelledby="start-label" style="align-self:start">
+                    @for (d of weekdays; track d.value) {
+                      <button type="button" role="radio" [attr.aria-checked]="sprintForm().startDay === d.value" [attr.aria-label]="d.value" [disabled]="!canEdit()" (click)="setSprint({ startDay: d.value })">{{ d.short }}</button>
+                    }
+                  </div>
+                </div>
+                <div class="field-row">
+                  <span class="mut small" id="work-label">Working days</span>
+                  <div class="chips" role="group" aria-labelledby="work-label">
+                    @for (d of weekdays; track d.value) {
+                      <button type="button" class="chip" [attr.aria-pressed]="sprintForm().workingDays.includes(d.value)" [attr.aria-label]="d.value" [disabled]="!canEdit()" (click)="toggleDay(d.value)">{{ d.short }}</button>
+                    }
+                  </div>
+                </div>
+                <div class="field-row">
+                  <span class="mut small" id="hol-label">Holidays · skipped in working days and the burndown</span>
+                  <div class="chips" aria-labelledby="hol-label">
+                    @for (h of sprintForm().holidays; track h) {
+                      <span class="chip">{{ h | date: 'EEE d MMM y' }}
+                        @if (canEdit()) {
+                          <button appButton="icon" type="button" style="width:22px;height:22px" [attr.aria-label]="'Remove holiday ' + h" (click)="removeHoliday(h)"><app-icon name="close" [size]="12" /></button>
+                        }
+                      </span>
+                    } @empty {
+                      <span class="mut small">No holidays.</span>
+                    }
+                  </div>
+                  @if (canEdit()) {
+                    <div class="row-wrap">
+                      <input appField type="date" aria-label="Holiday date" #hol />
+                      <button appButton type="button" (click)="addHoliday(hol.value); hol.value = ''"><app-icon name="plus" [size]="16" />Add holiday</button>
+                    </div>
+                  }
+                </div>
+              </section>
+              <section class="box">
+                <h2><span class="num-h">2</span>Naming</h2>
+                <label class="label" style="max-width:320px">Name pattern
+                  <input appField maxlength="40" [value]="sprintForm().pattern" [disabled]="!canEdit()" (input)="setSprint({ pattern: $any($event.target).value })" />
+                  <span class="small">{{ '{' }}n{{ '}' }} is the sprint number. Next: {{ nextSprintName() }}</span>
+                </label>
+              </section>
+              <section class="box">
+                <h2><span class="num-h">3</span>When a sprint ends</h2>
+                <div role="radiogroup" aria-label="Unfinished tickets" class="stack" style="gap:4px">
+                  @for (c of carry; track c.value) {
+                    <label class="radio"><input type="radio" name="carry" [checked]="sprintForm().carryOver === c.value" [disabled]="!canEdit()" (change)="setSprint({ carryOver: c.value })" />{{ c.label }}</label>
+                  }
+                </div>
+                <div class="later" style="margin-top:12px">Starting the next sprint automatically and the reminder before the end come later.</div>
+              </section>
+              @if (error()) {
+                <div class="alert" role="alert">{{ error() }}</div>
+              }
+              @if (canEdit()) {
+                <div class="row-wrap" style="justify-content:flex-end">
+                  <button appButton type="button" (click)="resetSprints()">Cancel</button>
+                  <button appButton="primary" type="button" [disabled]="busy()" (click)="saveSprints()"><app-icon name="check" [size]="16" />Save changes</button>
+                </div>
+              }
+            </div>
+            <aside class="box stack" style="padding:16px;gap:8px">
+              <b>Current sprint</b>
+              @if (active(); as a) {
+                <div><b>{{ a.name }}</b> · {{ a.startDate | date: 'd MMM' }} – {{ a.endDate | date: 'd MMM' }}</div>
+                <div class="mut small">{{ a.workingDaysLeft }} working day{{ a.workingDaysLeft === 1 ? '' : 's' }} left · {{ a.done }} of {{ a.committed }} {{ a.unit === 'hours' ? 'h' : 'pts' }}</div>
+                <a appButton [routerLink]="['/projects', p.id, 'backlog']" style="align-self:start"><app-icon name="edit" [size]="16" />Edit {{ a.name }} dates</a>
+              } @else {
+                <div class="mut small">No sprint is running.</div>
+                <a appButton [routerLink]="['/projects', p.id, 'backlog']" style="align-self:start">Open the backlog</a>
+              }
+              <div class="mut small">Changing the default only affects new sprints. To change a running sprint, use Edit sprint on the Backlog.</div>
+              <div class="mut small">{{ canEdit() ? 'Project Managers and Org Admins can edit these settings.' : 'You can view these settings. A Project Manager can change them.' }}</div>
+            </aside>
+          </div>
+        }
+
+        @case ('estimation') {
+          <div class="layout">
+            <div>
+              <section class="box">
+                <h2><span class="num-h">1</span>What to estimate</h2>
+                <div class="seg glass" role="radiogroup" aria-label="Estimates">
+                  @for (e of estimates; track e.value) {
+                    <button type="button" role="radio" [attr.aria-checked]="estForm().estimates === e.value" [disabled]="!canEdit()" (click)="estForm.set({ estimates: e.value, pointScale: estForm().pointScale })">{{ e.label }}</button>
+                  }
+                </div>
+                <div class="mut small" style="margin-top:6px">Changing this hides the other field; values already entered are kept.</div>
+              </section>
+              <section class="box">
+                <h2><span class="num-h">2</span>Story points</h2>
+                <div class="seg glass" role="radiogroup" aria-label="Point scale">
+                  @for (sc of scales; track sc.value) {
+                    <button type="button" role="radio" [attr.aria-checked]="estForm().pointScale === sc.value" [disabled]="!canEdit()" (click)="estForm.set({ estimates: estForm().estimates, pointScale: sc.value })">{{ sc.label }}</button>
+                  }
+                </div>
+                <div class="chips" style="margin-top:10px" aria-label="Values on this scale">
+                  @for (v of scaleValues(); track v) {
+                    <span class="chip">{{ v }}</span>
+                  }
+                </div>
+                <div class="mut small" style="margin-top:8px">Changing the scale keeps every ticket's points. Values that aren't on the new scale are flagged on the Backlog.</div>
+              </section>
+              <section class="box">
+                <h2><span class="num-h">3</span>Hours and capacity</h2>
+                <div class="later">Working hours per day, focus factor, member capacity and time logging come later.</div>
+              </section>
+              @if (error()) {
+                <div class="alert" role="alert">{{ error() }}</div>
+              }
+              @if (canEdit()) {
+                <div class="row-wrap" style="justify-content:flex-end">
+                  <button appButton type="button" (click)="resetEstimation()">Cancel</button>
+                  <button appButton="primary" type="button" [disabled]="busy()" (click)="saveEstimation()"><app-icon name="check" [size]="16" />Save changes</button>
+                </div>
+              }
+            </div>
+            <aside class="box stack" style="padding:16px;gap:8px">
+              <b>Where it shows</b>
+              <div class="mut small">Points: sprint planning, burndown, velocity.</div>
+              <div class="mut small">Hours: sprint totals; the burndown uses hours when the project estimates in hours only.</div>
+            </aside>
+          </div>
+        }
+
         @case ('archive') {
           <section class="box stack" style="max-width:640px">
             @if (!p.archivedAt) {
@@ -342,6 +533,14 @@ export class ProjectSettings {
   protected readonly estimates = ESTIMATES;
   /** Role → display label, for the template. */
   protected readonly roleLabel = roleLabel;
+  /** Weekdays, for the template. */
+  protected readonly weekdays = WEEKDAYS;
+  /** Point scales, for the template. */
+  protected readonly scales = SCALES;
+  /** Carry-over choices, for the template. */
+  protected readonly carry = CARRY;
+  /** Sprints API client. */
+  private readonly sprintsApi = inject(SprintsApi);
 
   /** The project; null while loading. */
   protected readonly project = signal<Project | null>(null);
@@ -359,6 +558,18 @@ export class ProjectSettings {
   protected readonly newRole = signal<ProjectRole>('Developer');
   /** Workflow statuses being edited. */
   protected readonly drafts = signal<StatusDraft[]>([]);
+  /** Sprints tab draft. */
+  protected readonly sprintForm = signal<SprintDraft>({ lengthMode: 'w2', customDays: 14, startDay: 'Monday', workingDays: [], holidays: [], pattern: 'Sprint {n}', carryOver: 'Ask' });
+  /** Number the next sprint gets (sprints so far + 1). */
+  private readonly nextNumber = signal(1);
+  /** The running sprint, for the Current sprint card. */
+  protected readonly active = signal<ActiveSprint | null>(null);
+  /** Estimation tab draft. */
+  protected readonly estForm = signal<{ estimates: Estimates; pointScale: PointScale }>({ estimates: 'PointsAndHours', pointScale: 'Fibonacci' });
+  /** Values of the selected point scale. */
+  protected readonly scaleValues = computed(() => SCALES.find((x) => x.value === this.estForm().pointScale)?.values ?? []);
+  /** Name the next sprint gets with the drafted pattern. */
+  protected readonly nextSprintName = computed(() => this.sprintForm().pattern.replaceAll('{n}', String(this.nextNumber())));
   /** Removed saved statuses and where their tickets go. */
   protected readonly deletions = signal<{ id: string; name: string; moveToId: string | null }[]>([]);
 
@@ -545,6 +756,87 @@ export class ProjectSettings {
     );
   }
 
+  // Sprints tab
+  /**
+   * Changes the Sprints draft.
+   * @param change Fields to change.
+   */
+  protected setSprint(change: Partial<SprintDraft>): void {
+    this.sprintForm.update((f) => ({ ...f, ...change }));
+  }
+
+  /**
+   * Turns a working day on or off.
+   * @param d The weekday.
+   */
+  protected toggleDay(d: Weekday): void {
+    const days = this.sprintForm().workingDays;
+    this.setSprint({ workingDays: days.includes(d) ? days.filter((x) => x !== d) : [...days, d] });
+  }
+
+  /**
+   * Adds a holiday (ignored when empty or already listed).
+   * @param date ISO date from the date input.
+   */
+  protected addHoliday(date: string): void {
+    if (date && !this.sprintForm().holidays.includes(date)) this.setSprint({ holidays: [...this.sprintForm().holidays, date].sort() });
+  }
+
+  /**
+   * Removes a holiday.
+   * @param date ISO date.
+   */
+  protected removeHoliday(date: string): void {
+    this.setSprint({ holidays: this.sprintForm().holidays.filter((h) => h !== date) });
+  }
+
+  /** Puts the Sprints tab back to the saved values. */
+  protected resetSprints(): void {
+    const p = this.project();
+    if (!p) return;
+    this.setSprint({
+      lengthMode: p.sprintCustomDays ? 'custom' : 'w' + p.sprintLengthWeeks,
+      customDays: p.sprintCustomDays ?? p.sprintLengthDays,
+      startDay: p.sprintStartDay,
+      workingDays: p.workingDays,
+      holidays: p.holidays,
+      pattern: p.sprintNamePattern,
+      carryOver: p.carryOver,
+    });
+    this.error.set(null);
+  }
+
+  /** Saves the Sprints tab. */
+  protected async saveSprints(): Promise<void> {
+    const f = this.sprintForm();
+    const custom = f.lengthMode === 'custom';
+    await this.run(
+      () =>
+        this.api.saveSprintSettings(this.id(), {
+          sprintLengthWeeks: custom ? (this.project()?.sprintLengthWeeks ?? 2) : +f.lengthMode.slice(1),
+          sprintCustomDays: custom ? f.customDays : null,
+          sprintStartDay: f.startDay,
+          workingDays: f.workingDays,
+          holidays: f.holidays,
+          sprintNamePattern: f.pattern,
+          carryOver: f.carryOver,
+        }),
+      'Sprint settings saved.',
+    );
+  }
+
+  /** Puts the Estimation tab back to the saved values. */
+  protected resetEstimation(): void {
+    const p = this.project();
+    if (p) this.estForm.set({ estimates: p.estimates, pointScale: p.pointScale });
+    this.error.set(null);
+  }
+
+  /** Saves the Estimation tab. */
+  protected saveEstimation(): Promise<boolean> {
+    return this.run(() => this.api.saveEstimation(this.id(), this.estForm()), 'Estimation saved.');
+  }
+
   /** Opens the Archive dialog; reloads after. */
   protected archive(): void {
     const p = this.project()!;
@@ -605,6 +897,12 @@ export class ProjectSettings {
       this.orgPeople.set(people);
       this.resetGeneral();
       this.resetWorkflow();
+      this.resetSprints();
+      this.resetEstimation();
+      // Sprint data only for the Current sprint card and the "Next:" name; a project without access to sprints just shows none.
+      const [sprints, active] = await Promise.all([this.sprintsApi.list(id).catch(() => []), this.sprintsApi.active(id).catch(() => null)]);
+      this.nextNumber.set(sprints.length + 1);
+      this.active.set(active);
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This project doesn’t exist or you don’t have access.' : problem(e).title);
     }

@@ -20,6 +20,15 @@
       <app-icon name="search" [size]="16" />
       <input appField class="bare" type="search" aria-label="Search this project" placeholder="Search" [value]="q()" (input)="q.set($any($event.target).value)" />
     </label>
+    @if (sprints().length) {
+      <select appField aria-label="Sprint" [value]="sprint() ?? ''" (change)="sprint.set($any($event.target).value)">
+        <option value="">All tickets</option>
+        @for (sp of sprints(); track sp.id) {
+          <option [value]="sp.id" [selected]="sp.id === sprint()">{{ sp.name }}{{ sp.status === 'Active' ? ' (active)' : '' }}</option>
+        }
+        <option value="none">Backlog (no sprint)</option>
+      </select>
+    }
     <select appField aria-label="Assignee" [value]="assignee()" (change)="assignee.set($any($event.target).value)">
       <option value="">Assignee: all</option>
       <option value="none">Unassigned</option>

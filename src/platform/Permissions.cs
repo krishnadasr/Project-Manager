@@ -71,6 +71,8 @@ public static class Permissions
     public const string TicketDelete = "ticket.delete";
     /// <summary>Pass or fail tickets in QA.</summary>
     public const string TicketQa = "ticket.qa";
+    /// <summary>Plan sprints: create, edit, start, complete, move tickets in and out (canvas: Team Lead and PM plan sprints).</summary>
+    public const string SprintManage = "sprint.manage";
 
     /// <summary>Permissions each org role has.</summary>
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
@@ -84,13 +86,13 @@ public static class Permissions
 
     /// <summary>Every project permission that changes something.</summary>
     private static readonly string[] Write =
-        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa];
+        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa, SprintManage];
 
     /// <summary>Permissions each project role has.</summary>
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>
     {
         [ProjectRole.ProjectManager] = [ProjectView, .. Write],
-        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa],
+        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa, SprintManage],
         [ProjectRole.Developer] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn],
         [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, TicketQa],
         [ProjectRole.Viewer] = [ProjectView],

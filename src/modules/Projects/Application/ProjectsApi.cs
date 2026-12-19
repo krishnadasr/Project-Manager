@@ -29,6 +29,19 @@ public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, i
 /// <param name="Statuses">Statuses in board order.</param>
 public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses);
 
+/// <summary>A project's sprint and estimation settings (FR-3.7, FR-3.8, FR-5.5).</summary>
+/// <param name="LengthDays">Default sprint length in days.</param>
+/// <param name="StartDay">Weekday new sprints start on.</param>
+/// <param name="WorkingDays">Working weekdays.</param>
+/// <param name="Holidays">Days off.</param>
+/// <param name="NamePattern">Name pattern, e.g. "Sprint {n}".</param>
+/// <param name="CarryOver">Where unfinished tickets go on complete.</param>
+/// <param name="Estimates">Points, hours or both.</param>
+/// <param name="PointScale">Allowed point values.</param>
+public sealed record SprintRules(
+    int LengthDays, DayOfWeek StartDay, IReadOnlyList<DayOfWeek> WorkingDays, IReadOnlyList<DateOnly> Holidays,
+    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale);
+
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
 public interface IProjectsApi
 {
@@ -50,6 +63,11 @@ public interface IProjectsApi
     /// <summary>Every live project the current user can see (My Day, Pulse, dashboard).</summary>
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default);
+
+    /// <summary>Sprint and estimation settings (sprints, backlog, burndown).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<SprintRules> GetSprintRulesAsync(Guid projectId, CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
@@ -122,6 +140,16 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
             .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList()))
             .Where(x => x.Permissions.Count > 0)
             .ToList();
+    }
+
+    /// <summary>Sprint and estimation settings of the project.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<SprintRules> GetSprintRulesAsync(Guid projectId, CancellationToken ct = default)
+    {
+        var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
+        return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale);
     }
 
     /// <summary>True for 2–10 capitals/digits starting with a letter.</summary>

@@ -44,37 +44,32 @@ jobs:
       - run: npx ng build
       - run: npm run check:csp
 
-  # Preview deploy from main. Off until the owner adds Azure secrets and sets repo variable DEPLOY_ENABLED=true.
+  # Preview deploy from main: ONE Container App (SPA + API + outbox worker), image on GitHub Container Registry.
+  # Off until the owner adds Azure secrets and sets repo variable DEPLOY_ENABLED=true. Runbook: docs/LAUNCH-CHECKLIST.md §2.
   deploy-preview:
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     needs: [backend, web]
     runs-on: ubuntu-latest
     environment: preview
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: docker/login-action@v3
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: src/web/package-lock.json
-      - run: npm ci && npx ng build
-        working-directory: src/web
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image (SPA in wwwroot + API, ReadyToRun)
+        run: |
+          image=ghcr.io/${{ github.repository_owner }}/pm-app:${{ github.sha }}
+          docker build -f src/api/Dockerfile -t "${image,,}" .
+          docker push "${image,,}"
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      - name: Build and deploy API + worker to Container Apps
+      - name: Deploy to Container Apps (migrates on start)
         run: |
-          az acr build -r "${{ vars.ACR_NAME }}" -t api:${{ github.sha }} -f src/api/Dockerfile .
-          az acr build -r "${{ vars.ACR_NAME }}" -t worker:${{ github.sha }} -f src/worker/Dockerfile .
-          # Worker first: an older worker marks unknown event types done (week-2 DECISIONS #15).
-          # The API migrates the database on start (Database__MigrateOnStartup=true on the API app).
-          az containerapp update -n "${{ vars.WORKER_APP }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${{ vars.ACR_NAME }}.azurecr.io/worker:${{ github.sha }}"
-          az containerapp update -n "${{ vars.API_APP }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${{ vars.ACR_NAME }}.azurecr.io/api:${{ github.sha }}"
-      # SPA last, so it never calls API endpoints that are not live yet.
-      - name: Deploy SPA to Azure Static Web Apps
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: upload
-          app_location: src/web/dist/web/browser
-          skip_app_build: true
+          image=ghcr.io/${{ github.repository_owner }}/pm-app:${{ github.sha }}
+          az containerapp update -n "${{ vars.APP_NAME }}" -g "${{ vars.RESOURCE_GROUP }}" --image "${image,,}"

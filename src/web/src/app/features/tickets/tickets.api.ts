@@ -35,6 +35,8 @@ export interface TicketRow {
   type: TicketType;
   title: string;
   statusId: string;
+  /** Sprint it is planned in; null = backlog. */
+  sprintId: string | null;
   rank: number;
   assigneeUserId: string | null;
   priority: Priority;

@@ -116,7 +116,7 @@ export interface CreateTicketData {
         <label class="label">Due date <input appField type="date" formControlName="dueDate" /></label>
         <label class="label">Labels <input appField formControlName="labels" placeholder="payments, ios" /></label>
       </div>
-      <div class="later">Sprint, attachments and Drive files come in January.</div>
+      <div class="later">Attachments and Drive files come in January. Plan sprints on the Backlog.</div>
       @if (error()) {
         <div class="alert" role="alert">{{ error() }}</div>
       }

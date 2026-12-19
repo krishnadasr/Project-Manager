@@ -157,11 +157,11 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt })
             .ToListAsync(ct);
         return Results.Ok(rows.Select(t => new
         {
-            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
+            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
             t.BlockedReason, t.BlockedAt,
         }));
     }
@@ -324,6 +324,30 @@ public static class TicketEndpoints
 
                 saveQuietly |= rank != t.Rank;
                 t.Rank = rank;
+            }
+
+            // Sprint planning: move into a planned or active sprint, or back to the backlog (null).
+            if (body.ContainsKey("sprintId"))
+            {
+                var sprintId = Read<Guid?>("sprintId");
+                if (sprintId != t.SprintId)
+                {
+                    if (!access.Can(Permissions.SprintManage))
+                    {
+                        return Results.Problem(statusCode: 403, title: "Only Team Leads and Project Managers plan sprints.");
+                    }
+
+                    var sprints = await db.Sprints.Where(x => x.ProjectId == t.ProjectId && (x.Id == sprintId || x.Id == t.SprintId))
+                        .Select(x => new { x.Id, x.Name, x.Status }).ToListAsync(ct);
+                    var to = sprints.FirstOrDefault(x => x.Id == sprintId);
+                    if (sprintId is not null && (to is null || to.Status == SprintStatus.Completed))
+                    {
+                        return Invalid("sprintId", "Pick a planned or active sprint of this project.");
+                    }
+
+                    Track("Sprint", sprints.FirstOrDefault(x => x.Id == t.SprintId)?.Name ?? "Backlog", to?.Name ?? "Backlog");
+                    t.SprintId = sprintId;
+                }
             }
 
             if (body.ContainsKey("assigneeUserId"))
