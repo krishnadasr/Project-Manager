@@ -73,6 +73,10 @@ public static class Permissions
     public const string TicketQa = "ticket.qa";
     /// <summary>Plan sprints: create, edit, start, complete, move tickets in and out (canvas: Team Lead and PM plan sprints).</summary>
     public const string SprintManage = "sprint.manage";
+    /// <summary>Upload files, attach them to tickets, make and rename folders; rename, move and delete your own files (FR-17.8).</summary>
+    public const string FileUpload = "file.upload";
+    /// <summary>Rename, move and delete anyone's files and folders (week-4 plan: PM).</summary>
+    public const string FileDeleteAny = "file.delete.any";
 
     /// <summary>Permissions each org role has.</summary>
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
@@ -86,15 +90,15 @@ public static class Permissions
 
     /// <summary>Every project permission that changes something.</summary>
     private static readonly string[] Write =
-        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa, SprintManage];
+        [ProjectSettingsEdit, ProjectMembersManage, ProjectArchive, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketTransitionOwn, TicketDelete, TicketQa, SprintManage, FileUpload, FileDeleteAny];
 
     /// <summary>Permissions each project role has.</summary>
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>
     {
         [ProjectRole.ProjectManager] = [ProjectView, .. Write],
-        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa, SprintManage],
-        [ProjectRole.Developer] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn],
-        [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, TicketQa],
+        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa, SprintManage, FileUpload],
+        [ProjectRole.Developer] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, FileUpload],
+        [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, TicketQa, FileUpload],
         [ProjectRole.Viewer] = [ProjectView],
     };
 

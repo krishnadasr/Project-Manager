@@ -62,6 +62,10 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<string?> GetOrgNameAsync(CancellationToken ct = default);
 
+    /// <summary>Plan of the current org (Free when the org is unknown).</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<string> GetPlanAsync(CancellationToken ct = default);
+
     /// <summary>A member of the current org, or null.</summary>
     /// <param name="userId">The member's user id.</param>
     /// <param name="ct">Cancels the request.</param>

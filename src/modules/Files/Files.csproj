@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <ProjectReference Include="..\Tickets\Tickets.csproj" />
+  </ItemGroup>
+</Project>

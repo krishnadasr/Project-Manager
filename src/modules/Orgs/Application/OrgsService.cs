@@ -47,6 +47,11 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     public Task<string?> GetOrgNameAsync(CancellationToken ct = default) =>
         db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Name).FirstOrDefaultAsync(ct);
 
+    /// <summary>Plan of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<string> GetPlanAsync(CancellationToken ct = default) =>
+        await db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Plan).FirstOrDefaultAsync(ct) ?? Plans.Free;
+
     /// <summary>One member of the current org, or null.</summary>
     /// <param name="userId">The member's user id.</param>
     /// <param name="ct">Cancels the request.</param>

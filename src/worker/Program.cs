@@ -1,4 +1,6 @@
 using Comments;
+using Files;
+using Files.Infrastructure;
 using Notifications;
 using Orgs;
 using Platform;
@@ -19,6 +21,8 @@ builder.Services.AddProjectsModule(db);
 builder.Services.AddTicketsModule(db);
 builder.Services.AddCommentsModule(db);
 builder.Services.AddNotificationsModule(db);
+builder.Services.AddFilesModule(db);
 builder.Services.AddHostedService<OutboxWorker>();
+builder.Services.AddHostedService<FileCleanupWorker>();
 
 await builder.Build().RunAsync();
