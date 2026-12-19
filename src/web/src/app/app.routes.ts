@@ -39,7 +39,7 @@ export const routes: Routes = [
       soon('qa', 'QA'),
       { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
       soon('workload', 'Workload'),
-      soon('timesheet', 'Timesheet', 'in January'),
+      { path: 'timesheet', title: 'Timesheet', loadComponent: () => import('./features/time/timesheet').then((m) => m.Timesheet) },
       soon('settings', 'Settings'),
       { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
       { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
