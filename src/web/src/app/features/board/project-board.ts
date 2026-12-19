@@ -15,6 +15,8 @@ import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
 import { CustomField, CustomFieldsApi, fieldFilters, matchesFilter } from '../tickets/custom-fields';
+import { Milestone, MilestonesApi } from '../milestones/milestones.api';
+import { PRIORITIES } from '../tickets/tickets.api';
 
 /** localStorage key of the last board opened. */
 export const LAST_PROJECT_KEY = 'pm.board.lastProject';
@@ -99,6 +101,16 @@ export class ProjectBoard {
   protected readonly fieldChoices = computed(() => fieldFilters(this.customFields(), this.people()));
   /** Custom fields API client. */
   private readonly fieldsApi = inject(CustomFieldsApi);
+  /** Milestone filter: '' = all, 'none' = no milestone, else a milestone id. */
+  protected readonly milestone = signal('');
+  /** The project's milestones and releases. */
+  protected readonly milestones = signal<Milestone[]>([]);
+  /** Milestones API client. */
+  private readonly milestonesApi = inject(MilestonesApi);
+  /** List view: ids of the selected rows (bulk edit). */
+  protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  /** Priority options for bulk edit. */
+  protected readonly priorities = PRIORITIES;
   /** List sort column and direction. */
   protected readonly sort = signal<{ key: SortKey; dir: 1 | -1 }>({ key: 'key', dir: -1 });
 
@@ -115,7 +127,7 @@ export class ProjectBoard {
   /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
     const q = this.q().trim().toLowerCase();
-    const [assignee, type, label, blocked, sprint, field] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint(), this.fieldFilter()];
+    const [assignee, type, label, blocked, sprint, field, milestone] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint(), this.fieldFilter(), this.milestone()];
     return this.tickets().filter(
       (t) =>
         (!assignee || (assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
@@ -123,6 +135,7 @@ export class ProjectBoard {
         (!label || t.labels.includes(label)) &&
         (!blocked || !!t.blockedReason) &&
         (!sprint || (sprint === 'none' ? !t.sprintId : t.sprintId === sprint)) &&
+        (!milestone || (milestone === 'none' ? !t.milestoneId : t.milestoneId === milestone)) &&
         matchesFilter(t.fields, field) &&
         (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q)),
     );
@@ -327,6 +340,69 @@ export class ProjectBoard {
   }
 
   /**
+   * Milestone name, or "—".
+   * @param id Milestone id.
+   */
+  protected milestoneName(id: string | null | undefined): string {
+    return this.milestones().find((m) => m.id === id)?.name ?? '—';
+  }
+
+  /**
+   * Selects or clears one row.
+   * @param id Ticket id.
+   * @param on Selected.
+   */
+  protected select(id: string, on: boolean): void {
+    this.selected.update((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /**
+   * Selects every shown row, or none.
+   * @param on Select all.
+   */
+  protected selectAll(on: boolean): void {
+    this.selected.set(new Set(on ? this.rows().map((t) => t.id) : []));
+  }
+
+  /**
+   * Applies the bulk bar's picks to the selected tickets; the server checks each one and says what it skipped.
+   * @param form The bulk bar.
+   */
+  protected async bulkApply(form: HTMLFormElement): Promise<void> {
+    const v = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement).value;
+    const changes: Record<string, unknown> = {};
+    const pick = (name: string, key: string) => {
+      const value = v(name);
+      if (value) changes[key] = value === 'none' ? null : value;
+    };
+    pick('statusId', 'statusId');
+    pick('assigneeUserId', 'assigneeUserId');
+    pick('priority', 'priority');
+    pick('sprintId', 'sprintId');
+    pick('milestoneId', 'milestoneId');
+    if (v('labels').trim()) changes['labels'] = v('labels').split(',').map((l) => l.trim()).filter(Boolean);
+    if (!Object.keys(changes).length) {
+      this.toasts.show('Pick at least one change.');
+      return;
+    }
+    try {
+      const r = await this.api.bulk([...this.selected()], changes);
+      const skipped = r.skipped.map((s) => `${s.key ?? 'a ticket'}: ${s.reason}`).join('; ');
+      this.toasts.show(`${r.changed} changed${r.skipped.length ? `, ${r.skipped.length} skipped (${skipped})` : ''}.`);
+      this.selected.set(new Set());
+      form.reset();
+      await this.load(this.id());
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /**
    * List view status change; keeps the rank.
    * @param t The ticket.
    * @param statusId The target status id.
@@ -349,6 +425,7 @@ export class ProjectBoard {
       this.tickets.set(tickets);
       this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
       this.activeColumn.update((c) => c ?? p.statuses[0]?.id ?? null);
+      void this.milestonesApi.list(id).then((m) => this.milestones.set(m), () => undefined);
       this.customFields.set((await this.fieldsApi.list(id).catch(() => ({ fields: [] as CustomField[] }))).fields.filter((f) => !f.deletedAt));
       localStorage.setItem(LAST_PROJECT_KEY, id);
     } catch (e) {

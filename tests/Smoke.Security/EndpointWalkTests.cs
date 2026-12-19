@@ -22,10 +22,11 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         "/api/auth/", "/api/invites/{token}", "/api/health",
         "/api/notifications/{id:guid}/read", // per-user row; another user's id changes nothing (NotificationsTests)
         "/api/public/", "/api/me/", "/api/admin/inbox", // visitor forms, the user's own data, operator inbox (PersonalDataTests, MarketingFormsTests)
+        "/api/my-day/items/", // per-user plan row; another user's id only plans for the caller (PrivateTodoTests)
     ];
 
-    /// <summary>Writes a project Viewer may do: their own star.</summary>
-    private static readonly string[] ViewerMayWrite = ["/star"];
+    /// <summary>Writes a project Viewer may do: their own star, and watching a ticket they can see.</summary>
+    private static readonly string[] ViewerMayWrite = ["/star", "/watch"];
 
     [Fact]
     public async Task Org_B_gets_404_on_every_route_that_takes_an_org_A_id_and_sees_none_of_org_A_in_lists()
@@ -151,7 +152,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             Content = method is "GET" or "DELETE" ? null : JsonContent.Create(new { }),
         });
 
-    /// <summary>One org with one of everything: project, ticket, sprint, field, folder, file attached to the ticket, comment, time entry, invite.</summary>
+    /// <summary>One org with one of everything: project, ticket, sprint, field, folder, file attached to the ticket, comment, time entry, invite, milestone, checklist item, link, to-do.</summary>
     private async Task<(HttpClient Owner, Dictionary<string, string> Ids)> SeedAsync(string tag)
     {
         var owner = await app.SignUpAsync("Ann Walker", $"ann@{tag}.dev", $"Org {tag}");
@@ -171,6 +172,12 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync("/api/org/invites", new { email = $"later@{tag}.dev", role = "Member" })).StatusCode);
         var invite = (await owner.GetFromJsonAsync<JsonElement[]>("/api/org/invites"))![0];
         var member = (await owner.GetFromJsonAsync<JsonElement[]>($"/api/projects/{projectId}/members"))![0];
+        var milestone = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/milestones", new { name = "Beta" }));
+        var item = await Json(await owner.PostAsJsonAsync($"/api/tickets/{ticketId}/checklist", new { text = "Walk the list" }));
+        await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/tickets", new { type = "Task", title = "Linked" }));
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync($"/api/tickets/{ticketId}/links", new { type = "Relates", key = "WK-2" })).StatusCode);
+        var link = (await owner.GetFromJsonAsync<JsonElement>("/api/tickets/WK-1")).GetProperty("links")[0];
+        var todo = await Json(await owner.PostAsJsonAsync("/api/todos", new { title = "Private walk" }));
 
         return (owner, new Dictionary<string, string>
         {
@@ -186,6 +193,10 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             ["inviteId"] = invite.GetProperty("id").GetString()!,
             ["memberId"] = member.GetProperty("id").GetString()!,
             ["userId"] = me.GetProperty("userId").GetString()!,
+            ["milestoneId"] = milestone.GetProperty("id").GetString()!,
+            ["itemId"] = item.GetProperty("id").GetString()!,
+            ["linkId"] = link.GetProperty("id").GetString()!,
+            ["todoId"] = todo.GetProperty("id").GetString()!,
         });
     }
 

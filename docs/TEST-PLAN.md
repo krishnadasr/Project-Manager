@@ -220,3 +220,14 @@ Weekly tests built: `seo-files.spec.ts` (every page has title/description, missi
 - Admin inbox: operator sees waitlist + contact; normal Admin/Owner gets 404.
 - Legal: a lawyer reviews all six pages; every [PLACEHOLDER] filled; subprocessor list matches the real cloud setup; version + change log bump on each edit.
 - Service worker: registers only under `/app`; marketing pages never served from the SW cache.
+
+## Week 8: tickets, milestones, My Day (Milestone 3)
+Weekly tests built: `TicketCompletenessTests` (hierarchy main, move edge with old key and status map, links + duplicate close, checklist + history, watchers, clone), `MilestonesTests` (progress main, missed edge), `MyDayPlanTests` (ranking main, bucket reset edge, reviews + mentions), `Week8AccessTests` in Smoke.Security (bulk edit skips tickets without permission; private to-dos invisible to manager, admin, owner), `EndpointWalkTests` covers every new route; specs `my-day.spec.ts`, `milestones.spec.ts`. Deferred:
+- Reverse links: every type shows its reverse on the other ticket; removing from either side removes both; link across projects the user can't see is refused.
+- Clone options: with/without sub-tasks × with/without attachments; clone of a sub-task / epic; "Copy of" title at 300 chars.
+- Milestone missed status: target date passes in the user's time zone (not UTC); Released/Done never show Missed; deleting a milestone clears tickets.
+- Bucket reset across a time-zone week boundary (Sunday 23:30 in UTC+5:30 vs UTC); pins survive the reset.
+- Bulk edit of 200 tickets (time, one activity entry each, 201 → 400); mixed projects with different statuses.
+- Move: epic with children, ticket with time entries, timers and comments; attachments stay in the old project's Drive (known gap); custom field values dropped.
+- My Day: drag between buckets and pinned reorder with mouse and keyboard; swipe actions on real iOS/Android; Review "Reviewed" clears only the reviewer flag; QA opens the ticket.
+- Visual + keyboard pass: ticket panel (watch, more menu, clone/move sections, checklist drag, links), Epic children, milestones list/detail, bulk bar, My Day buckets, light/dark, 390 px.

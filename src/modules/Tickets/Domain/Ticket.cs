@@ -12,6 +12,8 @@ public enum TicketType
     Bug,
     /// <summary>Part of another ticket.</summary>
     SubTask,
+    /// <summary>A large piece of work: stories, tasks and bugs sit under it (FR-4.1).</summary>
+    Epic,
 }
 
 public enum Priority
@@ -45,14 +47,14 @@ public sealed class Ticket : IOrgScoped
     /// <summary>Org (tenant) that owns this row.</summary>
     public Guid OrgId { get; set; }
     /// <summary>The project.</summary>
-    public Guid ProjectId { get; init; }
+    public Guid ProjectId { get; set; }
 
     /// <summary>Per project, from <see cref="TicketCounter"/>. Shown as KEY-Number.</summary>
-    public int Number { get; init; }
+    public int Number { get; set; }
 
     /// <summary>Story, task, bug and so on.</summary>
     public TicketType Type { get; set; }
-    /// <summary>Parent ticket, for sub-tasks.</summary>
+    /// <summary>Parent ticket: the story/task/bug of a sub-task, or the epic of a story/task/bug.</summary>
     public Guid? ParentId { get; set; }
     /// <summary>Short title.</summary>
     public required string Title { get; set; }
@@ -65,6 +67,9 @@ public sealed class Ticket : IOrgScoped
 
     /// <summary>The sprint it is planned in; null = backlog.</summary>
     public Guid? SprintId { get; set; }
+
+    /// <summary>The milestone or release it belongs to (FR-3.4).</summary>
+    public Guid? MilestoneId { get; set; }
 
     /// <summary>Order inside a board column and in the backlog (lower = higher up). New tickets get their number, so they go to the bottom.</summary>
     public double Rank { get; set; }

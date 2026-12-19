@@ -21,6 +21,7 @@ public static class FilesModule
         services.TryAddSingleton<IFileStore, AzureBlobFileStore>();
         services.AddHostedService<FileStorePreparer>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectFiles>();
+        services.AddOutboxHandler<Tickets.Domain.TicketCloned, CopyClonedLinks>();
         return services;
     }
 
@@ -30,6 +31,25 @@ public static class FilesModule
         config["Storage:ConnectionString"] is { Length: > 0 } cs
             ? new Azure.Storage.Blobs.BlobServiceClient(cs).Uri.GetLeftPart(UriPartial.Authority)
             : null;
+}
+
+internal sealed class CopyClonedLinks(FilesDbContext db) : IOutboxHandler<Tickets.Domain.TicketCloned>
+{
+    /// <summary>A clone "with attachments" links the same files (not copies), like attaching from the Drive (FR-17.3).</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (a replay finds the links already there).</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task HandleAsync(Tickets.Domain.TicketCloned message, Guid messageId, CancellationToken ct)
+    {
+        if (await db.Links.AnyAsync(l => l.TicketId == message.ToTicketId, ct))
+        {
+            return;
+        }
+
+        var links = await db.Links.Where(l => l.TicketId == message.FromTicketId && l.CommentId == null).ToListAsync(ct);
+        db.Links.AddRange(links.Select(l => new Domain.FileLink { FileId = l.FileId, ProjectId = l.ProjectId, TicketId = message.ToTicketId }));
+        await db.SaveChangesAsync(ct);
+    }
 }
 
 internal sealed class DeleteProjectFiles(FilesDbContext db, IFileStore store) : IOutboxHandler<ProjectDeleted>

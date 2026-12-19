@@ -23,6 +23,12 @@ public interface ITicketsApi
     /// <param name="ticketIds">The tickets.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<TicketRef>> GetManyAsync(IReadOnlyCollection<Guid> ticketIds, CancellationToken ct = default);
+
+    /// <summary>Adds the user as a watcher (no-op if they already watch). Comments calls it when someone comments (FR-4.6).</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task WatchAsync(Guid ticketId, Guid userId, CancellationToken ct = default);
 }
 
 internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
@@ -42,4 +48,10 @@ internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
         await db.Tickets.Where(t => ticketIds.Contains(t.Id))
             .Select(t => new TicketRef(t.Id, t.ProjectId, t.Number, t.Title, t.AssigneeUserId))
             .ToListAsync(ct);
+
+    /// <summary>Adds the watcher row.</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public Task WatchAsync(Guid ticketId, Guid userId, CancellationToken ct = default) => db.WatchAsync(ticketId, userId, ct);
 }

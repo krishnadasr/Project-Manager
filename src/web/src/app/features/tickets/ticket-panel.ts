@@ -1,4 +1,5 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -11,12 +12,14 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { Attachments } from '../drive/attachments';
 import { Attachment, DriveApi } from '../drive/drive.api';
+import { ProjectRow, ProjectsApi } from '../projects/projects.api';
+import { TicketChecklist, TicketLinks } from './ticket-extras';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { CustomFieldInputs } from './custom-fields';
 import { TimeLog } from '../time/time-log';
 import { RichText } from './rich-text';
 import { TicketComments } from './ticket-comments';
-import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from './tickets.api';
+import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLabel } from './tickets.api';
 
 /**
  * Canvas TicketPanel and Ticket (FR-4.2). Opens as a side panel (DIALOG_DATA.key) or as a full page (/tickets/:key).
@@ -25,7 +28,10 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 @Component({
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog],
+  imports: [
+    RouterLink, DatePipe, CdkMenu, CdkMenuItem, CdkMenuTrigger, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog,
+    TicketChecklist, TicketLinks,
+  ],
   styles: `
     :host { display: block; }
     .page { max-width: 900px; padding: 20px; }
@@ -39,7 +45,13 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
     .act { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
     h3 { font-size: 14px; margin: 6px 0; }
     .blocker.on { padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--block) 8%, transparent); }
-    .qa { padding: 12px; border-radius: 12px; background: var(--sub); }
+    .qa, .action { padding: 12px; border-radius: 12px; background: var(--sub); }
+    .bar { height: 6px; border-radius: 99px; background: var(--sub); overflow: hidden; margin: 4px 0 6px; }
+    .bar > span { display: block; height: 100%; background: var(--ok); }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+    .tabs button { all: unset; cursor: pointer; padding: 8px 12px; font-size: 14px; color: var(--mut); border-bottom: 2px solid transparent; }
+    .tabs button[aria-selected='true'] { color: var(--ink); border-color: var(--pri); font-weight: 600; }
+    .tabs button:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
     @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .page { padding: 12px; } }
   `,
   template: `
@@ -51,6 +63,22 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           }
           <span class="mut num">{{ t.key }} · {{ typeLabel(t.type) }}</span>
           <span class="grow"></span>
+          <button appButton="flat" type="button" [attr.aria-pressed]="!!t.watching" (click)="toggleWatch(t)">
+            <app-icon name="bell" [size]="16" />{{ t.watching ? 'Watching' : 'Watch' }}
+          </button>
+          @if (t.permissions.includes('ticket.create') || canEdit()) {
+            <button appButton="icon" type="button" aria-label="More actions" [cdkMenuTriggerFor]="more"><app-icon name="dots" /></button>
+            <ng-template #more>
+              <div cdkMenu class="menu">
+                @if (t.permissions.includes('ticket.create')) {
+                  <button cdkMenuItem class="menu-item" type="button" (click)="action.set('clone')">Clone…</button>
+                }
+                @if (canEdit() && t.type !== 'SubTask') {
+                  <button cdkMenuItem class="menu-item" type="button" (click)="openMove(t)">Move to another project…</button>
+                }
+              </div>
+            </ng-template>
+          }
           @if (ref) {
             <a appButton [routerLink]="['/app/tickets', t.key]" (click)="ref.close()"><app-icon name="expand" [size]="16" />Open full page</a>
             <button appButton="icon" type="button" aria-label="Close panel" (click)="ref.close()"><app-icon name="close" /></button>
@@ -60,6 +88,35 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
         </div>
         @if (t.isArchived) {
           <div class="notice">This project is archived; the ticket is read-only.</div>
+        }
+        @if (action() === 'clone') {
+          <section class="action stack" aria-label="Clone">
+            <b>Clone {{ t.key }}</b>
+            @if (t.type !== 'SubTask' && t.type !== 'Epic') {
+              <label class="check"><input type="checkbox" (change)="cloneSubs.set($any($event.target).checked)" />With sub-tasks</label>
+            }
+            <label class="check"><input type="checkbox" (change)="cloneFiles.set($any($event.target).checked)" />With attachments (same files, linked)</label>
+            <div class="row-wrap">
+              <button appButton="primary" type="button" (click)="cloneIt(t, cloneSubs(), cloneFiles())">Clone</button>
+              <button appButton="flat" type="button" (click)="action.set(null)">Cancel</button>
+            </div>
+          </section>
+        } @else if (action() === 'move') {
+          <section class="action stack" aria-label="Move">
+            <b>Move {{ t.key }}{{ t.subTasks.length && t.type !== 'Epic' ? ' and its sub-tasks' : '' }}</b>
+            <div class="mut small">It gets a new key; the old key keeps working. Sprint, milestone and custom fields stay behind; statuses map by category.</div>
+            <select appField #target aria-label="Target project">
+              @for (p of moveTargets(); track p.id) {
+                <option [value]="p.id">{{ p.name }} ({{ p.key }})</option>
+              } @empty {
+                <option value="" disabled>No other project you can add tickets to</option>
+              }
+            </select>
+            <div class="row-wrap">
+              <button appButton="primary" type="button" [disabled]="!moveTargets().length" (click)="moveIt(t, target.value)">Move</button>
+              <button appButton="flat" type="button" (click)="action.set(null)">Cancel</button>
+            </div>
+          </section>
         }
         <input appField class="title" aria-label="Title" [value]="t.title" [disabled]="!canEdit()" (change)="save({ title: $any($event.target).value })" maxlength="200" />
 
@@ -92,6 +149,31 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           <label class="label">Due date <input appField type="date" [value]="t.dueDate ?? ''" [disabled]="!canEdit()" (change)="save({ dueDate: $any($event.target).value || null })" /></label>
           <label class="label">Points <input appField type="number" min="0" step="0.5" [value]="t.points ?? ''" [disabled]="!canEdit()" (change)="save({ points: num($event) })" /></label>
           <label class="label">Hours <input appField type="number" min="0" step="0.25" [value]="t.hours ?? ''" [disabled]="!canEdit()" (change)="save({ hours: num($event) })" /></label>
+          <label class="label"
+            >Milestone
+            <select appField [disabled]="!canEdit()" (change)="save({ milestoneId: $any($event.target).value || null })">
+              <option value="" [selected]="!t.milestoneId">None</option>
+              @for (m of t.milestones ?? []; track m.id) {
+                <option [value]="m.id" [selected]="m.id === t.milestoneId">{{ m.name }}{{ m.type === 'Release' ? ' (release)' : '' }}</option>
+              }
+            </select>
+          </label>
+          @if (t.type === 'Story' || t.type === 'Task' || t.type === 'Bug') {
+            <label class="label"
+              >Epic
+              <select appField [disabled]="!canEdit()" (change)="save({ parentId: $any($event.target).value || null })">
+                <option value="" [selected]="!t.parent">None</option>
+                @if (t.parent; as par) {
+                  @if (!isEpic(par.id)) {
+                    <option [value]="par.id" selected>{{ par.key }} {{ par.title }}</option>
+                  }
+                }
+                @for (e of epics(); track e.id) {
+                  <option [value]="e.id" [selected]="e.id === t.parent?.id">{{ e.key }} {{ e.title }}</option>
+                }
+              </select>
+            </label>
+          }
         </div>
         <label class="label"
           >Labels
@@ -173,13 +255,21 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
         }
 
         @if (t.type !== 'SubTask') {
-          <section>
+          <section [attr.aria-label]="t.type === 'Epic' ? 'Epic children' : 'Sub-tasks'">
             <div class="row-wrap">
-              <h3 class="grow">Sub-tasks ({{ t.subTasks.length }})</h3>
+              <h3 class="grow">{{ t.type === 'Epic' ? 'Stories, tasks and bugs' : 'Sub-tasks' }} ({{ t.subTasks.length }})</h3>
               @if (t.permissions.includes('ticket.create')) {
-                <button appButton="flat" type="button" (click)="addSubTask(t)"><app-icon name="plus" [size]="16" />Add sub-task</button>
+                <button appButton="flat" type="button" (click)="addSubTask(t)"><app-icon name="plus" [size]="16" />{{ t.type === 'Epic' ? 'Add to epic' : 'Add sub-task' }}</button>
               }
             </div>
+            @if (t.progress; as pr) {
+              @if (pr.total) {
+                <div class="small mut">{{ pr.done }} of {{ pr.total }} done · {{ pr.donePoints }} of {{ pr.totalPoints }} pts</div>
+                <div class="bar" role="progressbar" aria-label="Children done" [attr.aria-valuenow]="pr.done" aria-valuemin="0" [attr.aria-valuemax]="pr.total">
+                  <span [style.width.%]="(100 * pr.done) / pr.total"></span>
+                </div>
+              }
+            }
             @for (s of t.subTasks; track s.id) {
               <div class="sub">
                 <a class="num" [routerLink]="['/app/tickets', s.key]" (click)="ref?.close()">{{ s.key }}</a>
@@ -191,6 +281,9 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
             }
           </section>
         }
+
+        <app-ticket-checklist [ticket]="t" [canEdit]="canEdit()" (changed)="load(t.key)" />
+        <app-ticket-links [ticket]="t" [canEdit]="canEdit()" (changed)="load(t.key)" (navigated)="ref?.close()" />
 
         <section aria-label="Attachments">
           <h3>Attachments ({{ ticketFiles().length }})</h3>
@@ -208,7 +301,12 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           <app-time-log [ticketId]="t.id" />
         </section>
 
+        <div class="tabs" role="tablist" aria-label="Comments and history">
+          <button type="button" role="tab" [attr.aria-selected]="tab() === 'comments'" (click)="tab.set('comments')">Comments</button>
+          <button type="button" role="tab" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">History</button>
+        </div>
         <app-ticket-comments
+          [hidden]="tab() !== 'comments'"
           [ticketId]="t.id"
           [projectId]="t.projectId"
           [people]="t.people"
@@ -218,8 +316,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           (filesChanged)="loadFiles(t)"
         />
 
-        <section aria-label="Activity">
-          <h3>Activity</h3>
+        <section aria-label="History" role="tabpanel" [hidden]="tab() !== 'history'">
           @for (a of activity(); track a.id) {
             <div class="act">
               <app-avatar [name]="a.actorName" [size]="24" />
@@ -236,7 +333,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
               </div>
             </div>
           } @empty {
-            <div class="mut small">No activity yet.</div>
+            <div class="mut small">No history yet.</div>
           }
         </section>
       } @else if (error()) {
@@ -287,6 +384,27 @@ export class TicketPanel {
   protected readonly activity = signal<Activity[]>([]);
   /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Comments or History tab. */
+  protected readonly tab = signal<'comments' | 'history'>('comments');
+  /** Open inline action: clone or move. */
+  protected readonly action = signal<'clone' | 'move' | null>(null);
+  /** Clone: with sub-tasks. */
+  protected readonly cloneSubs = signal(false);
+  /** Clone: with attachments. */
+  protected readonly cloneFiles = signal(false);
+  /** Projects the ticket can move to. */
+  protected readonly moveTargets = signal<ProjectRow[]>([]);
+  /** The project's epics (Epic field). */
+  protected readonly epics = signal<TicketRow[]>([]);
+  /**
+   * True when the id is one of the loaded epics.
+   * @param id Ticket id.
+   */
+  protected isEpic(id: string): boolean {
+    return this.epics().some((e) => e.id === id);
+  }
+  /** Projects API client. */
+  private readonly projectsApi = inject(ProjectsApi);
 
   /** True when the user has this permission on the ticket's project. */
   private readonly can = (p: string) => this.ticket()?.permissions.includes(p) ?? false;
@@ -414,13 +532,79 @@ export class TicketPanel {
   }
 
   /**
-   * Opens New sub-task under this ticket.
+   * Opens New sub-task under this ticket, or New ticket in this epic.
    * @param t The ticket.
    */
   protected addSubTask(t: Ticket): void {
+    const epic = t.type === 'Epic';
     this.overlays
-      .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: t.projectId, parent: { id: t.id, key: t.key } }, 'New sub-task')
+      .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: t.projectId, parent: { id: t.id, key: t.key, epic } }, epic ? 'New ticket in epic' : 'New sub-task')
       .closed.subscribe(() => void this.load(t.key));
+  }
+
+  /**
+   * Starts or stops watching.
+   * @param t The ticket.
+   */
+  protected async toggleWatch(t: Ticket): Promise<void> {
+    try {
+      await this.api.watch(t.id, !t.watching);
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+    await this.load(t.key);
+  }
+
+  /**
+   * Opens the Move form with the projects the user can add tickets to.
+   * @param t The ticket.
+   */
+  protected async openMove(t: Ticket): Promise<void> {
+    this.action.set('move');
+    const projects = await this.projectsApi.list();
+    this.moveTargets.set(projects.filter((p) => p.id !== t.projectId && !p.archivedAt && p.permissions.includes('ticket.create')));
+  }
+
+  /**
+   * Clones the ticket and opens the copy.
+   * @param t The ticket.
+   * @param subTasks Copy sub-tasks.
+   * @param attachments Link the same files.
+   */
+  protected async cloneIt(t: Ticket, subTasks: boolean, attachments: boolean): Promise<void> {
+    try {
+      const copy = await this.api.clone(t.id, subTasks, attachments);
+      this.toasts.show(`Cloned as ${copy.key}.`);
+      this.action.set(null);
+      await this.goTo(copy.key);
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /**
+   * Moves the ticket and opens it under its new key.
+   * @param t The ticket.
+   * @param projectId The target project.
+   */
+  protected async moveIt(t: Ticket, projectId: string): Promise<void> {
+    try {
+      const moved = await this.api.move(t.id, projectId);
+      this.toasts.show(`Moved: ${t.key} is now ${moved.key}.`);
+      this.action.set(null);
+      await this.goTo(moved.key);
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /**
+   * Shows another ticket: in place in the side panel, else by URL.
+   * @param key The ticket key.
+   */
+  private async goTo(key: string): Promise<void> {
+    if (this.ref) await this.load(key);
+    else await this.router.navigate(['/app/tickets', key]);
   }
 
   /**
@@ -439,10 +623,13 @@ export class TicketPanel {
    * Loads the ticket and its history.
    * @param key The ticket key.
    */
-  private async load(key: string): Promise<void> {
+  protected async load(key: string): Promise<void> {
     try {
       const t = await this.api.get(key);
       this.ticket.set(t);
+      if (t.permissions.includes('ticket.edit') && ['Story', 'Task', 'Bug'].includes(t.type) && !this.epics().length) {
+        void this.api.list(t.projectId).then((rows) => this.epics.set(rows.filter((r) => r.type === 'Epic')), () => undefined);
+      }
       this.activity.set(await this.api.activity(t.id));
       await this.loadFiles(t);
       if (!this.ref && t.key !== key) await this.router.navigate(['/app/tickets', t.key], { replaceUrl: true }); // old key → current key

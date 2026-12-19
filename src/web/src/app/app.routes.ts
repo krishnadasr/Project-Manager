@@ -39,7 +39,7 @@ export const routes: Routes = [
           { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
           { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
-          soon('releases', 'Releases'),
+          { path: 'releases', title: 'Milestones and releases', data: { page: 'milestones' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           soon('qa', 'QA'),
           { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           soon('workload', 'Workload'),

@@ -4,7 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { Status } from '../projects/projects.api';
 import type { CustomField, FieldValues } from './custom-fields';
 
-export type TicketType = 'Story' | 'Task' | 'Bug' | 'SubTask';
+export type TicketType = 'Story' | 'Task' | 'Bug' | 'SubTask' | 'Epic';
+export type LinkType = 'Relates' | 'Duplicates' | 'DuplicatedBy' | 'Blocks' | 'BlockedBy';
 export type Priority = 'Low' | 'Medium' | 'High' | 'Urgent';
 export type Severity = 'Minor' | 'Major' | 'Critical' | 'Blocker';
 
@@ -14,7 +15,21 @@ export const TYPES: { value: TicketType; label: string }[] = [
   { value: 'Task', label: 'Task' },
   { value: 'Bug', label: 'Bug' },
   { value: 'SubTask', label: 'Sub-task' },
+  { value: 'Epic', label: 'Epic' },
 ];
+/** Link types you can add, with the phrase shown for each side. */
+export const LINK_TYPES: { value: LinkType; label: string }[] = [
+  { value: 'Relates', label: 'relates to' },
+  { value: 'Duplicates', label: 'duplicates' },
+  { value: 'DuplicatedBy', label: 'is duplicated by' },
+  { value: 'Blocks', label: 'blocks' },
+  { value: 'BlockedBy', label: 'is blocked by' },
+];
+/**
+ * Phrase for a link type.
+ * @param t The link type.
+ */
+export const linkLabel = (t: LinkType) => LINK_TYPES.find((x) => x.value === t)?.label ?? t;
 /** Priority options, lowest first. */
 export const PRIORITIES: Priority[] = ['Low', 'Medium', 'High', 'Urgent'];
 /** Bug severity options, mildest first. */
@@ -46,6 +61,10 @@ export interface TicketRow {
   labels: string[];
   dueDate: string | null;
   parentId: string | null;
+  /** Milestone or release. */
+  milestoneId?: string | null;
+  /** Checklist progress; null when there is none. */
+  checklist?: { done: number; total: number } | null;
   blockedReason?: string | null;
   blockedAt?: string | null;
   /** Custom field values (field id → value). */
@@ -82,11 +101,39 @@ export interface Ticket {
   blockedAt: string | null;
   blockedBy: { id: string; key: string; title: string } | null;
   createdAt: string;
-  parent: { id: string; key: string; title: string } | null;
-  subTasks: { id: string; key: string; title: string; statusId: string; assigneeUserId: string | null }[];
+  parent: { id: string; key: string; title: string; type?: TicketType } | null;
+  /** Children: sub-tasks of a story/task/bug, or the stories, tasks and bugs of an epic. */
+  subTasks: { id: string; key: string; title: string; type?: TicketType; statusId: string; assigneeUserId: string | null }[];
+  /** Children done / total and their points. */
+  progress?: { done: number; total: number; donePoints: number; totalPoints: number };
+  milestoneId?: string | null;
+  milestones?: { id: string; name: string; type: 'Milestone' | 'Release' }[];
+  links?: TicketLink[];
+  checklist?: ChecklistItem[];
+  watching?: boolean;
+  watchers?: { userId: string; name: string | null; reviewer: boolean }[];
   statuses: Status[];
   people: Person[];
   permissions: string[];
+}
+
+export interface TicketLink {
+  id: string;
+  type: LinkType;
+  ticket: { id: string; key: string; title: string };
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+  rank: number;
+}
+
+/** Bulk edit result: how many changed, and which were skipped and why. */
+export interface BulkResult {
+  changed: number;
+  skipped: { id: string; key: string | null; reason: string }[];
 }
 
 export interface Activity {
@@ -147,6 +194,99 @@ export class TicketsApi {
    */
   activity(id: string): Promise<Activity[]> {
     return firstValueFrom(this.http.get<Activity[]>(`/api/tickets/${id}/activity`));
+  }
+  /**
+   * Links this ticket to another by key; the server adds the reverse side.
+   * @param id The ticket id.
+   * @param type How this ticket relates to the other.
+   * @param key The other ticket's key.
+   * @param closeDuplicate With "duplicates": close this ticket too.
+   */
+  addLink(id: string, type: LinkType, key: string, closeDuplicate = false): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/tickets/${id}/links`, { type, key, closeDuplicate }));
+  }
+  /**
+   * Removes a link (both sides).
+   * @param id The ticket id.
+   * @param linkId The link id.
+   */
+  removeLink(id: string, linkId: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/tickets/${id}/links/${linkId}`));
+  }
+  /**
+   * Adds a checklist item.
+   * @param id The ticket id.
+   * @param text The item.
+   */
+  addItem(id: string, text: string): Promise<ChecklistItem> {
+    return firstValueFrom(this.http.post<ChecklistItem>(`/api/tickets/${id}/checklist`, { text }));
+  }
+  /**
+   * Edits, ticks or reorders a checklist item.
+   * @param id The ticket id.
+   * @param itemId The item id.
+   * @param changes text, done and/or rank.
+   */
+  editItem(id: string, itemId: string, changes: Partial<Pick<ChecklistItem, 'text' | 'done' | 'rank'>>): Promise<unknown> {
+    return firstValueFrom(this.http.patch(`/api/tickets/${id}/checklist/${itemId}`, changes));
+  }
+  /**
+   * Deletes a checklist item.
+   * @param id The ticket id.
+   * @param itemId The item id.
+   */
+  removeItem(id: string, itemId: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/tickets/${id}/checklist/${itemId}`));
+  }
+  /**
+   * Starts or stops watching.
+   * @param id The ticket id.
+   * @param on True to watch.
+   */
+  watch(id: string, on: boolean): Promise<unknown> {
+    return firstValueFrom(on ? this.http.post(`/api/tickets/${id}/watch`, {}) : this.http.delete(`/api/tickets/${id}/watch`));
+  }
+  /**
+   * Adds a member as a watcher, or asks them to review.
+   * @param id The ticket id.
+   * @param userId The member.
+   * @param reviewer Ask them to review.
+   */
+  addWatcher(id: string, userId: string, reviewer: boolean): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/tickets/${id}/watchers`, { userId, reviewer }));
+  }
+  /**
+   * Removes a watcher or reviewer.
+   * @param id The ticket id.
+   * @param userId The member.
+   */
+  removeWatcher(id: string, userId: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/tickets/${id}/watchers/${userId}`));
+  }
+  /**
+   * Bulk edit: the server checks each ticket.
+   * @param ids Ticket ids.
+   * @param changes Fields to set.
+   */
+  bulk(ids: string[], changes: object): Promise<BulkResult> {
+    return firstValueFrom(this.http.post<BulkResult>('/api/tickets/bulk', { ids, changes }));
+  }
+  /**
+   * Clones a ticket in its project.
+   * @param id The ticket id.
+   * @param subTasks Copy its sub-tasks.
+   * @param attachments Link the same attachments.
+   */
+  clone(id: string, subTasks: boolean, attachments: boolean): Promise<{ id: string; key: string }> {
+    return firstValueFrom(this.http.post<{ id: string; key: string }>(`/api/tickets/${id}/clone`, { subTasks, attachments }));
+  }
+  /**
+   * Moves a ticket (and its sub-tasks) to another project.
+   * @param id The ticket id.
+   * @param projectId The target project.
+   */
+  move(id: string, projectId: string): Promise<{ id: string; key: string }> {
+    return firstValueFrom(this.http.post<{ id: string; key: string }>(`/api/tickets/${id}/move`, { projectId }));
   }
   /**
    * Open tickets per project.

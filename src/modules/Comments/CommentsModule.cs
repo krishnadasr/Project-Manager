@@ -18,8 +18,19 @@ public static class CommentsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<CommentsDbContext>());
         services.AddScoped<IPersonalData, Comments.Infrastructure.CommentsPersonalData>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectComments>();
+        services.AddOutboxHandler<Tickets.Domain.TicketsMoved, MoveTicketComments>();
         return services;
     }
+}
+
+internal sealed class MoveTicketComments(CommentsDbContext db) : IOutboxHandler<Tickets.Domain.TicketsMoved>
+{
+    /// <summary>Comments follow a ticket moved to another project (so deleting the old project keeps them).</summary>
+    /// <param name="message">The event payload.</param>
+    /// <param name="messageId">Outbox message id (a replay sets the same value).</param>
+    /// <param name="ct">Cancels the request.</param>
+    public Task HandleAsync(Tickets.Domain.TicketsMoved message, Guid messageId, CancellationToken ct) =>
+        db.Comments.Where(c => message.TicketIds.Contains(c.TicketId)).ExecuteUpdateAsync(s => s.SetProperty(c => c.ProjectId, message.ToProjectId), ct);
 }
 
 internal sealed class DeleteProjectComments(CommentsDbContext db) : IOutboxHandler<ProjectDeleted>

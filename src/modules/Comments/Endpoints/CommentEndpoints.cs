@@ -85,6 +85,7 @@ public static class CommentEndpoints
             comment.Body.Length > 140 ? comment.Body[..140] + "…" : comment.Body,
             comment.Mentions.Where(m => m != me.UserId).ToList(), comment.CreatedAt));
         await db.SaveChangesAsync(ct);
+        await tickets.WatchAsync(ticketId, me.UserId, ct); // commenting auto-watches (FR-4.6)
         return Results.Created($"/api/comments/{comment.Id}", View(comment, me.UserId));
     }
 

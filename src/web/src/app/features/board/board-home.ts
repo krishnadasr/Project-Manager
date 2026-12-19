@@ -4,7 +4,7 @@ import { Button } from '../../shared/ui/button';
 import { ProjectsApi } from '../projects/projects.api';
 import { LAST_PROJECT_KEY } from './project-board';
 
-/** Nav "Board", "Backlog" and "Drive": opens that page of the last project you looked at (else your first project). Route data `page` = "", "backlog" or "drive". */
+/** Nav "Board", "Backlog" and "Drive": opens that page of the last project you looked at (else your first project). Route data `page` = "", "backlog", "drive" or "milestones". */
 @Component({
   selector: 'app-board-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,10 +30,17 @@ export class BoardHome {
   /** Sub-page of the project to open ("" = board). */
   private readonly page: string = inject(ActivatedRoute).snapshot.data['page'] ?? '';
   /** Page title for the empty state. */
-  protected readonly title = this.page === 'backlog' ? 'Backlog and sprints' : this.page === 'drive' ? 'Drive' : 'Board';
+  protected readonly title =
+    this.page === 'backlog' ? 'Backlog and sprints' : this.page === 'drive' ? 'Drive' : this.page === 'milestones' ? 'Milestones and releases' : 'Board';
   /** One line on what the page is for. */
   protected readonly blurb =
-    this.page === 'backlog' ? 'The backlog plans a project’s sprints.' : this.page === 'drive' ? 'The Drive holds a project’s files.' : 'A board shows a project’s tickets by status.';
+    this.page === 'backlog'
+      ? 'The backlog plans a project’s sprints.'
+      : this.page === 'drive'
+        ? 'The Drive holds a project’s files.'
+        : this.page === 'milestones'
+          ? 'Milestones and releases group a project’s tickets toward a date.'
+          : 'A board shows a project’s tickets by status.';
 
   /** Opens the last-used project's board, else the first; shows the empty state if none. */
   constructor() {

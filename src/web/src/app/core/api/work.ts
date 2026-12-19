@@ -17,12 +17,43 @@ export interface WorkItem {
   blockedAt: string | null;
 }
 
+export type Bucket = 'Today' | 'ThisWeek' | 'Later';
+export type DayKind = 'Ticket' | 'Review' | 'Qa' | 'Mention' | 'Todo';
+
+/** One row of the combined My Day list (FR-9), ranked by the server. */
+export interface DayItem {
+  kind: DayKind;
+  /** Ticket, notification or to-do id; pins and buckets are saved against it. */
+  id: string;
+  ticketId: string | null;
+  key: string | null;
+  title: string;
+  projectName: string | null;
+  status: string | null;
+  priority: WorkItem['priority'];
+  dueDate: string | null;
+  points: number | null;
+  blockedReason: string | null;
+  blockedAt: string | null;
+  /** Mention: who wrote it and an excerpt. */
+  text: string | null;
+  /** The ticket project's first Done status. */
+  doneStatusId: string | null;
+  bucket: Bucket;
+  pinned: boolean;
+  order: number | null;
+}
+
 export interface MyDay {
   blocked: WorkItem[];
   due: WorkItem[];
   inReview: WorkItem[];
   readyForQa: WorkItem[];
   open: WorkItem[];
+  /** FR-9: assigned, reviews, QA, unread mentions and private to-dos, ranked, with buckets and pins. */
+  items: DayItem[];
+  /** Monday of this week (buckets reset after it). */
+  weekStart: string;
 }
 
 export interface Pulse {
@@ -49,6 +80,41 @@ export class WorkApi {
   /** Loads My Day for the signed-in user. */
   myDay(): Promise<MyDay> {
     return firstValueFrom(this.http.get<MyDay>('/api/my-day', { params: { today: localToday() } }));
+  }
+
+  /**
+   * Saves a pin, order or bucket for one item (bucket applies to this week).
+   * @param itemId Ticket, notification or to-do id.
+   * @param plan pinned, order and/or bucket.
+   */
+  plan(itemId: string, plan: { pinned?: boolean; order?: number; bucket?: Bucket }): Promise<unknown> {
+    return firstValueFrom(this.http.put(`/api/my-day/items/${itemId}`, plan, { params: { today: localToday() } }));
+  }
+
+  /**
+   * Adds a private to-do (only you see it).
+   * @param title What to do.
+   * @param dueDate Due date (yyyy-mm-dd) or null.
+   */
+  addTodo(title: string, dueDate: string | null): Promise<{ id: string }> {
+    return firstValueFrom(this.http.post<{ id: string }>('/api/todos', { title, dueDate }));
+  }
+
+  /**
+   * Changes a to-do: title, dueDate or done.
+   * @param id The to-do.
+   * @param changes Fields to change.
+   */
+  updateTodo(id: string, changes: { title?: string; dueDate?: string | null; done?: boolean }): Promise<unknown> {
+    return firstValueFrom(this.http.patch(`/api/todos/${id}`, changes));
+  }
+
+  /**
+   * Marks a mention notification read.
+   * @param id The notification.
+   */
+  mentionRead(id: string): Promise<unknown> {
+    return firstValueFrom(this.http.post(`/api/notifications/${id}/read`, {}));
   }
 
   /** Loads the Pulse strip counts. */

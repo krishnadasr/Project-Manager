@@ -171,6 +171,8 @@ app.MapOrgEndpoints();
 app.MapProjectEndpoints();
 app.MapCustomFieldEndpoints();
 app.MapTicketEndpoints();
+app.MapTicketWorkEndpoints();
+app.MapMilestoneEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
 app.MapTimeEndpoints();
