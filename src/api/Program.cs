@@ -143,6 +143,7 @@ app.MapGet("/api/health/ready", async (AccountsDbContext db, CancellationToken c
 app.MapAuthEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
+app.MapCustomFieldEndpoints();
 app.MapTicketEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();

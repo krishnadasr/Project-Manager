@@ -61,6 +61,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.HasIndex(x => x.ParentId);
             e.HasIndex(x => x.AssigneeUserId);
             e.HasIndex(x => new { x.ProjectId, x.SprintId });
+            e.Property(x => x.Fields).HasColumnType("jsonb");
+            e.HasIndex(x => x.Fields).HasMethod("gin");
         });
         modelBuilder.Entity<Sprint>(e =>
         {

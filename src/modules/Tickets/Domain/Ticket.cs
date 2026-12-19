@@ -102,6 +102,9 @@ public sealed class Ticket : IOrgScoped
     /// <summary>When it was blocked.</summary>
     public DateTimeOffset? BlockedAt { get; set; }
 
+    /// <summary>Custom field values as JSON (field id → value), JSONB with a GIN index; null when none (FR-3.6).</summary>
+    public string? Fields { get; set; }
+
     /// <summary>Who created it.</summary>
     public Guid ReporterUserId { get; init; }
     /// <summary>When it was created.</summary>

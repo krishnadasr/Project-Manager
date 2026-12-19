@@ -47,6 +47,15 @@ public sealed record SprintRules(
     public DateOnly Today => Project.TodayIn(TimeZone);
 }
 
+/// <summary>A live custom field (FR-3.6).</summary>
+/// <param name="Id">Field id (the key of its value on tickets).</param>
+/// <param name="Name">Label.</param>
+/// <param name="Type">Kind of value.</param>
+/// <param name="Required">Must be filled on create.</param>
+/// <param name="AppliesTo">Ticket types; empty = all.</param>
+/// <param name="Options">Choices for selects.</param>
+public sealed record CustomFieldInfo(Guid Id, string Name, CustomFieldType Type, bool Required, IReadOnlyList<string> AppliesTo, IReadOnlyList<string> Options);
+
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
 public interface IProjectsApi
 {
@@ -73,6 +82,11 @@ public interface IProjectsApi
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<SprintRules> GetSprintRulesAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>Live custom fields in order (deleted ones are hidden).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<CustomFieldInfo>> GetCustomFieldsAsync(Guid projectId, CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
@@ -156,6 +170,13 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
             p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone);
     }
+
+    /// <summary>Live custom fields in order.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<IReadOnlyList<CustomFieldInfo>> GetCustomFieldsAsync(Guid projectId, CancellationToken ct = default) =>
+        await db.CustomFields.Where(f => f.ProjectId == projectId && f.DeletedAt == null).OrderBy(f => f.Position)
+            .Select(f => new CustomFieldInfo(f.Id, f.Name, f.Type, f.Required, f.AppliesTo, f.Options)).ToListAsync(ct);
 
     /// <summary>True for 2–10 capitals/digits starting with a letter.</summary>
     /// <param name="key">Key to check.</param>

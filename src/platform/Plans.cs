@@ -14,6 +14,10 @@ public static class Plans
     /// <param name="plan">The org's plan name.</param>
     public static long StorageQuotaBytes(string plan) => (plan == Free ? 2L : 50L) * 1024 * 1024 * 1024;
 
+    /// <summary>Most custom fields per project (FR-3.6: Free 3, confirmed). Null = unlimited (Pro, Business).</summary>
+    /// <param name="plan">The org's plan name.</param>
+    public static int? MaxCustomFields(string plan) => plan == Free ? 3 : null;
+
     /// <summary>Largest single file (week-4 plan: 25 MB).</summary>
     public const long MaxFileBytes = 25L * 1024 * 1024;
 }

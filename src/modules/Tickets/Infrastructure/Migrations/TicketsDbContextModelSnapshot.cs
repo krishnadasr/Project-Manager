@@ -293,6 +293,10 @@ namespace Tickets.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("expected");
 
+                    b.Property<string>("Fields")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fields");
+
                     b.Property<decimal?>("Hours")
                         .HasPrecision(7, 2)
                         .HasColumnType("numeric(7,2)")
@@ -375,6 +379,10 @@ namespace Tickets.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssigneeUserId");
+
+                    b.HasIndex("Fields");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Fields"), "gin");
 
                     b.HasIndex("OrgId");
 
