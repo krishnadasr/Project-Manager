@@ -34,5 +34,10 @@ export const LEGAL_HISTORY: Record<string, LegalVersion[]> = {
   dpa: [{ version: '0.1', date: '2026-12-19', change: 'Summary page; full DPA available on request.' }],
 };
 
+/** LEGAL keys still [PLACEHOLDER]; the build lists them and the draft banner stays while any remain. */
+export const LEGAL_PLACEHOLDERS = Object.entries(LEGAL)
+  .filter(([, v]) => v === PLACEHOLDER)
+  .map(([k]) => k);
+
 /** Version a new user accepts at sign-up. */
 export const TERMS_VERSION = LEGAL_HISTORY['terms'][0].version;

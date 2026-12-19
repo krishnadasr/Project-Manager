@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 import { FEATURES } from './features';
-import { Site } from './site';
 
 const legal = ['privacy', 'terms', 'cookies', 'acceptable-use', 'subprocessors', 'dpa'];
 
@@ -8,7 +7,8 @@ const legal = ['privacy', 'terms', 'cookies', 'acceptable-use', 'subprocessors',
 export const MARKETING_ROUTES: Routes = [
   {
     path: '',
-    component: Site,
+    // Lazy so marketing, consent and GA code stay out of the app's initial bundle.
+    loadComponent: () => import('./site').then((m) => m.Site),
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./home').then((m) => m.Home) },
       { path: 'features', loadComponent: () => import('./feature-pages').then((m) => m.FeaturesIndex) },

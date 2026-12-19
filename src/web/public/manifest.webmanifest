@@ -1,6 +1,7 @@
 {
   "name": "[BRAND]",
   "short_name": "[BRAND]",
+  "id": "/",
   "display": "standalone",
   "scope": "/app/",
   "start_url": "/app/",

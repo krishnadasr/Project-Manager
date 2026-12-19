@@ -12,6 +12,12 @@ app-site { position: relative; display: flex; flex-direction: column; min-height
 .mk-foot { padding: 32px 40px; border-top: 1px solid var(--line); background: var(--sub); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; font-size: 13px; }
 .mk-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .mk-copy { grid-column: 1 / -1; }
+.mk-menu-btn { display: none; }
+.mk-head .mk-sheet { position: absolute; left: 12px; right: 12px; top: calc(100% + 6px); z-index: 50; display: flex; flex-direction: column; gap: 4px; padding: 12px; }
+.mk-sheet > a:not([appButton]) { color: var(--ink); text-decoration: none; padding: 10px 8px; border-radius: 10px; font-size: 15px; }
+.mk-sheet > a:not([appButton]):hover { background: var(--sub); }
+.mk-sheet > a[appButton] { justify-content: center; margin-top: 4px; }
+@media (min-width: 821px) { .mk-sheet { display: none; } }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--link); cursor: pointer; text-align: left; }
 .linkish:hover { text-decoration: underline; }
 .skip:focus { position: fixed; left: 12px; top: 12px; width: auto; height: auto; clip: auto; padding: 8px 12px; z-index: 60; background: var(--card); border-radius: 10px; }
@@ -41,7 +47,9 @@ app-site { position: relative; display: flex; flex-direction: column; min-height
 
 @media (max-width: 820px) {
   .mk-head { padding: 12px 16px; }
-  .mk-nav { order: 3; flex-basis: 100%; }
+  .mk-menu-btn { display: inline-flex; }
+  .mk-nav, .mk-wide { display: none; }
+  .mk-head { flex-wrap: nowrap; justify-content: space-between; }
   .mk-main { padding: 24px 16px; gap: 22px; }
   .mk-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 24px 16px; }
   .mk-hero { padding: 8px 0; }

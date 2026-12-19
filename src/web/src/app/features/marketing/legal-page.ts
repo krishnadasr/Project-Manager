@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LEGAL, LEGAL_HISTORY } from './legal.config';
+import { LEGAL, LEGAL_HISTORY, LEGAL_PLACEHOLDERS } from './legal.config';
 import { legalDoc } from './legal-docs';
 
 /** /legal/:doc (canvas MktLegal): contents on the left, text on the right, version and change log, draft banner until reviewed. */
@@ -71,6 +71,6 @@ export class LegalPage {
   protected readonly history = computed(() => LEGAL_HISTORY[this.doc()] ?? []);
   /** Current version. */
   protected readonly current = computed(() => this.history()[0]);
-  /** False until the legal check: shows the draft banner. */
-  protected readonly reviewed = LEGAL.reviewed;
+  /** False until the legal check and while any [PLACEHOLDER] remains: shows the draft banner. */
+  protected readonly reviewed = LEGAL.reviewed && LEGAL_PLACEHOLDERS.length === 0;
 }
