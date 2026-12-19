@@ -59,12 +59,18 @@ if (builder.Configuration["DataProtection:CertificatePfx"] is { Length: > 0 } pf
 
 // Sign-in/sign-up requests allowed per client per minute.
 var authLimit = builder.Configuration.GetValue("RateLimits:Auth:PermitPerMinute", 10);
+// Public form posts allowed per client per minute.
+var publicLimit = builder.Configuration.GetValue("RateLimits:Public:PermitPerMinute", 5);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(AuthEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authLimit, Window = TimeSpan.FromMinutes(1) }));
+    // Public marketing forms (waitlist, contact): no captcha, so a tight per-client limit.
+    o.AddPolicy(PublicEndpoints.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = publicLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
@@ -112,6 +118,25 @@ app.Use((ctx, next) =>
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// Week 7: the app moved under /app. Old app URLs answer 301 to their new place (beta links and emails keep working);
+// app pages are never indexed.
+app.Use((ctx, next) =>
+{
+    if (LegacyAppPath(ctx.Request.Path))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+        ctx.Response.Headers.Location = $"/app{ctx.Request.Path}{ctx.Request.QueryString}";
+        return Task.CompletedTask;
+    }
+
+    if (ctx.Request.Path.StartsWithSegments("/app"))
+    {
+        ctx.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+    }
+
+    return next(ctx);
+});
+
 // CSRF: the auth cookie is SameSite=Lax, and every state-changing /api call must carry a custom header,
 // which a cross-site form or script cannot add without a CORS preflight (no CORS is enabled).
 app.Use(async (ctx, next) =>
@@ -141,6 +166,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Na
 app.MapGet("/api/health/ready", async (AccountsDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.Problem(statusCode: 503, title: "Database unavailable."));
 app.MapAuthEndpoints();
+app.MapPublicEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
 app.MapCustomFieldEndpoints();
@@ -153,15 +179,39 @@ app.MapNotificationEndpoints();
 app.MapDriveEndpoints();
 
 // Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
+// Public paths serve their prerendered page (wwwroot/<path>/index.html) or the prerendered 404 with status 404;
+// /app/** falls back to the client-rendered shell (index.csr.html).
 if (spaHeaders is not null)
 {
+    var webRoot = app.Environment.WebRootPath;
+    app.Use(async (ctx, next) =>
+    {
+        var path = ctx.Request.Path.Value ?? "/";
+        if ((HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)) && !Path.HasExtension(path)
+            && !ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/app"))
+        {
+            var page = PrerenderedPage(webRoot, path);
+            if (page is null)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                ctx.Response.ContentType = "text/html; charset=utf-8";
+                ctx.Response.Headers.CacheControl = "no-cache";
+                await ctx.Response.SendFileAsync(Path.Combine(webRoot, "404", "index.html"));
+                return;
+            }
+
+            ctx.Request.Path = page;
+        }
+
+        await next(ctx);
+    });
     app.UseStaticFiles(new StaticFileOptions
     {
         OnPrepareResponse = c => c.Context.Response.Headers.CacheControl =
             c.File.Name is "index.html" or "ngsw.json" or "ngsw-worker.js" or "safety-worker.js" or "worker-basic.min.js" || !(c.File.Name.EndsWith(".js") || c.File.Name.EndsWith(".css"))
                 ? "no-cache" : "public, max-age=31536000, immutable",
     });
-    app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
+    app.MapFallbackToFile("index.csr.html", new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
     app.MapFallback("/api/{**rest}", () => Results.Problem(statusCode: 404, title: "Not found."));
 }
 
@@ -169,6 +219,34 @@ await app.RunAsync();
 
 public partial class Program
 {
+    /// <summary>First path segments of app pages before they moved under /app (week 7).</summary>
+    private static readonly HashSet<string> LegacyAppSegments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "my-day", "dashboard", "projects", "tickets", "board", "backlog", "releases", "qa", "drive", "workload", "timesheet",
+        "settings", "profile", "admin", "notifications", "more", "search", "dev",
+        "sign-in", "sign-up", "verify-email", "forgot-password", "reset-password", "accept-invite",
+    };
+
+    /// <summary>True for an old app URL (e.g. /board/123) that now lives under /app.</summary>
+    /// <param name="path">Request path.</param>
+    public static bool LegacyAppPath(PathString path) =>
+        path.Value is { Length: > 1 } p && LegacyAppSegments.Contains(p.Split('/', 3)[1]);
+
+    /// <summary>The prerendered file for a public path ("/pricing" → "/pricing/index.html"), or null when there is none.</summary>
+    /// <param name="webRoot">wwwroot.</param>
+    /// <param name="path">Request path without a file extension.</param>
+    public static string? PrerenderedPage(string webRoot, string path)
+    {
+        var rel = path.Trim('/');
+        if (rel.Contains("..") || rel.Contains('\\'))
+        {
+            return null;
+        }
+
+        var file = rel.Length == 0 ? "index.html" : $"{rel}/index.html";
+        return File.Exists(Path.Combine(webRoot, file)) ? $"/{file}" : null;
+    }
+
     /// <summary>The SPA's global headers from wwwroot/staticwebapp.config.json; null when the SPA is not bundled (dev, tests).</summary>
     /// <param name="webRoot">The host's wwwroot path (may be null).</param>
     /// <param name="storageOrigin">Blob endpoint origin that replaces {storage} in the CSP (dropped when null).</param>

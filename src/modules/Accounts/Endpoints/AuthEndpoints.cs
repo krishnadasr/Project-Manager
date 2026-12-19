@@ -39,7 +39,8 @@ public sealed record ResetRequest(string Email, string Token, string Password);
 /// <summary>Accept-invite form.</summary>
 /// <param name="Name">Display name (new accounts only).</param>
 /// <param name="Password">Password.</param>
-public sealed record AcceptInviteRequest(string? Name, string Password);
+/// <param name="AcceptTerms">Ticked the terms box (needed when the invite creates a new account).</param>
+public sealed record AcceptInviteRequest(string? Name, string Password, bool AcceptTerms = false);
 
 public static class AuthEndpoints
 {
@@ -123,7 +124,11 @@ public static class AuthEndpoints
             return Results.Problem(statusCode: 409, type: "email-taken", title: "This email is already registered. Sign in instead?");
         }
 
-        var user = new AppUser { Id = Guid.CreateVersion7(), UserName = address, Email = address, DisplayName = req.Name.Trim() };
+        var user = new AppUser
+        {
+            Id = Guid.CreateVersion7(), UserName = address, Email = address, DisplayName = req.Name.Trim(),
+            TermsVersion = Legal.TermsVersion, TermsAcceptedAt = DateTimeOffset.UtcNow,
+        };
         var created = await users.CreateAsync(user, req.Password);
         if (!created.Succeeded)
         {
@@ -216,7 +221,7 @@ public static class AuthEndpoints
         if (IsEmail(req.Email) && await users.FindByEmailAsync(req.Email.Trim()) is { EmailConfirmed: true } user)
         {
             var token = await users.GeneratePasswordResetTokenAsync(user);
-            var link = $"{AppUrls.Base(config)}/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
+            var link = $"{AppUrls.Base(config)}/app/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
             await email.SendAsync(user.Email!, $"Reset your {Brand.Name} password",
                 $"Reset your password: {link}\n\nThe link works for 30 minutes. If you didn't ask for this, ignore this email.", ct);
         }
@@ -319,8 +324,17 @@ public static class AuthEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Enter your name."] });
             }
 
+            if (!req.AcceptTerms)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["acceptTerms"] = ["Please accept the Terms and Privacy Policy."] });
+            }
+
             // The invite link proves the address, so the account starts verified.
-            user = new AppUser { Id = Guid.CreateVersion7(), UserName = invite.Email, Email = invite.Email, EmailConfirmed = true, DisplayName = req.Name.Trim() };
+            user = new AppUser
+            {
+                Id = Guid.CreateVersion7(), UserName = invite.Email, Email = invite.Email, EmailConfirmed = true, DisplayName = req.Name.Trim(),
+                TermsVersion = Legal.TermsVersion, TermsAcceptedAt = DateTimeOffset.UtcNow,
+            };
             var created = await users.CreateAsync(user, req.Password);
             if (!created.Succeeded)
             {
@@ -360,7 +374,7 @@ public static class AuthEndpoints
     private static async Task SendVerificationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
-        var link = $"{AppUrls.Base(config)}/verify-email?userId={user.Id}&token={Uri.EscapeDataString(token)}";
+        var link = $"{AppUrls.Base(config)}/app/verify-email?userId={user.Id}&token={Uri.EscapeDataString(token)}";
         await email.SendAsync(user.Email!, $"Verify your email for {Brand.Name}",
             $"Hi {user.DisplayName},\n\nConfirm your email to finish creating your workspace: {link}\n\nThe link works for 24 hours.", ct);
     }

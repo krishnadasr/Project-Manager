@@ -18,6 +18,7 @@ public static class ProjectsModule
             n => n.MigrationsHistoryTable("__ef_migrations", ProjectsDbContext.SchemaName)));
         // Lets hosts (migrations, outbox worker) loop over every module's context.
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<ProjectsDbContext>());
+        services.AddScoped<IPersonalData, Projects.Infrastructure.ProjectsPersonalData>();
         services.AddScoped<ProjectsService>();
         services.AddScoped<IProjectAccess>(sp => sp.GetRequiredService<ProjectsService>());
         services.AddScoped<IProjectsApi>(sp => sp.GetRequiredService<ProjectsService>());

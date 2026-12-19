@@ -21,6 +21,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
     [
         "/api/auth/", "/api/invites/{token}", "/api/health",
         "/api/notifications/{id:guid}/read", // per-user row; another user's id changes nothing (NotificationsTests)
+        "/api/public/", "/api/me/", "/api/admin/inbox", // visitor forms, the user's own data, operator inbox (PersonalDataTests, MarketingFormsTests)
     ];
 
     /// <summary>Writes a project Viewer may do: their own star.</summary>

@@ -16,6 +16,7 @@ public static class CommentsModule
         services.AddDbContext<CommentsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", CommentsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<CommentsDbContext>());
+        services.AddScoped<IPersonalData, Comments.Infrastructure.CommentsPersonalData>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectComments>();
         return services;
     }

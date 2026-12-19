@@ -58,6 +58,12 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Password = "correct horse battery";
 
+    /// <summary>Product operator (Admin:Emails): sees the waitlist and contact inbox.</summary>
+    public const string OperatorEmail = "operator@ops.test";
+
+    /// <summary>Receives contact-form emails (Marketing:OwnerEmail).</summary>
+    public const string OwnerEmail = "owner@ops.test";
+
     private readonly string _cs = TestDb.NewConnectionString();
 
     public CapturedEmails Emails { get; } = new();
@@ -70,6 +76,9 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Db", _cs);
         builder.UseSetting("RateLimits:Auth:PermitPerMinute", "100000");
+        builder.UseSetting("RateLimits:Public:PermitPerMinute", "100000");
+        builder.UseSetting("Admin:Emails", OperatorEmail);
+        builder.UseSetting("Marketing:OwnerEmail", OwnerEmail);
         builder.ConfigureTestServices(s =>
         {
             s.AddSingleton<IEmailSender>(Emails);
@@ -121,7 +130,7 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         var client = Client();
         var token = Emails.LastLink(email)["token"];
-        var accept = await client.PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name, password = Password });
+        var accept = await client.PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name, password = Password, acceptTerms = true });
         Assert.Equal(HttpStatusCode.NoContent, accept.StatusCode);
         await DrainOutboxAsync();
         return client;

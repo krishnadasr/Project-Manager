@@ -58,6 +58,11 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<Guid?> GetDefaultOrgIdAsync(Guid userId, Guid? preferredOrgId, CancellationToken ct = default);
 
+    /// <summary>True when the user is the only Owner of some org (they must hand it over before deleting their account).</summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<bool> IsSoleOwnerAsync(Guid userId, CancellationToken ct = default);
+
     /// <summary>Name of the current org.</summary>
     /// <param name="ct">Cancels the request.</param>
     Task<string?> GetOrgNameAsync(CancellationToken ct = default);

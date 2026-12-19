@@ -17,6 +17,7 @@ public static class FilesModule
         services.AddDbContext<FilesDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", FilesDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<FilesDbContext>());
+        services.AddScoped<IPersonalData, Files.Infrastructure.FilesPersonalData>();
         services.TryAddSingleton<IFileStore, AzureBlobFileStore>();
         services.AddHostedService<FileStorePreparer>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectFiles>();
