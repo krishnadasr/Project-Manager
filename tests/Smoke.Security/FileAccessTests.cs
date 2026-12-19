@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -40,5 +41,49 @@ public sealed class FileAccessTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync($"/api/projects/{projectId}/drive/uploads", new { name = "a.png", size = 10 })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync($"/api/projects/{projectId}/drive/folders", new { name = "Mine" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync($"/api/projects/{projectId}/drive")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Team_Lead_deletes_a_Developer_file_but_a_Developer_gets_403_on_someone_else_file()
+    {
+        var owner = await app.SignUpAsync("Ola Fd", "ola@fd.dev", "Files Delete");
+        var projectId = await TestApp.CreateProjectAsync(owner, "Deletes", "DL");
+        var lead = await app.InviteAndJoinAsync(owner, "Lea Lead", "lea@fd.dev", OrgRole.Member);
+        var dev = await app.InviteAndJoinAsync(owner, "Dev One", "dev1@fd.dev", OrgRole.Member);
+        var dev2 = await app.InviteAndJoinAsync(owner, "Dev Two", "dev2@fd.dev", OrgRole.Member);
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "lea@fd.dev", role = "TeamLead" });
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "dev1@fd.dev", role = "Developer" });
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "dev2@fd.dev", role = "Developer" });
+        var first = await UploadAsync(dev, projectId, "one.pdf");
+        var second = await UploadAsync(dev, projectId, "two.pdf");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev2.DeleteAsync($"/api/projects/{projectId}/drive/files/{first}?confirm=true")).StatusCode);
+        Assert.True((await lead.DeleteAsync($"/api/projects/{projectId}/drive/files/{second}?confirm=true")).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public void Spa_CSP_allows_only_the_configured_storage_host()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        File.WriteAllText(Path.Combine(dir, "staticwebapp.config.json"),
+            """{"globalHeaders":{"Content-Security-Policy":"img-src 'self' data: {storage}; connect-src 'self' {storage}"}}""");
+
+        Assert.Equal("img-src 'self' data: https://acct.blob.core.windows.net; connect-src 'self' https://acct.blob.core.windows.net",
+            Program.SpaHeaders(dir, "https://acct.blob.core.windows.net")!["Content-Security-Policy"]);
+        Assert.Equal("img-src 'self' data:; connect-src 'self'", Program.SpaHeaders(dir, null)!["Content-Security-Policy"]);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Storage:ConnectionString"] = "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=a2V5;EndpointSuffix=core.windows.net",
+        }).Build();
+        Assert.Equal("https://acct.blob.core.windows.net", Files.FilesModule.StorageOrigin(config));
+    }
+
+    private async Task<Guid> UploadAsync(HttpClient client, Guid projectId, string name)
+    {
+        var upload = await (await client.PostAsJsonAsync($"/api/projects/{projectId}/drive/uploads", new { name, size = 1000 })).Content.ReadFromJsonAsync<JsonElement>();
+        app.Blobs.Put(new Uri(upload.GetProperty("uploadUrl").GetString()!), 1000);
+        var fileId = upload.GetProperty("fileId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/projects/{projectId}/drive/files/{fileId}/confirm", null)).StatusCode);
+        return fileId;
     }
 }

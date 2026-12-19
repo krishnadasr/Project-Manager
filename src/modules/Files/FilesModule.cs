@@ -22,6 +22,13 @@ public static class FilesModule
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectFiles>();
         return services;
     }
+
+    /// <summary>Origin of the blob endpoint from Storage:ConnectionString (e.g. https://acct.blob.core.windows.net), for the CSP; null when not set.</summary>
+    /// <param name="config">App configuration.</param>
+    public static string? StorageOrigin(Microsoft.Extensions.Configuration.IConfiguration config) =>
+        config["Storage:ConnectionString"] is { Length: > 0 } cs
+            ? new Azure.Storage.Blobs.BlobServiceClient(cs).Uri.GetLeftPart(UriPartial.Authority)
+            : null;
 }
 
 internal sealed class DeleteProjectFiles(FilesDbContext db, IFileStore store) : IOutboxHandler<ProjectDeleted>

@@ -86,7 +86,7 @@ if (!app.Environment.IsDevelopment()) app.UseHsts();
 
 // The SPA's headers (CSP with the inline-script hashes) come from the same staticwebapp.config.json the build checks,
 // when the image ships the SPA in wwwroot. API responses keep the strict JSON-only policy.
-var spaHeaders = SpaHeaders(app.Environment.WebRootPath);
+var spaHeaders = SpaHeaders(app.Environment.WebRootPath, FilesModule.StorageOrigin(app.Configuration));
 app.Use((ctx, next) =>
 {
     var h = ctx.Response.Headers;
@@ -168,7 +168,8 @@ public partial class Program
 {
     /// <summary>The SPA's global headers from wwwroot/staticwebapp.config.json; null when the SPA is not bundled (dev, tests).</summary>
     /// <param name="webRoot">The host's wwwroot path (may be null).</param>
-    private static Dictionary<string, string>? SpaHeaders(string? webRoot)
+    /// <param name="storageOrigin">Blob endpoint origin that replaces {storage} in the CSP (dropped when null).</param>
+    public static Dictionary<string, string>? SpaHeaders(string? webRoot, string? storageOrigin)
     {
         var path = webRoot is null ? null : Path.Combine(webRoot, "staticwebapp.config.json");
         if (path is null || !File.Exists(path))
@@ -177,7 +178,8 @@ public partial class Program
         }
 
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        return doc.RootElement.GetProperty("globalHeaders").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+        return doc.RootElement.GetProperty("globalHeaders").EnumerateObject().ToDictionary(
+            p => p.Name, p => p.Value.GetString()!.Replace(" {storage}", storageOrigin is null ? "" : " " + storageOrigin));
     }
 
     /// <summary>Applies every module's migrations (dev startup, tests, and cloud when Database:MigrateOnStartup is on).</summary>
