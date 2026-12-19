@@ -67,7 +67,7 @@ Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no i
 - [ ] Two real devices: iPhone Safari, Android Chrome (390 px screens, bell updates live).
 
 ## 3. Owner actions (blocking go-live)
-1. **Email provider (blocker).** The only email sender today writes to the log. Without a provider, nobody can verify their email or get invites. Pick one (Azure Communication Services or Postmark) and add its key to Key Vault. Wiring it in is about half a day once chosen.
+1. **Email provider (blocker).** An SMTP sender is built in (`SmtpEmailSender`, on when `Email__Smtp__Host` is set); pick a provider and set its settings, see `docs/DEPLOY-AZURE.md` 5.12. Without it, emails only go to the log.
 2. **Azure resources and secrets** (updated week 3, $0 shape): PostgreSQL B1MS, one Container App (min 0 / max 1), Log Analytics capped at 0.1 GB/day, Container Apps secrets as in §2, a GHCR read token. Add repo secret `AZURE_CREDENTIALS` and variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED`.
 3. **Approve or decline new packages:** Application Insights (`Azure.Monitor.OpenTelemetry.AspNetCore`), Azure SignalR (`Microsoft.Azure.SignalR`, only needed for more than one API replica), Key Vault key wrapping for signing keys. None are added yet (stack rule 2).
 4. **Beta codes**: choose 2–3 codes and put them in `Beta__SignupCodes`.
