@@ -3,12 +3,13 @@ import { AuthService } from '../../core/auth/auth.service';
 import { GLASS_PRESETS, GlassKind, GlassService } from '../../core/glass/glass.service';
 import { Theme, ThemeService } from '../../core/theme/theme.service';
 import { Button } from '../../shared/ui/button';
+import { YourData } from './your-data';
 
-/** Profile > Appearance (FR-18.1, FR-18.2 personal override). Other profile sections come later. */
+/** Profile > Appearance (FR-18.1, FR-18.2 personal override) and Your data (export, delete). Other profile sections come later. */
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button],
+  imports: [Button, YourData],
   styles: `
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .sec { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -61,6 +62,8 @@ import { Button } from '../../shared/ui/button';
         <div><b>{{ auth.me()?.name }}</b><div class="mut small">{{ auth.me()?.email }}</div></div>
         <div class="later">Name, time zone, weekly capacity, skills, notification choices and security (password, 2FA) come in January.</div>
       </section>
+
+      <app-your-data aria-labelledby="data" role="region" />
     </div>
   `,
 })

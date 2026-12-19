@@ -202,3 +202,21 @@ Cases dropped above that still deserve a test, lowest risk first left out. None 
 - Activity replay duplicates; burndown snapshot timing; capacity 3-sprint average; QA with renamed columns; board filter by checkbox/person.
 - Visual + keyboard pass on screens axe can't judge: account screens at 390/light, Create project, Complete sprint, Create ticket, Drive grid/trash/details, Admin storage bar, More page; Escape/focus return; screen-reader announcements.
 - Firefox E2E (needs `npx playwright install firefox`).
+
+## Week 7: landing site, pricing, legal (launch phase)
+Weekly tests built: `seo-files.spec.ts` (every page has title/description, missing description fails `check:pages`), `consent.spec.ts` (no GA before Accept, GA after), `MarketingRoutesTests` (301s, noindex, no traversal), `PersonalDataTests` (export only my data, sole Owner can't delete), `MarketingFormsTests` (duplicate waitlist email = one row + one email, honeypot dropped, contact saved + emailed, terms version stored). Deferred to the launch test pass:
+- SEO: Google Rich Results test on Home (Organization, SoftwareApplication offers) and Pricing (FAQPage); every OG card checked in a share preview (LinkedIn, Slack, X); canonical points at the real domain once it exists; `noindex` and `Disallow: /` removed when `INDEXABLE` turns true.
+- Lighthouse mobile on every marketing page: LCP < 2.0 s, CLS < 0.05, Perf ≥ 90, SEO 100. Hero image has width/height and is WebP.
+- axe WCAG 2.2 AA on all 18 marketing pages, light + dark, 1280 + 390 px; keyboard: skip link, consent banner focus order, legal table of contents.
+- Cross-browser (Chromium, WebKit, Firefox) and real devices for the header, pricing table scroll and consent banner.
+- Broken links: every internal link and every legal cross-link (crawler over the built `dist`).
+- Consent: choice kept 182 days then asked again; "Cookie settings" reopens the banner; Reject → no `_ga` cookie and no request to Google; EU/UK visit with a VPN.
+- GA4 events fire once each: `join_beta_submit`, `signup_start`, `pricing_view`, `contact_submit`; nothing fires under `/app`.
+- Waitlist: confirm link used twice; expired/unknown token; rate limit (6th request in a minute → 429); invalid team size / role → 400.
+- Contact: rate limit; owner email missing → saved + warning logged; long message limit.
+- Redirects in the deployed Static Web Apps + Container Apps setup (not only the API host): `/board/123?x=1` → 301 `/app/board/123?x=1`; old email links from weeks 1–6.
+- Terms: sign-up without the box → 400; invite accept for a new account without the box → 400; existing user accepting an invite isn't asked.
+- Your data: export includes every module's section; delete with a wrong password → 400; after delete the old cookie no longer works, sign-in fails, comments show "Deleted user"; Owner who transferred ownership can delete.
+- Admin inbox: operator sees waitlist + contact; normal Admin/Owner gets 404.
+- Legal: a lawyer reviews all six pages; every [PLACEHOLDER] filled; subprocessor list matches the real cloud setup; version + change log bump on each edit.
+- Service worker: registers only under `/app`; marketing pages never served from the SW cache.

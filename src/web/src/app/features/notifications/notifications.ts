@@ -108,7 +108,7 @@ export class Notifications {
    */
   protected async open(n: AppNotification): Promise<void> {
     if (!n.read) await this.svc.markRead(n.id);
-    await this.router.navigate(['/tickets', n.ticketKey]);
+    await this.router.navigate(['/app/tickets', n.ticketKey]);
   }
 
   /** Marks all read and reloads. */

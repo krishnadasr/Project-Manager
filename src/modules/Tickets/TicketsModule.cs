@@ -18,6 +18,7 @@ public static class TicketsModule
         services.AddDbContext<TicketsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", TicketsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<TicketsDbContext>());
+        services.AddScoped<IPersonalData, Tickets.Infrastructure.TicketsPersonalData>();
         services.AddScoped<ITicketsApi, TicketsApi>();
         services.AddScoped<WorkQueries>();
         services.AddScoped<DashboardQueries>();

@@ -64,7 +64,7 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
     }
   `,
   template: `
-    <div class="mut small"><a routerLink="/projects">Projects</a> /</div>
+    <div class="mut small"><a routerLink="/app/projects">Projects</a> /</div>
     <div class="page-head"><h1>Create project</h1></div>
     <form class="layout" [formGroup]="form" (ngSubmit)="create()" novalidate>
       <div>
@@ -189,7 +189,7 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
           <div class="alert" role="alert">{{ error() }}</div>
         }
         <button appButton="primary" type="submit" [disabled]="busy()"><app-icon name="check" [size]="16" />Create project</button>
-        <a appButton routerLink="/projects">Cancel</a>
+        <a appButton routerLink="/app/projects">Cancel</a>
         <div class="mut small">Next: create the first ticket. You become Project Manager.</div>
       </aside>
     </form>
@@ -324,7 +324,7 @@ export class CreateProject implements OnInit {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         people: this.seats().map((s) => (s.userId ? { userId: s.userId, role: s.role } : { email: s.email, role: s.role })),
       });
-      await this.router.navigate(['/projects', id]);
+      await this.router.navigate(['/app/projects', id]);
     } catch (e) {
       this.error.set(problem(e).title);
     } finally {

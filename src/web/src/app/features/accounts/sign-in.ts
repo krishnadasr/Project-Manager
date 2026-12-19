@@ -16,7 +16,7 @@ import { AuthCard } from './auth-card';
       <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label class="label">Email <input appField type="email" formControlName="email" autocomplete="email" required /></label>
         <label class="label">Password <input appField type="password" formControlName="password" autocomplete="current-password" required /></label>
-        <a class="mut small" routerLink="/forgot-password">Forgot password?</a>
+        <a class="mut small" routerLink="/app/forgot-password">Forgot password?</a>
         @if (error(); as e) {
           <div class="alert" role="alert">
             {{ e.title }}
@@ -30,7 +30,8 @@ import { AuthCard } from './auth-card';
         }
         <button appButton="primary" type="submit" [disabled]="busy()">Sign in</button>
       </form>
-      <div class="mut">New here? <a routerLink="/sign-up">Create a workspace</a></div>
+      <div class="mut">New here? <a routerLink="/app/sign-up">Create a workspace</a></div>
+      <div class="mut small">See our <a routerLink="/legal/terms">Terms</a> and <a routerLink="/legal/privacy">Privacy Policy</a>.</div>
     </app-auth-card>
   `,
 })

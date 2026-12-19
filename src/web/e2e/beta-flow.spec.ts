@@ -19,7 +19,7 @@ test('sign up → project → ticket → move → mention → notification', asy
   const d = { ...dev, email: email(dev.email) };
 
   // Sign up and verify.
-  await page.goto('/sign-up');
+  await page.goto('/app/sign-up');
   await page.getByLabel('Full name').fill(o.name);
   await page.getByLabel('Work email').fill(o.email);
   await page.getByPlaceholder('At least 12 characters').fill(password);
@@ -30,12 +30,12 @@ test('sign up → project → ticket → move → mention → notification', asy
   await expect(page).toHaveURL(/\/dashboard/);
 
   // Create a project.
-  await page.goto('/projects/new');
+  await page.goto('/app/projects/new');
   await page.getByLabel('Project name').fill('E2E app');
   await page.getByLabel(/^Key/).fill(key);
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+/);
-  const projectId = page.url().split('/projects/')[1].split(/[?#]/)[0];
+  const projectId = page.url().split('/app/projects/')[1].split(/[?#]/)[0];
 
   // Invite a developer and add them to the project (API glue; the invite and members screens were tested in Week 1).
   const api = page.request;
@@ -46,6 +46,7 @@ test('sign up → project → ticket → move → mention → notification', asy
   await devPage.goto(local(await lastLink(d.email), baseURL!));
   await devPage.getByLabel('Full name').fill(d.name);
   await devPage.getByLabel(/password/i).first().fill(password);
+  await devPage.getByLabel('I agree').check();
   await devPage.getByRole('button', { name: /accept|join/i }).click();
   await expect(devPage).not.toHaveURL(/invite/);
   expect((await api.post(`/api/projects/${projectId}/members`, { headers: h, data: { email: d.email, role: 'Developer' } })).ok()).toBeTruthy();
@@ -67,7 +68,7 @@ test('sign up → project → ticket → move → mention → notification', asy
   await expect.poll(async () => (await (await api.get(`/api/tickets/${key}-1`)).json()).statusId).toBe(inProgress);
 
   // Comment with a mention.
-  await page.goto(`/tickets/${key}-1`);
+  await page.goto(`/app/tickets/${key}-1`);
   const box = page.getByLabel('Write a comment');
   await box.fill('Can you look at this @Dan');
   await page.getByRole('listbox', { name: 'Mention someone' }).getByRole('option', { name: /Dana Dev/ }).click();
@@ -75,9 +76,9 @@ test('sign up → project → ticket → move → mention → notification', asy
   await expect(page.getByRole('region', { name: 'Comments' }).getByText('Dana Dev').first()).toBeVisible();
 
   // The developer sees the notification (worker → SignalR → bell) without reloading.
-  await devPage.goto('/my-day');
+  await devPage.goto('/app/my-day');
   await expect(devPage.getByRole('link', { name: /Notifications, 1 unread/ })).toBeVisible({ timeout: 20_000 });
-  await devPage.goto('/notifications');
+  await devPage.goto('/app/notifications');
   await expect(devPage.getByText(`${o.name} mentioned you`).first()).toBeVisible();
   await devCtx.close();
 });

@@ -14,7 +14,7 @@
       <a class="nav-link" [routerLink]="n.path" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon [name]="n.icon" />{{ n.label }}</a>
     }
     <div class="grow"></div>
-    <a class="nav-link" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="settings" />Settings</a>
+    <a class="nav-link" routerLink="/app/settings" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="settings" />Settings</a>
   </nav>
 
   <div class="main-col">
@@ -35,7 +35,7 @@
         >
           <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
         </button>
-        <a appButton="icon" class="bell" routerLink="/notifications" [attr.aria-label]="notes.unread() ? 'Notifications, ' + notes.unread() + ' unread' : 'Notifications'"
+        <a appButton="icon" class="bell" routerLink="/app/notifications" [attr.aria-label]="notes.unread() ? 'Notifications, ' + notes.unread() + ' unread' : 'Notifications'"
           ><app-icon name="bell" />@if (notes.unread()) {<span class="count num" aria-hidden="true">{{ notes.unread() > 99 ? '99+' : notes.unread() }}</span>}</a
         >
         <button type="button" class="me desk" [cdkMenuTriggerFor]="meMenu" [attr.aria-label]="initials(auth.me()?.name ?? '') + ', account menu for ' + (auth.me()?.name ?? '')">
@@ -44,9 +44,9 @@
         <ng-template #meMenu>
           <div cdkMenu class="menu">
             <div class="menu-head"><b>{{ auth.me()?.name }}</b><span class="mut small">{{ auth.me()?.orgName }} · {{ auth.me()?.orgRole }}</span></div>
-            <a cdkMenuItem class="menu-item" routerLink="/profile"><app-icon name="sliders" [size]="16" />Profile and appearance</a>
+            <a cdkMenuItem class="menu-item" routerLink="/app/profile"><app-icon name="sliders" [size]="16" />Profile and appearance</a>
             @if (auth.can('org.members.view')) {
-              <a cdkMenuItem class="menu-item" routerLink="/admin/members"><app-icon name="workload" [size]="16" />Members</a>
+              <a cdkMenuItem class="menu-item" routerLink="/app/admin/members"><app-icon name="workload" [size]="16" />Members</a>
             }
             <button cdkMenuItem class="menu-item" type="button" (click)="signOut()"><app-icon name="close" [size]="16" />Sign out</button>
           </div>
@@ -62,11 +62,11 @@
 </div>
 
 <nav class="tabbar" aria-label="Main">
-  <a class="tab" routerLink="/my-day" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="myDay" [size]="23" /><span>My Day</span></a>
-  <a class="tab" routerLink="/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
-  <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
-  <a class="tab" routerLink="/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
-  <a class="tab" routerLink="/more" routerLinkActive="on" ariaCurrentWhenActive="page" aria-label="More pages"><app-icon name="more" [size]="23" /><span>More</span></a>
+  <a class="tab" routerLink="/app/my-day" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="myDay" [size]="23" /><span>My Day</span></a>
+  <a class="tab" routerLink="/app/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
+  <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/app/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
+  <a class="tab" routerLink="/app/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
+  <a class="tab" routerLink="/app/more" routerLinkActive="on" ariaCurrentWhenActive="page" aria-label="More pages"><app-icon name="more" [size]="23" /><span>More</span></a>
 </nav>
 
 <app-toast-host />

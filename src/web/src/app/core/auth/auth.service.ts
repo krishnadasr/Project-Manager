@@ -110,16 +110,16 @@ export class AuthService {
  */
 export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
-  return auth.signedIn() || inject(Router).createUrlTree(['/sign-in'], { queryParams: { returnUrl: state.url } });
+  return auth.signedIn() || inject(Router).createUrlTree(['/app/sign-in'], { queryParams: { returnUrl: state.url } });
 };
 
 /** Sign-in / sign-up pages: already signed in → go home. */
-export const guestGuard: CanActivateFn = () => !inject(AuthService).signedIn() || inject(Router).createUrlTree(['/']);
+export const guestGuard: CanActivateFn = () => !inject(AuthService).signedIn() || inject(Router).createUrlTree(['/app']);
 
 /**
  * Only lets a returnUrl point inside this app.
  * @param url The returnUrl query value.
  */
 export function safeReturnUrl(url: string | null | undefined): string {
-  return url && url.startsWith('/') && !url.startsWith('//') ? url : '/';
+  return url && url.startsWith('/') && !url.startsWith('//') ? url : '/app';
 }

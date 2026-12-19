@@ -2,6 +2,7 @@
 @use 'styles/tokens';
 @use 'app/core/glass/glass';
 @use 'styles/ui';
+@use 'styles/marketing';
 
 @include cdk.overlay();
 

@@ -29,7 +29,7 @@ public sealed class OrgsBacklogTests(TestApp app) : IClassFixture<TestApp>
 
         await app.AcceptLatestInviteAsync("Ann A", "a@race.ob.dev");
         var token = app.Emails.LastLink("b@race.ob.dev")["token"];
-        var late = await app.Client().PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name = "Ben B", password = TestApp.Password });
+        var late = await app.Client().PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name = "Ben B", password = TestApp.Password, acceptTerms = true });
 
         Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
         Assert.Equal(10, (await owner.GetFromJsonAsync<JsonElement[]>("/api/org/members"))!.Length);
@@ -120,7 +120,7 @@ public sealed class OrgsBacklogTests(TestApp app) : IClassFixture<TestApp>
     }
 
     private Task<HttpResponseMessage> Accept(string token) =>
-        app.Client().PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name = "New One", password = TestApp.Password });
+        app.Client().PostAsJsonAsync($"/api/invites/{Uri.EscapeDataString(token)}/accept", new { name = "New One", password = TestApp.Password, acceptTerms = true });
 
     private static async Task<Dictionary<string, string>> IdsAsync(HttpClient owner) =>
         (await owner.GetFromJsonAsync<JsonElement[]>("/api/org/members"))!.ToDictionary(m => m.GetProperty("email").GetString()!, m => m.GetProperty("userId").GetString()!);

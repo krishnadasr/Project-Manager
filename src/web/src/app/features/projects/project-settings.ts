@@ -109,7 +109,7 @@ interface StatusDraft {
   `,
   template: `
     @if (project(); as p) {
-      <div class="mut small"><a routerLink="/projects">Projects</a> / <a [routerLink]="['/projects', p.id]">{{ p.name }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', p.id]">{{ p.name }}</a> /</div>
       <div class="page-head">
         <h1>Project settings</h1>
         @if (p.archivedAt) {
@@ -118,7 +118,7 @@ interface StatusDraft {
       </div>
       <nav class="tabs" aria-label="Project settings">
         @for (t of tabs; track t.id) {
-          <a appButton [appButton]="t.id === tab() ? 'primary' : ''" [routerLink]="['/projects', p.id, 'settings', t.id]" [attr.aria-current]="t.id === tab() ? 'page' : null">
+          <a appButton [appButton]="t.id === tab() ? 'primary' : ''" [routerLink]="['/app/projects', p.id, 'settings', t.id]" [attr.aria-current]="t.id === tab() ? 'page' : null">
             <app-icon [name]="t.icon" [size]="16" />{{ t.label }}
           </a>
         }
@@ -424,10 +424,10 @@ interface StatusDraft {
               @if (active(); as a) {
                 <div><b>{{ a.name }}</b> · {{ a.startDate | date: 'd MMM' }} – {{ a.endDate | date: 'd MMM' }}</div>
                 <div class="mut small">{{ a.workingDaysLeft }} working day{{ a.workingDaysLeft === 1 ? '' : 's' }} left · {{ a.done }} of {{ a.committed }} {{ a.unit === 'hours' ? 'h' : 'pts' }}</div>
-                <a appButton [routerLink]="['/projects', p.id, 'backlog']" style="align-self:start"><app-icon name="edit" [size]="16" />Edit {{ a.name }} dates</a>
+                <a appButton [routerLink]="['/app/projects', p.id, 'backlog']" style="align-self:start"><app-icon name="edit" [size]="16" />Edit {{ a.name }} dates</a>
               } @else {
                 <div class="mut small">No sprint is running.</div>
-                <a appButton [routerLink]="['/projects', p.id, 'backlog']" style="align-self:start">Open the backlog</a>
+                <a appButton [routerLink]="['/app/projects', p.id, 'backlog']" style="align-self:start">Open the backlog</a>
               }
               <div class="mut small">Changing the default only affects new sprints. To change a running sprint, use Edit sprint on the Backlog.</div>
               <div class="mut small">{{ canEdit() ? 'Project Managers and Org Admins can edit these settings.' : 'You can view these settings. A Project Manager can change them.' }}</div>
@@ -879,7 +879,7 @@ export class ProjectSettings {
     const p = this.project()!;
     if (!confirm(`Delete ${p.name} for good? This cannot be undone.`)) return;
     if (await this.run(() => this.api.deleteForGood(p.id), `${p.name} deleted.`, false)) {
-      await this.router.navigateByUrl('/projects');
+      await this.router.navigateByUrl('/app/projects');
     }
   }
 

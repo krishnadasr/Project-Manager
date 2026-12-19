@@ -99,7 +99,7 @@ type Activity = Data['activity'][number];
             <div class="whead"><h2>Projects</h2></div>
             <div class="projects">
               @for (p of d.projectRows; track p.id) {
-                <a class="pc" [routerLink]="['/projects', p.id]" style="color:inherit;text-decoration:none">
+                <a class="pc" [routerLink]="['/app/projects', p.id]" style="color:inherit;text-decoration:none">
                   <div class="bar"><b class="grow">{{ p.name }}</b>
                     @if (p.health !== null) {
                       <span class="small hb num" [style.color]="band(p.healthBand)" [attr.aria-label]="'Health ' + p.health + ', ' + p.healthBand">{{ p.health }} · {{ p.healthBand }}</span>
@@ -130,7 +130,7 @@ type Activity = Data['activity'][number];
               <app-card [clear]="true"><div class="mut small">Loading health…</div></app-card>
             }
             <app-card>
-              <div class="whead"><h2 class="grow">Sprint progress</h2><a class="small" [routerLink]="['/projects', projectId(), 'backlog']">Backlog</a></div>
+              <div class="whead"><h2 class="grow">Sprint progress</h2><a class="small" [routerLink]="['/app/projects', projectId(), 'backlog']">Backlog</a></div>
               @if (sprint(); as sp) {
                 <div class="small" style="margin:4px 0 8px">
                   <b>{{ sp.name }}</b> · {{ sp.done }} of {{ sp.committed }} {{ sp.unit }} done · {{ sp.remaining }} remaining · {{ sp.workingDaysLeft }} working day{{ sp.workingDaysLeft === 1 ? '' : 's' }} left@if (sp.blocked) { · {{ sp.blocked }} blocked}

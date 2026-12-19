@@ -24,6 +24,7 @@ public static class NotificationsModule
         services.AddDbContext<NotificationsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", NotificationsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<NotificationsDbContext>());
+        services.AddScoped<IPersonalData, Notifications.Infrastructure.NotificationsPersonalData>();
         services.AddOutboxHandler<CommentAdded, NotificationWriter>();
         services.AddOutboxHandler<TicketAssigned, NotificationWriter>();
         services.AddOutboxHandler<TicketBlocked, NotificationWriter>();
@@ -63,7 +64,7 @@ internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi org
                 TicketKey = m.TicketKey, TicketTitle = m.TicketTitle, ActorName = m.AuthorName, Text = m.Excerpt, CreatedAt = m.At,
             }, ct) && await orgs.GetMemberAsync(userId, ct) is { } member)
             {
-                var link = $"{AppUrls.Base(config)}/tickets/{Uri.EscapeDataString(m.TicketKey)}";
+                var link = $"{AppUrls.Base(config)}/app/tickets/{Uri.EscapeDataString(m.TicketKey)}";
                 await email.SendAsync(member.Email, $"{m.AuthorName} mentioned you on {m.TicketKey}",
                     $"Hi {member.Name},\n\n{m.AuthorName} mentioned you on {m.TicketKey} {m.TicketTitle}:\n\n“{m.Excerpt}”\n\nOpen the ticket: {link}\n", ct);
             }

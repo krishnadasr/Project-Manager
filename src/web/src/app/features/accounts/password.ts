@@ -25,7 +25,7 @@ import { AuthCard } from './auth-card';
           <button appButton="primary" type="submit" [disabled]="busy()">Send reset link</button>
         </form>
       }
-      <a routerLink="/sign-in">Back to sign in</a>
+      <a routerLink="/app/sign-in">Back to sign in</a>
     </app-auth-card>
   `,
 })
@@ -68,7 +68,7 @@ export class ForgotPassword {
       <h1>Choose a new password</h1>
       @if (done()) {
         <div class="notice" role="status">Password changed. You can sign in now.</div>
-        <a appButton="primary" routerLink="/sign-in">Sign in</a>
+        <a appButton="primary" routerLink="/app/sign-in">Sign in</a>
       } @else {
         <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <label class="label"

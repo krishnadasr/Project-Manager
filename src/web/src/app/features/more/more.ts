@@ -23,7 +23,7 @@ import { Icon, IconName } from '../../shared/ui/icon';
   template: `
     <div class="page-head"><h1>More</h1></div>
     <div class="stack">
-      <a class="box me" routerLink="/profile">
+      <a class="box me" routerLink="/app/profile">
         <app-avatar [name]="auth.me()?.name ?? '?'" [size]="44" />
         <span class="grow">
           <b>{{ auth.me()?.name }}</b>
@@ -36,7 +36,7 @@ import { Icon, IconName } from '../../shared/ui/icon';
           <a class="item" [routerLink]="l.path"><app-icon [name]="l.icon" />{{ l.label }}<app-icon name="chevronRight" [size]="18" class="chev" /></a>
         }
         @if (auth.can('org.members.view')) {
-          <a class="item" routerLink="/admin/members"><app-icon name="workload" />Members<app-icon name="chevronRight" [size]="18" class="chev" /></a>
+          <a class="item" routerLink="/app/admin/members"><app-icon name="workload" />Members<app-icon name="chevronRight" [size]="18" class="chev" /></a>
         }
       </nav>
       <div class="box list">
@@ -54,19 +54,19 @@ export class More {
   private readonly router = inject(Router);
   /** Pages listed on More (plan Task 0). */
   protected readonly links: { path: string; label: string; icon: IconName }[] = [
-    { path: '/profile', label: 'Profile and appearance', icon: 'sliders' },
-    { path: '/projects', label: 'Projects', icon: 'projects' },
-    { path: '/backlog', label: 'Backlog and sprints', icon: 'backlog' },
-    { path: '/drive', label: 'Drive', icon: 'drive' },
-    { path: '/timesheet', label: 'Timesheet', icon: 'timesheet' },
-    { path: '/notifications', label: 'Notifications', icon: 'bell' },
-    { path: '/search', label: 'Search', icon: 'search' },
+    { path: '/app/profile', label: 'Profile and appearance', icon: 'sliders' },
+    { path: '/app/projects', label: 'Projects', icon: 'projects' },
+    { path: '/app/backlog', label: 'Backlog and sprints', icon: 'backlog' },
+    { path: '/app/drive', label: 'Drive', icon: 'drive' },
+    { path: '/app/timesheet', label: 'Timesheet', icon: 'timesheet' },
+    { path: '/app/notifications', label: 'Notifications', icon: 'bell' },
+    { path: '/app/search', label: 'Search', icon: 'search' },
   ];
 
   /** Stops live notifications, signs out and goes to Sign in. */
   protected async signOut(): Promise<void> {
     await this.notes.stop();
     await this.auth.signOut();
-    await this.router.navigateByUrl('/sign-in');
+    await this.router.navigateByUrl('/app/sign-in');
   }
 }

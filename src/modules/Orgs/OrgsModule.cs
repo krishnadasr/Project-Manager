@@ -16,6 +16,7 @@ public static class OrgsModule
         services.AddDbContext<OrgsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", OrgsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<OrgsDbContext>());
+        services.AddScoped<IPersonalData, Orgs.Infrastructure.OrgsPersonalData>();
         services.AddScoped<IOrgsApi, OrgsService>();
         services.AddScoped<ICurrentUser, CurrentUser>();
         return services;

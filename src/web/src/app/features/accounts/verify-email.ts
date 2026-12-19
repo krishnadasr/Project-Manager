@@ -16,7 +16,7 @@ import { AuthCard } from './auth-card';
         <h1>{{ error() ? 'Link not valid' : 'Verifying…' }}</h1>
         @if (error(); as e) {
           <div class="alert" role="alert">{{ e }}</div>
-          <a routerLink="/sign-in">Back to sign in</a>
+          <a routerLink="/app/sign-in">Back to sign in</a>
         }
       } @else {
         <h1>Check your email</h1>
@@ -28,7 +28,7 @@ import { AuthCard } from './auth-card';
         }
         <div class="row-wrap">
           <button appButton type="button" (click)="resend()" [disabled]="!email()">Resend email</button>
-          <a appButton routerLink="/sign-up">Change email</a>
+          <a appButton routerLink="/app/sign-up">Change email</a>
         </div>
       }
     </app-auth-card>
@@ -59,7 +59,7 @@ export class VerifyEmail implements OnInit {
     }
     try {
       await this.auth.verifyEmail(userId, token);
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl('/app');
     } catch (e) {
       this.error.set(problem(e).title);
     }

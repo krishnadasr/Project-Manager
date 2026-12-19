@@ -47,15 +47,15 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
       @if (ticket(); as t) {
         <div class="head">
           @if (t.parent) {
-            <a class="mut small" [routerLink]="['/tickets', t.parent.key]" (click)="ref?.close()">{{ t.parent.key }} /</a>
+            <a class="mut small" [routerLink]="['/app/tickets', t.parent.key]" (click)="ref?.close()">{{ t.parent.key }} /</a>
           }
           <span class="mut num">{{ t.key }} · {{ typeLabel(t.type) }}</span>
           <span class="grow"></span>
           @if (ref) {
-            <a appButton [routerLink]="['/tickets', t.key]" (click)="ref.close()"><app-icon name="expand" [size]="16" />Open full page</a>
+            <a appButton [routerLink]="['/app/tickets', t.key]" (click)="ref.close()"><app-icon name="expand" [size]="16" />Open full page</a>
             <button appButton="icon" type="button" aria-label="Close panel" (click)="ref.close()"><app-icon name="close" /></button>
           } @else {
-            <a appButton [routerLink]="['/projects', t.projectId]">{{ t.projectName }}</a>
+            <a appButton [routerLink]="['/app/projects', t.projectId]">{{ t.projectName }}</a>
           }
         </div>
         @if (t.isArchived) {
@@ -142,7 +142,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
               }
             </div>
             @if (t.blockedBy) {
-              <div class="small">Blocked by <a [routerLink]="['/tickets', t.blockedBy.key]" (click)="ref?.close()">{{ t.blockedBy.key }} {{ t.blockedBy.title }}</a></div>
+              <div class="small">Blocked by <a [routerLink]="['/app/tickets', t.blockedBy.key]" (click)="ref?.close()">{{ t.blockedBy.key }} {{ t.blockedBy.title }}</a></div>
             }
           } @else if (canEdit()) {
             @if (blocking()) {
@@ -182,7 +182,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
             </div>
             @for (s of t.subTasks; track s.id) {
               <div class="sub">
-                <a class="num" [routerLink]="['/tickets', s.key]" (click)="ref?.close()">{{ s.key }}</a>
+                <a class="num" [routerLink]="['/app/tickets', s.key]" (click)="ref?.close()">{{ s.key }}</a>
                 <span class="grow">{{ s.title }}</span>
                 <app-badge [tone]="statusTone(s.statusId)">{{ statusName(s.statusId) }}</app-badge>
               </div>
@@ -445,7 +445,7 @@ export class TicketPanel {
       this.ticket.set(t);
       this.activity.set(await this.api.activity(t.id));
       await this.loadFiles(t);
-      if (!this.ref && t.key !== key) await this.router.navigate(['/tickets', t.key], { replaceUrl: true }); // old key → current key
+      if (!this.ref && t.key !== key) await this.router.navigate(['/app/tickets', t.key], { replaceUrl: true }); // old key → current key
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This ticket doesn’t exist or you don’t have access.' : problem(e).title);
     }

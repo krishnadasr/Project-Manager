@@ -44,6 +44,14 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
     /// <summary>Name of the current org.</summary>
     /// <param name="ct">Cancels the request.</param>
+    public Task<bool> IsSoleOwnerAsync(Guid userId, CancellationToken ct = default)
+    {
+        // Across every org the user is in (by user id, not the current tenant).
+        var members = db.Members.IgnoreQueryFilters();
+        return members.Where(m => m.UserId == userId && m.Role == OrgRole.Owner)
+            .AnyAsync(mine => members.Count(o => o.OrgId == mine.OrgId && o.Role == OrgRole.Owner) == 1, ct);
+    }
+
     public Task<string?> GetOrgNameAsync(CancellationToken ct = default) =>
         db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Name).FirstOrDefaultAsync(ct);
 
@@ -200,7 +208,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     private async Task SendInviteAsync(string address, string inviterName, string token, CancellationToken ct)
     {
         var orgName = await GetOrgNameAsync(ct);
-        var link = $"{AppUrls.Base(config)}/accept-invite?token={Uri.EscapeDataString(token)}";
+        var link = $"{AppUrls.Base(config)}/app/accept-invite?token={Uri.EscapeDataString(token)}";
         await email.SendAsync(address, $"{inviterName} invited you to {orgName} on {Brand.Name}",
             $"{inviterName} invited you to join {orgName}.\n\nAccept: {link}\n\nThe link works for 7 days.", ct);
     }
