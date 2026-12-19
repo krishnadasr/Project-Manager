@@ -26,3 +26,12 @@ Judgement calls made while building. Each one has what, why and how to undo it. 
 | 18 | **Later**: cycle time, milestones, Deep dive, Customize dashboard, timesheet reports / approvals / export, team timesheet, custom field purge. | Plan "Not in Week 5" / scope | — |
 | 19 | Builds used `-p:UseArtifactsOutput=true`. Branch `docs/fix-db-firewall` (owner's commit) was left alone. | Don't touch the owner's work | — |
 | 20 | All new user-facing text written by Claude is `reviewed: false`. | Project rule | — |
+
+## Follow-ups after the owner's answers (19 Dec)
+
+| # | What | Why | How to undo |
+|---|---|---|---|
+| 21 | **Health numbers confirmed** by the owner as they are in `HealthConfig` (#8, #9). | Owner: "go with this" | — |
+| 22 | **New runtime dependency `SkiaSharp` 4.159.0 + `SkiaSharp.NativeAssets.Linux.NoDependencies`** (MIT) for resized thumbnails. Chose it over ImageSharp, whose Six Labors Split License needs a paid licence above $1M yearly revenue. The NoDependencies native build runs on the Debian-based `aspnet:10.0` image without extra apt packages. | Owner said yes to an image package; MIT avoids accepting licence terms for the owner | Remove the two packages, `Thumbnails.cs` and the `Thumbnails` migration |
+| 23 | **Thumbnails:** made once on confirm for png/jpg/gif/webp, 480 px longest side, WebP quality 80, upright for EXIF rotations 3/6/8, stored at `{blob}.thumb`, `files.has_thumb` set. Images over 40 MP are skipped (memory on 0.5 GiB), one resize at a time per process, a failure is logged and the upload still succeeds. `GET …/content?thumb=true` serves the thumbnail or falls back to the original. Drive list, grid, details preview and ticket attachment strips use it; "open" and download stay the original. Thumbnails don't count toward the quota and are deleted with their file. Files uploaded before this change have no thumbnail. | Smallest version that removes full-size loads | **later**: backfill old files; mirrored EXIF origins; cache headers on the thumbnail link |
+| 24 | **Step 6 live checks** after the owner's deploy: only the checks that need no sign-in were run (headers, CSP host, health, unauthenticated file link). The upload, size, type and org B checks need signing in to the live app, which Claude may not do with a password. See `docs/BETA-CHECKS-REPORT.md`. | Safety rule: no passwords on production | Owner signs in to the test accounts in the browser pane, then Claude runs the rest |
