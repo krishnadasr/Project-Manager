@@ -49,7 +49,7 @@ test('plan a sprint: create → move tickets in → start → move → complete 
   }
   await expect(page.getByRole('region', { name: /Sprint 1/ }).getByText(`${key}-2`)).toBeVisible();
   await page.getByRole('button', { name: 'Start sprint' }).click();
-  await expect(page.getByRole('img', { name: /burndown|ideal/i })).toBeVisible();
+  await expect(page.getByRole('group', { name: /burndown|ideal/i })).toBeVisible();
 
   // Move one ticket to Done on the board (Move to menu = the keyboard/phone path of drag-drop).
   await page.goto(`/projects/${projectId}`);
