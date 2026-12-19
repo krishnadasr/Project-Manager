@@ -26,6 +26,10 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<SprintDay> SprintDays => Set<SprintDay>();
     /// <summary>Project health score per day (FR-7.4).</summary>
     public DbSet<ProjectHealth> ProjectHealth => Set<ProjectHealth>();
+    /// <summary>Logged time.</summary>
+    public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
+    /// <summary>Running timers (one per user).</summary>
+    public DbSet<RunningTimer> Timers => Set<RunningTimer>();
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
     /// <param name="projectId">The project.</param>
@@ -84,6 +88,20 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.RemainingHours).HasPrecision(10, 2);
             e.Property(x => x.TotalPoints).HasPrecision(9, 1);
             e.Property(x => x.TotalHours).HasPrecision(10, 2);
+        });
+        modelBuilder.Entity<TimeEntry>(e =>
+        {
+            e.ToTable("time_entries");
+            e.Property(x => x.UserName).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => new { x.UserId, x.Day });
+            e.HasIndex(x => x.TicketId);
+        });
+        modelBuilder.Entity<RunningTimer>(e =>
+        {
+            e.ToTable("timers");
+            // One running timer per user per org.
+            e.HasKey(x => new { x.OrgId, x.UserId });
         });
         modelBuilder.Entity<ProjectHealth>(e =>
         {

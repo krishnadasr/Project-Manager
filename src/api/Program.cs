@@ -147,6 +147,7 @@ app.MapCustomFieldEndpoints();
 app.MapTicketEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
+app.MapTimeEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
 app.MapDriveEndpoints();

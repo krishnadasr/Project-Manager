@@ -88,6 +88,9 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.SprintDays.Where(d => sprintIds.Contains(d.SprintId)).ExecuteDeleteAsync(ct);
         await db.Sprints.Where(s => s.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Activity.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
+        await db.TimeEntries.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.Timers.Where(x => x.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Tickets.Where(t => t.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
     }
