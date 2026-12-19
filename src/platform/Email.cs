@@ -42,3 +42,31 @@ public sealed partial class LogEmailSender(ILogger<LogEmailSender> log, IConfigu
     [LoggerMessage(LogLevel.Warning, "DEV EMAIL to {To}: {Subject}\n{Body}")]
     private partial void LogEmail(string to, string subject, string body);
 }
+
+/// <summary>
+/// Sends through any SMTP provider (Brevo, Gmail app password, Postmark, Azure Communication Services SMTP…) with the built-in client.
+/// Config: <c>Email:Smtp:Host</c>, <c>Port</c> (587, STARTTLS), <c>Username</c>, <c>Password</c>, <c>From</c> (address), <c>FromName</c> (optional).
+/// </summary>
+public sealed class SmtpEmailSender(IConfiguration config) : IEmailSender
+{
+    /// <summary>Sends one plain-text email; a new client per send because <see cref="System.Net.Mail.SmtpClient"/> isn't thread-safe.</summary>
+    /// <param name="to">Recipient address.</param>
+    /// <param name="subject">Subject line.</param>
+    /// <param name="body">Plain-text body.</param>
+    /// <param name="ct">Cancels the send.</param>
+    public async Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
+    {
+        var s = config.GetSection("Email:Smtp");
+        using var client = new System.Net.Mail.SmtpClient(s["Host"], s.GetValue("Port", 587))
+        {
+            EnableSsl = true,
+            Credentials = new System.Net.NetworkCredential(s["Username"], s["Password"]),
+        };
+        using var message = new System.Net.Mail.MailMessage(new System.Net.Mail.MailAddress(s["From"]!, s["FromName"] ?? Brand.Name), new System.Net.Mail.MailAddress(to))
+        {
+            Subject = subject,
+            Body = body,
+        };
+        await client.SendMailAsync(message, ct);
+    }
+}
