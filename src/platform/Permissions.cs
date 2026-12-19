@@ -75,7 +75,7 @@ public static class Permissions
     public const string SprintManage = "sprint.manage";
     /// <summary>Upload files, attach them to tickets, make and rename folders; rename, move and delete your own files (FR-17.8).</summary>
     public const string FileUpload = "file.upload";
-    /// <summary>Rename, move and delete anyone's files and folders (week-4 plan: PM).</summary>
+    /// <summary>Rename, move and delete anyone's files and folders (FR-17.8: PM and Team Lead).</summary>
     public const string FileDeleteAny = "file.delete.any";
 
     /// <summary>Permissions each org role has.</summary>
@@ -96,7 +96,7 @@ public static class Permissions
     public static readonly IReadOnlyDictionary<ProjectRole, string[]> Project = new Dictionary<ProjectRole, string[]>
     {
         [ProjectRole.ProjectManager] = [ProjectView, .. Write],
-        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa, SprintManage, FileUpload],
+        [ProjectRole.TeamLead] = [ProjectView, TicketCreate, TicketEdit, TicketAssignAny, TicketAssignSelf, TicketTransitionAny, TicketDelete, TicketQa, SprintManage, FileUpload, FileDeleteAny],
         [ProjectRole.Developer] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, FileUpload],
         [ProjectRole.Tester] = [ProjectView, TicketCreate, TicketEdit, TicketAssignSelf, TicketTransitionOwn, TicketQa, FileUpload],
         [ProjectRole.Viewer] = [ProjectView],

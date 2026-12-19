@@ -1,6 +1,6 @@
 # Launch checklist: private beta v0.1 (31 Dec 2026)
 
-Status on 19 Dec: the code is ready to deploy. **Nothing has been deployed.** The deploy waits for the owner's "go" and for the owner actions below.
+Status: **the private beta is live (owner deploy, 19 Dec 2026).** The Weeks 3 + 4 update (sprints, attachments, Drive) ships with `docs/BETA-UPDATE-DEPLOY.md`. What is still open is under §3 Post-deploy.
 
 ## 1. Test pass (Task 5): results
 
@@ -35,7 +35,7 @@ Status on 19 Dec: the code is ready to deploy. **Nothing has been deployed.** Th
 - Signing keys are stored unencrypted in the DB. Wrap them with a Key Vault key (needs the owner's OK for `Azure.Extensions.AspNetCore.DataProtection.Keys`).
 - Npgsql logs a harmless `libgssapi_krb5` message in the Linux container (Kerberos is not used).
 
-## 2. Deploy runbook: $0 shape (owner goal, 19 Dec; week-3 Task 0). Prepared, NOT run
+## 2. Deploy runbook: $0 shape (owner goal, 19 Dec; week-3 Task 0). Run by the owner on 19 Dec (log: `docs/DEPLOY-AZURE.md`)
 
 One Azure Container App serves the SPA (from `wwwroot`) **and** the API on one origin, so cookie auth and the CSRF header rule (week-1 DECISIONS #26-27) work with no Static Web Apps Standard plan. The outbox worker runs inside it as a hosted service, SignalR stays in-process. The image is built by `src/api/Dockerfile` (Angular build + CSP hash check + API publish with ReadyToRun) and pushed to GitHub Container Registry by the `deploy-preview` job.
 
@@ -58,7 +58,9 @@ Known trade-offs of min 0 replicas: the first request after idle waits for a col
 ### Later: separate worker + Static Web Apps (when traffic needs it)
 Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no ingress, 1 replica, deployed before the API), SPA on Static Web Apps Standard with the API as a linked backend (`public/staticwebapp.config.json` already ships the headers), Azure SignalR Service and a Redis-backed rate limiter for more than one API replica, Key Vault key wrapping for the signing keys. Switch back by turning off `Outbox__RunInApi` and restoring the older `deploy-preview` job (git history, week-2).
 
-### After deploy (go-live check, about 30 min with the owner, 30 Dec)
+## 3. Post-deploy
+
+### Go-live checks (about 30 min with the owner)
 - [ ] `/api/health` and `/api/health/ready` return 200 on the app URL; `/` serves the SPA.
 - [ ] Sign up with a beta code → the verify email arrives → sign in. Without a code → "Enter the beta invite code".
 - [ ] Response headers on the app URL: CSP, HSTS, nosniff. Auth cookie: `Secure; HttpOnly; SameSite=Lax`.
@@ -69,11 +71,31 @@ Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no i
 - [ ] Two real devices: iPhone Safari, Android Chrome (390 px screens, bell updates live).
 - [ ] Attach an image to a ticket and a PDF in the Drive; both open and download; no CSP errors (week 4).
 
-## 3. Owner actions (blocking go-live)
+### Owner actions still open
 1. **Email provider (blocker).** An SMTP sender is built in (`SmtpEmailSender`, on when `Email__Smtp__Host` is set); pick a provider and set its settings, see `docs/DEPLOY-AZURE.md` 5.12. Without it, emails only go to the log.
 2. **Azure resources and secrets** (updated week 4, $0 shape): a Storage account and the `Storage__ConnectionString` secret (§2 step 8), PostgreSQL B1MS, one Container App (min 0 / max 1), Log Analytics capped at 0.1 GB/day, Container Apps secrets as in §2, a GHCR read token. Add repo secret `AZURE_CREDENTIALS` and variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED`.
 3. **Approve or decline new packages:** Application Insights (`Azure.Monitor.OpenTelemetry.AspNetCore`), Azure SignalR (`Microsoft.Azure.SignalR`, only needed for more than one API replica), Key Vault key wrapping for signing keys. None are added yet (stack rule 2).
 4. **Beta codes**: choose 2–3 codes and put them in `Beta__SignupCodes`.
 5. **Review user-facing text** marked `reviewed: false` in `docs/week-2/DECISIONS.md` (#16, #22, #28, #34, #36).
-6. **Merge**: review the `week-2` PR and merge it to `main` yourself (that is what triggers the preview deploy).
-7. Say **"go"**. Claude does not deploy until then.
+6. **Merge and deploy** each week's PR yourself (Claude never merges or deploys).
+
+## 4. Storage
+
+Account `pmfiles61756` (East Asia, StorageV2, Standard LRS, Hot, TLS 1.2, anonymous blob access off). Container `files`, private. CORS and soft delete: `docs/BETA-UPDATE-DEPLOY.md` Step 3.
+
+Environment variables on the Container App:
+
+| Variable | Value | Notes |
+|---|---|---|
+| `Storage__ConnectionString` | secretref `storagecs` | Key-based connection string (needed to sign SAS links). Without it uploads answer 503. |
+| `Storage__Container` | `files` | Optional; `files` is the default. |
+| `App__BaseUrl` | `https://<app>.azurecontainerapps.io` | Already set. The app adds a Blob CORS rule for this origin (GET, HEAD, PUT) at start-up. |
+
+The SPA's CSP (`img-src`, `connect-src`) takes the blob host from `Storage__ConnectionString` at start-up (`{storage}` in `staticwebapp.config.json`), so no host name is hard-coded. Without the variable the CSP allows no blob host.
+
+Checks after a deploy that touches files (`BETA-UPDATE-DEPLOY.md` Step 6):
+- [ ] A 2 MB image on a ticket shows on the ticket and in Drive → Assets with "Used in"; download works.
+- [ ] Over 25 MB and a blocked type are rejected.
+- [ ] Org B gets 404 for an org A file link.
+- [ ] Phone camera upload (Android, iPhone): owner.
+- [ ] No 503 from Files in the Container App logs; storage cost $0.00: owner.
