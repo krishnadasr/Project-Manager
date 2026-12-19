@@ -9,5 +9,7 @@ describe('time durations', () => {
 
   it('edge: empty, zero and nonsense are refused', () => {
     expect(['', '0', '0h 0m', 'soon', '1:75', 'h'].map(parseDuration)).toEqual([null, null, null, null, null, null]);
+    expect(parseDuration('abc')).toBeNull();
+    expect(parseDuration('25h')).toBe(1500); // read, then refused by the server (24 h max, TimeBacklogTests)
   });
 });
