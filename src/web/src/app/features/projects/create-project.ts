@@ -321,6 +321,7 @@ export class CreateProject implements OnInit {
         key: f.key.trim().toUpperCase(),
         leadUserId: f.leadUserId || null,
         startDate: f.startDate || null,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         people: this.seats().map((s) => (s.userId ? { userId: s.userId, role: s.role } : { email: s.email, role: s.role })),
       });
       await this.router.navigate(['/projects', id]);

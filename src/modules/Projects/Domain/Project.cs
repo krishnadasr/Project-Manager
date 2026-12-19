@@ -106,6 +106,24 @@ public sealed class Project : IOrgScoped
     public CarryOverRule CarryOver { get; set; }
     /// <summary>Allowed story-point values.</summary>
     public PointScale PointScale { get; set; }
+    /// <summary>IANA time zone where the project's day starts (burndown days, dated Drive folders).</summary>
+    public string TimeZone { get; set; } = DefaultTimeZone;
+
+    /// <summary>Time zone when none is given: the owner's (week-4 DECISIONS).</summary>
+    public const string DefaultTimeZone = "Asia/Kolkata";
+
+    /// <summary>True when .NET knows the IANA id.</summary>
+    /// <param name="id">Time zone id, e.g. "Europe/Berlin".</param>
+    public static bool IsValidTimeZone(string? id) => id is { Length: > 0 and <= 64 } && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _);
+
+    /// <summary>The calendar date in an IANA time zone (UTC when the id is unknown).</summary>
+    /// <param name="timeZone">Time zone id.</param>
+    /// <param name="now">The instant; null = now.</param>
+    public static DateOnly TodayIn(string timeZone, DateTimeOffset? now = null)
+    {
+        var at = now ?? DateTimeOffset.UtcNow;
+        return DateOnly.FromDateTime(TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var tz) ? TimeZoneInfo.ConvertTime(at, tz).DateTime : at.UtcDateTime);
+    }
 
     /// <summary>Default length of a new sprint in days.</summary>
     public int SprintLengthDays => SprintCustomDays ?? SprintLengthWeeks * 7;

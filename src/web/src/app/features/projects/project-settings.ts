@@ -177,6 +177,15 @@ interface StatusDraft {
                       }
                     </select>
                   </label>
+                  <label class="label"
+                    >Time zone
+                    <select appField formControlName="timeZone">
+                      @for (z of timeZones; track z) {
+                        <option [value]="z">{{ z }}</option>
+                      }
+                    </select>
+                    <span class="mut small">Where a project day starts (burndown, dated folders)</span>
+                  </label>
                 </div>
                 <div class="later" style="margin-top:12px">Icon and colour, blocker escalation and time-logging rules come later.</div>
               </section>
@@ -598,7 +607,11 @@ export class ProjectSettings {
     visibility: ['Org' as Visibility],
     sprintLengthWeeks: [2],
     estimates: ['PointsAndHours' as Estimates],
+    timeZone: [''],
   });
+
+  /** Every IANA time zone the browser knows. */
+  protected readonly timeZones = Intl.supportedValuesOf('timeZone');
 
   /** Loads the project whenever the route id changes. */
   constructor() {
@@ -622,6 +635,7 @@ export class ProjectSettings {
       visibility: p.visibility,
       sprintLengthWeeks: p.sprintLengthWeeks,
       estimates: p.estimates,
+      timeZone: p.timeZone,
     });
     if (this.canEdit()) this.general.enable();
     else this.general.disable();

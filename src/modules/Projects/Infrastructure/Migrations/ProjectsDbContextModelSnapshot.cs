@@ -172,6 +172,12 @@ namespace Projects.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("template");
 
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("time_zone");
+
                     b.Property<string>("Visibility")
                         .IsRequired()
                         .HasMaxLength(20)

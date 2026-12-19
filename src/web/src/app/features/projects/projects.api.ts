@@ -77,6 +77,8 @@ export interface Project {
   /** Point values the scale allows. */
   pointValues: number[];
   visibility: Visibility;
+  /** IANA time zone where the project's day starts (burndown, dated folders). */
+  timeZone: string;
   archivedAt: string | null;
   canDeleteAt: string | null;
   starred: boolean;
