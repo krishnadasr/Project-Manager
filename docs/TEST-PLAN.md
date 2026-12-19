@@ -162,5 +162,28 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Folder delete only when empty; move a folder into its own child → 400.
 - Storage bar and Drive "Storage" line match `/api/org/storage`; bar turns red at 90%.
 - Paste image in ticket panel, full page and comment box; Camera on iPhone Safari and Android Chrome; drag-and-drop on desktop.
-- Real Azure Storage: CORS rule created at start-up, SAS works from the deployed origin, CSP allows `*.blob.core.windows.net`.
+- Real Azure Storage: CORS rule created at start-up, SAS works from the deployed origin, CSP allows only the configured storage host (week-5 #4).
 - Screens: Drive (list, grid, Assets by ticket/date, trash, details, delete warning), ticket attachments, Create ticket attachments, comment attachments, Admin storage bar — desktop + 390 px, light + dark.
+
+## Week 5 — Health score, dashboard scopes, custom fields, time (FR-7.4, FR-8, FR-3.6, FR-3.7)
+- Covered weekly: health main case (deductions 10+16+10+5 → 59 Off track) and edge case (caps 30+20+20+25 → 5) (`HealthScoreTests`); My team main case and no-reports edge (`DashboardScopesTests`); custom field values saved and invalid option → 400 (`CustomFieldsTests`, `custom-fields.spec.ts`); 90 min logged vs 8 h estimate, second timer → 409 (`TimeTrackingTests`, `time.spec.ts`); My reports only direct reports, org B can't read org A health, Team Lead deletes any file, CSP storage host (`Smoke.Security`).
+- Perfect sprint (on the ideal line, no blockers, no reopens, no scope added) → 100 Healthy.
+- No active sprint and fewer than 5 open tickets → "Not enough data yet".
+- 0 verified tickets → reopen deduction 0.
+- Slip exactly 10% → 0 points.
+- Band edges: 80 Healthy / 79 At risk; 60 At risk / 59 Off track.
+- Hours-only project uses hours for slip and scope.
+- Health recomputes after a ticket change (outbox) and on the hourly pass; history keeps one row per day.
+- Health line links open Backlog / Board with "Blocked only".
+- My team includes indirect reports; tabs hidden without reports; Viewer can't see others' tickets in projects they aren't in.
+- Burn-up with scope added mid-sprint; blockers-by-age bucket edges (1, 3, 7 days).
+- Free plan 4th custom field → 402 with the upgrade message; Pro allows more.
+- Required field missing on create → 400; field that doesn't apply to the ticket type is ignored.
+- Each of the 7 field types: valid and invalid values; person field with a non-member → 400.
+- Delete field asks first; restore within 30 days brings values back; after 30 days it's gone from the list.
+- Board filter by select / checkbox / person field.
+- Timer survives reload (checked once in the browser this week); stop after > 24 h → logs 24 h.
+- Developer editing another person's time entry → 403; PM can.
+- Duration parsing: "1h 30m", "90m", "1.5", "0", "abc", "25h".
+- Timesheet week navigation and Monday start; entries from other orgs never shown.
+- Screens: health card, dashboard tabs (My team, My reports), burn-up, blockers by age, Fields tab, ticket Fields section, Create ticket fields, board field filter, time log, Timesheet — desktop + 390 px, light + dark.

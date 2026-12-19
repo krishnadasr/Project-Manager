@@ -1,0 +1,28 @@
+# Week 5 decisions
+
+reviewed: false
+
+Judgement calls made while building. Each one has what, why and how to undo it. Items marked **later** are ideas parked for a future week.
+
+| # | What | Why | How to undo |
+|---|---|---|---|
+| 1 | Added `Bash(git push origin week-5)` and `Bash(git push -u origin week-5)` to root `settings.json`. | The owner's start prompt asks for it | Remove the two lines |
+| 2 | **Two PRs this week.** Task 0 Step 0 went out as its own small PR on `beta-update` (#11), as `BETA-UPDATE-DEPLOY.md` asks. `week-5` was branched from `beta-update`, so the week-5 PR also shows commit `74b0f67` until #11 is merged. | The deploy guide wants the beta fix separate; the week's prompt says "one PR" for the week | Merge #11 first; the week-5 diff then shrinks to this week's work |
+| 3 | **FR-17.8:** Team Lead now has `file.delete.any` (fixes week-4 #12). | Beta feedback; FR wins over last week's plan | Remove `FileDeleteAny` from `TeamLead` in `Permissions.cs` |
+| 4 | **CSP storage host from config:** `staticwebapp.config.json` has a `{storage}` placeholder; the API fills it from `Storage:ConnectionString` (the account's blob origin) and drops it when there is none. Static Web Apps serves the file as is, so there the placeholder stays until the owner's deploy step swaps it (see `LAUNCH-CHECKLIST.md` §4). | No wildcard `*.blob.core.windows.net`; no secret in the repo | Put the wildcard back |
+| 5 | Task 0 Step 6 (storage checks on the live URL) **not run**: weeks 3 and 4 are not deployed yet, and the checks need the owner's Azure access. Listed in `LAUNCH-CHECKLIST.md` §4. | Owner-only | — |
+| 6 | No `docs/BETA-CHECKS-REPORT.md` exists, so there was no "should fix" list to work from. | Nothing to read | — |
+| 7 | Resized thumbnails: **later**. Server-side resizing needs a new image package (e.g. ImageSharp), which needs the owner's OK. Folder rename now uses a dialog (`AskDialog`) instead of `prompt()`. | Stack rule 2 | — |
+| 8 | **Health numbers live in one place:** `HealthConfig` in `src/modules/Tickets/Application/HealthRules.cs` (start 100, slip 10% free / max 30, blocker > 3 days × 4 / max 20, reopens in 14 days × 0.5 / max 20, scope 10% free ÷ 2 / max 25, bands 80 / 60, "no data" below 5 open tickets without a sprint). Both required tests use only these numbers. **Owner: please confirm them.** | Plan Task 1 | Edit `HealthConfig` |
+| 9 | Health inputs: slip = (actual remaining − ideal remaining) ÷ committed, using the burndown's ideal line on the project's "today"; scope added = work created in the sprint after it started or moved into it after the start; verified = tickets moved into a Done status in the last 14 days; reopened = moved out of Done in the same window; blockers = open tickets in the project blocked longer than 3 days. Slip and scope only count with an active sprint. Rounding is half away from zero. In hours-only projects the sprint numbers use hours. | Plan's table names the rules, not the data sources | `HealthCalculator.cs` |
+| 10 | Health is recomputed on ticket and sprint events (outbox) and hourly by `HealthNightlyWorker`, one row per project per day in `tickets.project_health`. `GET /api/projects/{id}/health` computes one on the spot when today's row is missing. A project whose recompute fails is skipped and logged. | "Events + nightly" without a scheduler | — |
+| 11 | Health shows on the Project-scope health card (clear glass) and on Portfolio project cards (only when there is a score). Each line links: slip and scope → Backlog, blockers → Board with "Blocked only" on. | Plan Task 1 | — |
+| 12 | **My team** = everyone under me in the manager line (any depth); **My reports** = direct reports only. Both are limited to projects I can see and filtered on the server. The tabs are hidden when I have no reports. | Plan Task 2 | `DashboardQueries` |
+| 13 | Burn-up uses the daily sprint snapshots, which now store the sprint's total scope. Snapshots taken before this week show scope = committed. Blockers by age buckets: < 1 day, 1–3, 3–7, > 7 days. | Plan Task 2 | — |
+| 14 | **Custom fields:** values stored on the ticket as JSONB keyed by field id (GIN index). Type can't be changed after create. Free plan: 4th field → **402** with the upgrade message. A deleted field hides its values for 30 days and can be restored; values are not purged (**later**: purge job). Required fields are checked on create and on edit of that field, not when a ticket's type changes later. Board filter covers select, checkbox and person fields. | Plan Task 3, smallest version | `CustomFieldEndpoints.cs`, `CustomValues.cs` |
+| 15 | **Time tracking:** new `time.edit.any` for PM, Owner and Admin; others edit and delete their own entries only (server check). One running timer per user (table `timers`, key org + user); starting a second → 409. Stop logs at least 1 minute and at most 24 h. A plain number in the duration box means hours ("1.5" = 1h 30m). | Plan Task 4 | `TimeEndpoints.cs` |
+| 16 | The Timesheet page uses the existing `/timesheet` nav item (was "coming soon") and is added to the More page on phones. It shows only my week, grouped by day. | Nav item already there | Point the route back to `ComingSoon` |
+| 17 | Deleting a project also deletes its time entries, timers and health rows. | No orphans | — |
+| 18 | **Later**: cycle time, milestones, Deep dive, Customize dashboard, timesheet reports / approvals / export, team timesheet, custom field purge. | Plan "Not in Week 5" / scope | — |
+| 19 | Builds used `-p:UseArtifactsOutput=true`. Branch `docs/fix-db-firewall` (owner's commit) was left alone. | Don't touch the owner's work | — |
+| 20 | All new user-facing text written by Claude is `reviewed: false`. | Project rule | — |
