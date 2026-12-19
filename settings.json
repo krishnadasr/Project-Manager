@@ -35,6 +35,8 @@
       "Bash(git push -u origin week-5)",
       "Bash(git push origin m2-test)",
       "Bash(git push -u origin m2-test)",
+      "Bash(git push origin week-7)",
+      "Bash(git push -u origin week-7)",
       "Bash(gh pr create:*)",
       "Bash(gh pr view:*)"
     ],
