@@ -209,11 +209,15 @@ az containerapp revision restart -g $RG -n $APP --revision $REV
 The firewall only allows Azure. Add your IP for the session, then remove it:
 ```powershell
 $MYIP = (curl.exe -s https://api.ipify.org)
-az postgres flexible-server firewall-rule create -g $RG -n $PG --rule-name my-ip --start-ip-address $MYIP --end-ip-address $MYIP
+az postgres flexible-server firewall-rule create -g $RG --server-name $PG --name my-ip --start-ip-address $MYIP --end-ip-address $MYIP
 # connect with psql, pgAdmin or DBeaver: host pmdb177.postgres.database.azure.com, db pm, user pmadmin, SSL required
-az postgres flexible-server firewall-rule delete -g $RG -n $PG --rule-name my-ip --yes
+az postgres flexible-server firewall-rule delete -g $RG --server-name $PG --name my-ip --yes
 ```
-Each module has its own schema (`accounts`, `orgs`, `projects`, `tickets`, …).
+Each module has its own schema (`accounts`, `orgs`, `projects`, `tickets`, …); the `postgres` database and the `public` schema are empty. The portal shows database names only, no tables or rows.
+
+Without adding your IP: open **Cloud Shell** (`>_` in the portal's top bar, Bash, "No storage account required") and run `psql "host=pmdb177.postgres.database.azure.com port=5432 dbname=pm user=pmadmin sslmode=require"`. Cloud Shell runs inside Azure, so the existing "Azure services" rule lets it in.
+
+Read only: editing rows by hand skips the app's checks, including keeping each org's data separate.
 
 ### 5.10 Backups and restore
 Automatic daily backups, kept 7 days. Restore creates a **new** server at a point in time:
