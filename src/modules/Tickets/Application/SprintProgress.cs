@@ -35,16 +35,19 @@ public static class SprintProgress
     /// <param name="ct">Cancels the request.</param>
     public static async Task SnapshotAsync(TicketsDbContext db, Sprint sprint, HashSet<Guid> done, DateOnly today, CancellationToken ct)
     {
-        var (points, hours) = await RemainingAsync(db, sprint.Id, done, ct);
+        var all = await db.Tickets.Where(t => t.SprintId == sprint.Id).Select(t => new { t.StatusId, t.Points, t.Hours }).ToListAsync(ct);
+        var open = all.Where(t => !done.Contains(t.StatusId)).ToList();
         var row = await db.SprintDays.FirstOrDefaultAsync(d => d.SprintId == sprint.Id && d.Day == today, ct);
         if (row is null)
         {
-            db.SprintDays.Add(new SprintDay { SprintId = sprint.Id, Day = today, RemainingPoints = points, RemainingHours = hours });
+            row = new SprintDay { SprintId = sprint.Id, Day = today };
+            db.SprintDays.Add(row);
         }
-        else
-        {
-            (row.RemainingPoints, row.RemainingHours) = (points, hours);
-        }
+
+        row.RemainingPoints = open.Sum(t => t.Points ?? 0);
+        row.RemainingHours = open.Sum(t => t.Hours ?? 0);
+        row.TotalPoints = all.Sum(t => t.Points ?? 0);
+        row.TotalHours = all.Sum(t => t.Hours ?? 0);
     }
 }
 

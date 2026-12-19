@@ -24,6 +24,10 @@ public static class TicketsModule
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, BurndownRecorder>();
+        services.AddScoped<HealthCalculator>();
+        services.AddOutboxHandler<TicketCreated, HealthRecorder>();
+        services.AddOutboxHandler<TicketChanged, HealthRecorder>();
+        services.AddOutboxHandler<SprintChanged, HealthRecorder>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectTickets>();
         return services;

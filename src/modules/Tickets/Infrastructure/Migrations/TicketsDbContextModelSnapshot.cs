@@ -71,6 +71,46 @@ namespace Tickets.Infrastructure.Migrations
                     b.ToTable("outbox_messages", "tickets");
                 });
 
+            modelBuilder.Entity("Tickets.Domain.ProjectHealth", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<string>("Band")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("band");
+
+                    b.Property<DateTimeOffset>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<int?>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("score");
+
+                    b.HasKey("ProjectId", "Day");
+
+                    b.HasIndex("OrgId");
+
+                    b.ToTable("project_health", "tickets");
+                });
+
             modelBuilder.Entity("Tickets.Domain.Sprint", b =>
                 {
                     b.Property<Guid>("Id")
@@ -184,6 +224,16 @@ namespace Tickets.Infrastructure.Migrations
                         .HasPrecision(9, 1)
                         .HasColumnType("numeric(9,1)")
                         .HasColumnName("remaining_points");
+
+                    b.Property<decimal>("TotalHours")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("total_hours");
+
+                    b.Property<decimal>("TotalPoints")
+                        .HasPrecision(9, 1)
+                        .HasColumnType("numeric(9,1)")
+                        .HasColumnName("total_points");
 
                     b.HasKey("SprintId", "Day");
 

@@ -45,6 +45,7 @@ public static class SprintEndpoints
                 .Select(s => new { s.Id, s.Number, s.Name, s.Goal, s.StartDate, s.EndDate, s.Status }).ToListAsync(ct)))
             .RequireProjectPermission(Permissions.ProjectView);
         sprints.MapGet("/active", Active).RequireProjectPermission(Permissions.ProjectView);
+        project.MapGet("/health", Health).RequireProjectPermission(Permissions.ProjectView);
         sprints.MapPost("/", Create).RequireProjectPermission(Permissions.SprintManage);
         sprints.MapPut("/{sprintId:guid}", Edit).RequireProjectPermission(Permissions.SprintManage);
         sprints.MapPost("/{sprintId:guid}/start", Start).RequireProjectPermission(Permissions.SprintManage);
@@ -202,6 +203,7 @@ public static class SprintEndpoints
         sprint.CommittedHours = tickets.Sum(t => t.Hours ?? 0);
         await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(projectId, ct)),
             (await projects.GetSprintRulesAsync(projectId, ct)).Today, ct);
+        db.Outbox.Add(new SprintChanged(projectId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -272,6 +274,7 @@ public static class SprintEndpoints
         sprint.CompletedAt = now;
         sprint.DonePoints = tickets.Where(t => done.Contains(t.StatusId)).Sum(t => t.Points ?? 0);
         sprint.CarriedOver = unfinished.Count;
+        db.Outbox.Add(new SprintChanged(projectId));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Results.Ok(new { Moved = unfinished.Count, To = next?.Name ?? (unfinished.Count > 0 ? "Backlog" : null) });
@@ -302,6 +305,9 @@ public static class SprintEndpoints
         decimal? ActualOn(DateOnly day) => day > today ? null
             : days.LastOrDefault(d => d.Day <= day) is { } snap ? (hours ? snap.RemainingHours : snap.RemainingPoints)
             : days.Count > 0 ? (hours ? days[0].RemainingHours : days[0].RemainingPoints) : committed;
+        // Scope for a day = all work in the sprint that day; rows from before week 5 have no total, so they show the commitment.
+        decimal? ScopeOn(DateOnly day) => day > today ? null
+            : days.LastOrDefault(d => d.Day <= day) is { } snap && (hours ? snap.TotalHours : snap.TotalPoints) is > 0 and var t ? t : committed;
         decimal Work(decimal? points, decimal? h) => (hours ? h : points) ?? 0;
 
         return Results.Ok(new
@@ -320,8 +326,26 @@ public static class SprintEndpoints
                 Date = i.Day,
                 Ideal = i.Remaining,
                 Actual = ActualOn(i.Day),
+                Scope = ScopeOn(i.Day),
                 Working = rules.WorkingDays.Contains(i.Day.DayOfWeek) && !rules.Holidays.Contains(i.Day),
             }),
+        });
+    }
+
+    /// <summary>GET …/health: the latest health row (computed now if the project has none yet) and the last 30 days for the trend.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="health">Computes a missing row.</param>
+    /// <param name="ct">Cancels the request.</param>
+    private static async Task<IResult> Health(Guid projectId, TicketsDbContext db, HealthCalculator health, CancellationToken ct)
+    {
+        var history = await db.ProjectHealth.AsNoTracking().Where(h => h.ProjectId == projectId)
+            .OrderByDescending(h => h.Day).Take(30).ToListAsync(ct);
+        var latest = history.FirstOrDefault() ?? await health.RecomputeAsync(projectId, ct);
+        return Results.Ok(new
+        {
+            latest.Score, latest.Band, latest.Lines, latest.ComputedAt,
+            History = history.OrderBy(h => h.Day).Select(h => new { h.Day, h.Score }),
         });
     }
 

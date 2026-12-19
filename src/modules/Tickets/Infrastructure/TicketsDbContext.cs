@@ -24,6 +24,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<Sprint> Sprints => Set<Sprint>();
     /// <summary>Remaining work per active-sprint day (burndown).</summary>
     public DbSet<SprintDay> SprintDays => Set<SprintDay>();
+    /// <summary>Project health score per day (FR-7.4).</summary>
+    public DbSet<ProjectHealth> ProjectHealth => Set<ProjectHealth>();
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
     /// <param name="projectId">The project.</param>
@@ -78,6 +80,18 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.HasKey(x => new { x.SprintId, x.Day });
             e.Property(x => x.RemainingPoints).HasPrecision(9, 1);
             e.Property(x => x.RemainingHours).HasPrecision(10, 2);
+            e.Property(x => x.TotalPoints).HasPrecision(9, 1);
+            e.Property(x => x.TotalHours).HasPrecision(10, 2);
+        });
+        modelBuilder.Entity<ProjectHealth>(e =>
+        {
+            e.ToTable("project_health");
+            e.HasKey(x => new { x.ProjectId, x.Day });
+            e.Property(x => x.Band).HasMaxLength(20);
+            // Replaced whole on every recompute, so a plain JSON conversion is enough.
+            e.Property(x => x.Lines).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                s => JsonSerializer.Deserialize<List<Application.HealthLine>>(s, (JsonSerializerOptions?)null) ?? new List<Application.HealthLine>());
         });
         modelBuilder.Entity<TicketCounter>(e =>
         {
