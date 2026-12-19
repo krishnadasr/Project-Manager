@@ -19,6 +19,7 @@ This file holds **no secrets**. Passwords, tokens and the certificate live only 
 | Container Apps environment | `pm-env` | East Asia | Consumption plan |
 | Container App | `pm-app` | East Asia | Image from GHCR, port 8080, external ingress, **min 0 / max 1 replica**, 0.5 vCPU / 1 GiB |
 | Image | `ghcr.io/krishnadasr/pm-app:<git sha>` | GitHub Container Registry (private) | Built from `src/api/Dockerfile`; live tag = the `main` commit deployed last (`b885499…`) |
+| Storage account | `pmfiles61756` | East Asia | StorageV2, Standard LRS, Hot, TLS 1.2, public blob access **off**. Drive and ticket files (container `files`, made by the app). Blob URL `https://pmfiles61756.blob.core.windows.net` |
 | Email | Gmail SMTP (`smtp.gmail.com:587`) | Google | Sent from the owner's Gmail address with an app password named `pm-app`; about 500 emails a day |
 
 **App URL:** https://pm-app.lemonhill-603515b8.eastasia.azurecontainerapps.io
@@ -65,6 +66,12 @@ B1MS PostgreSQL was refused for this subscription in Central India and Southeast
 13. Stored it as Container Apps secret `smtppw` and set the `Email__Smtp__*` env vars (section 3). Setting env vars creates a new revision, so the app restarted with email on.
 14. Restarted the app (section 5.8) and tested with **Forgot password** on the owner's own account: the email should arrive within a minute (check spam the first time).
 
+**File storage added (same day, for week 4 Drive and attachments):**
+
+15. `az provider register --namespace Microsoft.Storage --wait`. The subscription had never used storage, and `az storage account create` failed with a misleading "SubscriptionNotFound" until the provider was registered.
+16. Created storage account `pmfiles61756` (East Asia, Standard LRS, StorageV2, Hot, no public blob access, TLS 1.2).
+17. Put its connection string straight into Container Apps secret `storagecs` (never printed) and set `Storage__ConnectionString=secretref:storagecs`, which made a new revision. The image running then has no Files module and ignores it; it is used from the first deploy that includes week 4. On start-up the app creates the `files` container and a CORS rule for `App__BaseUrl` (GET, HEAD, PUT).
+
 How the app decides: when `Email__Smtp__Host` is set it uses `SmtpEmailSender` (built-in .NET SMTP client, port 587 with STARTTLS); when it is empty it falls back to writing emails to the log (`DEV EMAIL to …`), as before.
 
 ---
@@ -79,6 +86,7 @@ How the app decides: when `Email__Smtp__Host` is set it uses `SmtpEmailSender` (
 | `dppfx` | `DataProtection__CertificatePfx` | The `.pfx` file as base64 |
 | `dppw` | `DataProtection__CertificatePassword` | The `.pfx` password |
 | `smtppw` | `Email__Smtp__Password` | Gmail app password `pm-app` |
+| `storagecs` | `Storage__ConnectionString` | Connection string of `pmfiles61756` (contains the account key) |
 | registry password | — | The `pm-pull` GitHub token (`read:packages`) |
 
 ### Plain env vars
@@ -101,6 +109,7 @@ How the app decides: when `Email__Smtp__Host` is set it uses `SmtpEmailSender` (
 | Certificate `pm-dataprotection.pfx` + its password | Encrypts sign-in keys | Everyone is signed out and emailed links stop working. **Keep an offline copy.** |
 | Beta codes | Sign-up | Set new ones (section 5.4) |
 | Gmail app password `pm-app` | Sending email | Revoke it at myaccount.google.com/apppasswords, make a new one, `az containerapp secret set … --secrets "smtppw=…"`, restart (5.8). Changing your Google password also revokes it |
+| Storage account key (inside secret `storagecs`) | Uploads, downloads and file cleanup | Nothing to keep: get it again from Azure. If it leaks: `az storage account keys renew -g pm-rg -n pmfiles61756 --key primary`, then set `storagecs` again from `az storage account show-connection-string` and restart (5.8). Renewing the key breaks upload/download links already handed out (they last 5 minutes) |
 | `pm-pull` token | Azure pulls the image | Make a new one (section 5.5). It expires: check the date on GitHub |
 | `pm-push` token | Pushing images by hand | Make a new one. Delete it if CI does all pushes |
 
@@ -111,7 +120,7 @@ How the app decides: when `Email__Smtp__Host` is set it uses `SmtpEmailSender` (
 Variables live only in the window where you set them. A new tab starts empty, which causes `argument --resource-group/-g: expected one argument`.
 
 ```powershell
-$RG="pm-rg"; $LOC="eastasia"; $PG="pmdb177"; $LAW="pm-logs"; $CAENV="pm-env"; $APP="pm-app"; $GH="krishnadasr"
+$RG="pm-rg"; $LOC="eastasia"; $PG="pmdb177"; $LAW="pm-logs"; $CAENV="pm-env"; $APP="pm-app"; $SA="pmfiles61756"; $GH="krishnadasr"
 $FQDN="pm-app.lemonhill-603515b8.eastasia.azurecontainerapps.io"
 ```
 Only when a step needs them:
