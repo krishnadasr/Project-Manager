@@ -10,9 +10,6 @@ namespace Tickets.Application;
 /// <summary>Remaining work of a sprint, and the daily burndown snapshot written from it.</summary>
 public static class SprintProgress
 {
-    /// <summary>Today's date for sprint snapshots (UTC; there is no team time zone yet).</summary>
-    public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
-
     /// <summary>Ids of the project's Done statuses.</summary>
     /// <param name="statuses">The project's live statuses.</param>
     public static HashSet<Guid> DoneIds(IEnumerable<StatusInfo> statuses) =>
@@ -34,11 +31,11 @@ public static class SprintProgress
     /// <param name="db">The module database.</param>
     /// <param name="sprint">The active sprint.</param>
     /// <param name="done">Done status ids.</param>
+    /// <param name="today">Today in the project's time zone (SprintRules.Today).</param>
     /// <param name="ct">Cancels the request.</param>
-    public static async Task SnapshotAsync(TicketsDbContext db, Sprint sprint, HashSet<Guid> done, CancellationToken ct)
+    public static async Task SnapshotAsync(TicketsDbContext db, Sprint sprint, HashSet<Guid> done, DateOnly today, CancellationToken ct)
     {
         var (points, hours) = await RemainingAsync(db, sprint.Id, done, ct);
-        var today = Today;
         var row = await db.SprintDays.FirstOrDefaultAsync(d => d.SprintId == sprint.Id && d.Day == today, ct);
         if (row is null)
         {
@@ -67,7 +64,8 @@ internal sealed class BurndownRecorder(TicketsDbContext db, IProjectsApi project
             return;
         }
 
-        await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(sprint.ProjectId, ct)), ct);
+        await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(sprint.ProjectId, ct)),
+            (await projects.GetSprintRulesAsync(sprint.ProjectId, ct)).Today, ct);
         await db.SaveChangesAsync(ct);
     }
 }

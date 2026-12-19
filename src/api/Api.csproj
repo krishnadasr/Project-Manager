@@ -7,5 +7,6 @@
     <ProjectReference Include="..\modules\Projects\Projects.csproj" />
     <ProjectReference Include="..\modules\Accounts\Accounts.csproj" />
     <ProjectReference Include="..\modules\Notifications\Notifications.csproj" />
+    <ProjectReference Include="..\modules\Files\Files.csproj" />
   </ItemGroup>
 </Project>

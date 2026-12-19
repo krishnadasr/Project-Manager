@@ -62,12 +62,19 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 
     public CapturedEmails Emails { get; } = new();
 
+    /// <summary>In-memory blob storage for Drive and attachments.</summary>
+    public MemoryFileStore Blobs { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Db", _cs);
         builder.UseSetting("RateLimits:Auth:PermitPerMinute", "100000");
-        builder.ConfigureTestServices(s => s.AddSingleton<IEmailSender>(Emails));
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IEmailSender>(Emails);
+            s.AddSingleton<Files.Infrastructure.IFileStore>(Blobs);
+        });
     }
 
     public Task InitializeAsync() => Program.MigrateAsync(Services);

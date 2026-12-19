@@ -18,6 +18,11 @@ public interface ITicketsApi
     /// <param name="ticketId">The ticket.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<TicketRef?> GetAsync(Guid ticketId, CancellationToken ct = default);
+
+    /// <summary>Summaries of several tickets (missing ones are left out).</summary>
+    /// <param name="ticketIds">The tickets.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<TicketRef>> GetManyAsync(IReadOnlyCollection<Guid> ticketIds, CancellationToken ct = default);
 }
 
 internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
@@ -29,4 +34,12 @@ internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
         db.Tickets.Where(t => t.Id == ticketId)
             .Select(t => new TicketRef(t.Id, t.ProjectId, t.Number, t.Title, t.AssigneeUserId))
             .FirstOrDefaultAsync(ct);
+
+    /// <summary>Reads several ticket summaries.</summary>
+    /// <param name="ticketIds">The tickets.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<IReadOnlyList<TicketRef>> GetManyAsync(IReadOnlyCollection<Guid> ticketIds, CancellationToken ct = default) =>
+        await db.Tickets.Where(t => ticketIds.Contains(t.Id))
+            .Select(t => new TicketRef(t.Id, t.ProjectId, t.Number, t.Title, t.AssigneeUserId))
+            .ToListAsync(ct);
 }

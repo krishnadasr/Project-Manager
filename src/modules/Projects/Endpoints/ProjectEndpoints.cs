@@ -28,9 +28,10 @@ public sealed record PersonRequest(Guid? UserId, string? Email, ProjectRole Role
 /// <param name="SprintLengthWeeks">Sprint length in weeks.</param>
 /// <param name="Estimates">Points or hours.</param>
 /// <param name="Visibility">Who can see the project.</param>
+/// <param name="TimeZone">IANA time zone; null keeps the current one.</param>
 public sealed record ProjectDetails(
     string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate, DateOnly? TargetEnd,
-    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility);
+    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, string? TimeZone = null);
 
 /// <summary>Create project form.</summary>
 /// <param name="Template">Starting template.</param>
@@ -43,9 +44,10 @@ public sealed record ProjectDetails(
 /// <param name="Estimates">Points or hours.</param>
 /// <param name="Visibility">Who can see the project.</param>
 /// <param name="People">People to add.</param>
+/// <param name="TimeZone">IANA time zone (the creator's browser); null or unknown = default.</param>
 public sealed record CreateProjectRequest(
     ProjectTemplate Template, string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate,
-    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, PersonRequest[]? People);
+    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, PersonRequest[]? People, string? TimeZone = null);
 
 /// <summary>One status in a workflow save.</summary>
 /// <param name="Id">Existing status id; null for a new one.</param>
@@ -218,6 +220,7 @@ public static class ProjectEndpoints
             SprintLengthWeeks = req.SprintLengthWeeks,
             Estimates = req.Estimates,
             Visibility = req.Visibility,
+            TimeZone = Project.IsValidTimeZone(req.TimeZone) ? req.TimeZone! : Project.DefaultTimeZone,
             CreatedBy = me.UserId,
         };
         db.Projects.Add(project);
@@ -290,6 +293,7 @@ public static class ProjectEndpoints
             p.PointScale,
             PointValues = PointScales.Values(p.PointScale),
             p.Visibility,
+            p.TimeZone,
             p.ArchivedAt,
             CanDeleteAt = p.ArchivedAt?.Add(Project.DeleteAfter),
             Starred = await db.Stars.AnyAsync(s => s.ProjectId == projectId && s.UserId == userId, ct),
@@ -318,6 +322,11 @@ public static class ProjectEndpoints
         if (req.StartDate is { } s && req.TargetEnd is { } e && e < s)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["targetEnd"] = ["Target end must be after the start date."] });
+        }
+
+        if (req.TimeZone is not null && !Project.IsValidTimeZone(req.TimeZone))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["timeZone"] = ["Pick a time zone from the list."] });
         }
 
         if (req.LeadUserId is { } lead && await orgs.GetMemberAsync(lead, ct) is null)
@@ -350,6 +359,7 @@ public static class ProjectEndpoints
         p.SprintLengthWeeks = req.SprintLengthWeeks;
         p.Estimates = req.Estimates;
         p.Visibility = req.Visibility;
+        p.TimeZone = req.TimeZone ?? p.TimeZone;
         try
         {
             await db.SaveChangesAsync(ct);

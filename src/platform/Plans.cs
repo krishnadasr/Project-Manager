@@ -9,6 +9,13 @@ public static class Plans
     /// <summary>Most users (members plus pending invites) a plan allows. Null = unlimited.</summary>
     /// <param name="plan">The org's plan name, e.g. "Free".</param>
     public static int? MaxUsers(string plan) => plan == Free ? 10 : null;
+
+    /// <summary>Drive storage per org in bytes (FR-17.9: Free 2 GB, Pro 50 GB; Business not set yet, so Pro's).</summary>
+    /// <param name="plan">The org's plan name.</param>
+    public static long StorageQuotaBytes(string plan) => (plan == Free ? 2L : 50L) * 1024 * 1024 * 1024;
+
+    /// <summary>Largest single file (week-4 plan: 25 MB).</summary>
+    public const long MaxFileBytes = 25L * 1024 * 1024;
 }
 
 public static class AppUrls

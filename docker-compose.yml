@@ -15,5 +15,15 @@ services:
       interval: 5s
       retries: 10
 
+  # Blob storage emulator for Drive and attachments (Storage:ConnectionString=UseDevelopmentStorage=true).
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --loose
+    ports:
+      - "10000:10000"
+    volumes:
+      - blobdata:/data
+
 volumes:
   pgdata:
+  blobdata:

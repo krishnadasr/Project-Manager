@@ -7,6 +7,9 @@ using Accounts.Endpoints;
 using Accounts.Infrastructure;
 using Comments;
 using Comments.Endpoints;
+using Files;
+using Files.Endpoints;
+using Files.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -37,11 +40,13 @@ builder.Services.AddTicketsModule(db);
 builder.Services.AddCommentsModule(db);
 builder.Services.AddNotificationsModule(db);
 builder.Services.AddNotificationsRealtime(db);
+builder.Services.AddFilesModule(db);
 
 // Single-container beta (week-3 DECISIONS): the outbox worker runs inside the API instead of its own app.
 if (builder.Configuration.GetValue<bool>("Outbox:RunInApi"))
 {
     builder.Services.AddHostedService<OutboxWorker>();
+    builder.Services.AddHostedService<FileCleanupWorker>();
 }
 
 // Cloud: the signing-key ring in PostgreSQL is encrypted with a certificate held as a Container Apps secret (base64 PFX).
@@ -142,6 +147,7 @@ app.MapSprintEndpoints();
 app.MapWorkEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
+app.MapDriveEndpoints();
 
 // Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
 if (spaHeaders is not null)

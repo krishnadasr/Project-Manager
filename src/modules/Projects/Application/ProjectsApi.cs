@@ -38,9 +38,14 @@ public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRol
 /// <param name="CarryOver">Where unfinished tickets go on complete.</param>
 /// <param name="Estimates">Points, hours or both.</param>
 /// <param name="PointScale">Allowed point values.</param>
+/// <param name="TimeZone">IANA time zone where the project's day starts.</param>
 public sealed record SprintRules(
     int LengthDays, DayOfWeek StartDay, IReadOnlyList<DayOfWeek> WorkingDays, IReadOnlyList<DateOnly> Holidays,
-    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale);
+    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone)
+{
+    /// <summary>Today in the project's time zone.</summary>
+    public DateOnly Today => Project.TodayIn(TimeZone);
+}
 
 /// <summary>Public face of Projects for other modules (Tickets).</summary>
 public interface IProjectsApi
@@ -149,7 +154,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     {
         var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
-            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale);
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone);
     }
 
     /// <summary>True for 2–10 capitals/digits starting with a letter.</summary>

@@ -200,7 +200,8 @@ public static class SprintEndpoints
         sprint.StartedAt = DateTimeOffset.UtcNow;
         sprint.CommittedPoints = tickets.Sum(t => t.Points ?? 0);
         sprint.CommittedHours = tickets.Sum(t => t.Hours ?? 0);
-        await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(projectId, ct)), ct);
+        await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(projectId, ct)),
+            (await projects.GetSprintRulesAsync(projectId, ct)).Today, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -258,7 +259,7 @@ public static class SprintEndpoints
         }
 
         // The completed sprint keeps its history: its summary, its burndown days, and a "Sprint" entry in each moved ticket's activity.
-        await SprintProgress.SnapshotAsync(db, sprint, done, ct);
+        await SprintProgress.SnapshotAsync(db, sprint, done, rules.Today, ct);
         var now = DateTimeOffset.UtcNow;
         foreach (var t in unfinished)
         {
@@ -295,7 +296,7 @@ public static class SprintEndpoints
         var tickets = await db.Tickets.Where(t => t.SprintId == sprint.Id).Select(t => new { t.StatusId, t.Points, t.Hours, t.BlockedReason }).ToListAsync(ct);
         var days = await db.SprintDays.Where(d => d.SprintId == sprint.Id).OrderBy(d => d.Day).ToListAsync(ct);
         var committed = (hours ? sprint.CommittedHours : sprint.CommittedPoints) ?? 0;
-        var today = SprintProgress.Today;
+        var today = rules.Today;
         var ideal = SprintCalendar.Ideal(committed, sprint.StartDate, sprint.EndDate, rules.WorkingDays, rules.Holidays);
         // Actual for a day = the last snapshot on or before it (days without changes carry the value forward); future days stay empty.
         decimal? ActualOn(DateOnly day) => day > today ? null
@@ -334,7 +335,7 @@ public static class SprintEndpoints
         var last = await db.Sprints.Where(s => s.ProjectId == projectId).OrderByDescending(s => s.Number).FirstOrDefaultAsync(ct)
             ?? db.Sprints.Local.Where(s => s.ProjectId == projectId).MaxBy(s => s.Number);
         var number = (last?.Number ?? 0) + 1;
-        var today = SprintProgress.Today;
+        var today = rules.Today;
         var start = last is not null && last.EndDate >= today ? last.EndDate.AddDays(1) : SprintCalendar.NextStart(today, rules.StartDay);
         return new Sprint
         {

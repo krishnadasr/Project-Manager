@@ -143,3 +143,24 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Burndown: snapshot per ticket change (outbox) and on start; days before the first snapshot carry the first value; "today" is the UTC date; hover/focus tooltip and screen-reader table.
 - Dashboard Project scope: Sprint progress card shows the active sprint, hidden when none.
 - Screens: Backlog, Edit sprint, Complete sprint, Sprints and Estimation tabs, More page — desktop + 390 px, light + dark; keyboard drag alternative (Move to).
+
+## Week 4 — Attachments and Project Drive (FR-4, FR-6, FR-17)
+- Covered weekly: 20:00 UTC on 19 Dec 2026 is 20 Dec in Asia/Kolkata; unknown zone → UTC date (`ProjectTimeZoneTests`); 2 MiB image on PRJ-1 → in the ticket, in Assets, "Used in" = PRJ-1; org at 2047 of 2048 MB uploads 2 MB → 413, no SAS, nothing stored (`DriveTests`); org B asks for a read link / drive / delete on org A's file → 404; Viewer asks for an upload link or a folder → 403 (`Smoke.Security/FileAccessTests`); sizes, quota message, 25 MB kept / 25 MB + 1 refused in the browser (`drive.spec.ts`).
+- Same file linked to 2 tickets, removed from 1 → stays, "Used in" = 1.
+- Removed from both → moves to the trash at 0 links.
+- 25 MB exactly (26214400 bytes) allowed; 25 MB + 1 byte (26214401) → 413 (server and client).
+- Blocked types: .exe .bat .cmd .ps1 .sh .js .html .htm .svg .xml and the rest of `FileTypes.IsBlocked` → 400; case-insensitive (`.SVG`).
+- 24 h unconfirmed cleanup: a pending upload older than 24 h is removed (blob + row); one 23 h old stays.
+- 30-day trash purge: trashed 31 days ago with no links → removed; with a link → kept.
+- Rename/move inside Assets refused (file into or out of Assets, folder rename/move of Assets) → 400.
+- Dated-folder names in another time zone: project in Pacific/Auckland at 12:30 UTC → next day's date.
+- Confirm with a blob of the wrong size → 400 and nothing kept; confirm with no blob → 409.
+- Read link: images and PDFs inline, everything else `attachment`; content type from the server, not the client.
+- Delete file used in tickets → 409 with the list; `?confirm=true` → unlinked and trashed; restore → back in its folder (Assets files go to the top level).
+- Cancel mid-upload → no pending row left; network drop during PUT → pending row removed.
+- Permissions: Developer renames/deletes own files only; PM any; Viewer/Guest download only; Team Lead can't delete others' files (week-4 DECISIONS #12).
+- Folder delete only when empty; move a folder into its own child → 400.
+- Storage bar and Drive "Storage" line match `/api/org/storage`; bar turns red at 90%.
+- Paste image in ticket panel, full page and comment box; Camera on iPhone Safari and Android Chrome; drag-and-drop on desktop.
+- Real Azure Storage: CORS rule created at start-up, SAS works from the deployed origin, CSP allows `*.blob.core.windows.net`.
+- Screens: Drive (list, grid, Assets by ticket/date, trash, details, delete warning), ticket attachments, Create ticket attachments, comment attachments, Admin storage bar — desktop + 390 px, light + dark.

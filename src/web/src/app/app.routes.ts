@@ -37,7 +37,7 @@ export const routes: Routes = [
       { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
       soon('releases', 'Releases'),
       soon('qa', 'QA'),
-      soon('drive', 'Drive', 'in January'),
+      { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
       soon('workload', 'Workload'),
       soon('timesheet', 'Timesheet', 'in January'),
       soon('settings', 'Settings'),
