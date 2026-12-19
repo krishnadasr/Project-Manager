@@ -24,7 +24,7 @@ const KEY = 'pm.pulse.collapsed';
       <b class="title">Pulse</b>
       @if (!collapsed()) {
         @for (p of items(); track p.label) {
-          <a routerLink="/dashboard" class="pill"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
+          <a routerLink="/app/dashboard" class="pill"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
         }
       }
       <div class="grow"></div>

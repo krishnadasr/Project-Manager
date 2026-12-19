@@ -41,7 +41,7 @@ describe('SignIn', () => {
     http.expectOne('/api/auth/me').flush({ userId: 'u', name: 'Asha', email: 'asha@acme.dev', orgId: 'o', orgName: 'Acme', orgRole: 'Owner', permissions: [] });
     await flush();
 
-    expect(navigate).toHaveBeenCalledWith('/');
+    expect(navigate).toHaveBeenCalledWith('/app');
   });
 
   it('shows the "verify your email" message with a resend button for an unverified account', async () => {

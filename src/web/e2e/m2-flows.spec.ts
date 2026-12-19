@@ -40,7 +40,7 @@ test('plan a sprint: create → move tickets in → start → move → complete 
   await ticket(api, projectId, { title: 'Login form', points: 3 });
   await ticket(api, projectId, { title: 'Logout link', points: 5 });
 
-  await page.goto(`/projects/${projectId}/backlog`);
+  await page.goto(`/app/projects/${projectId}/backlog`);
   await page.getByRole('button', { name: 'Create sprint' }).click();
   await expect(page.getByRole('heading', { name: /Sprint 1/ })).toBeVisible();
   for (const n of [1, 2]) {
@@ -52,12 +52,12 @@ test('plan a sprint: create → move tickets in → start → move → complete 
   await expect(page.getByRole('group', { name: /burndown|ideal/i })).toBeVisible();
 
   // Move one ticket to Done on the board (Move to menu = the keyboard/phone path of drag-drop).
-  await page.goto(`/projects/${projectId}`);
+  await page.goto(`/app/projects/${projectId}`);
   await page.getByRole('button', { name: `Move ${key}-1 to` }).click();
   await page.getByRole('menuitem', { name: 'Done' }).click();
   await expect.poll(async () => (await (await api.get(`/api/projects/${projectId}/sprints/active`)).json()).done).toBe(3);
 
-  await page.goto(`/projects/${projectId}/backlog`);
+  await page.goto(`/app/projects/${projectId}/backlog`);
   await page.getByRole('button', { name: 'Complete sprint' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Move to (Sprint 2|next sprint)/ }).click();
   await expect(page.getByRole('region', { name: /Sprint 2/ }).getByText(`${key}-2`)).toBeVisible();
@@ -73,13 +73,13 @@ test('files: attach an image → thumbnail → Assets "Used in" → unlink keeps
     'base64',
   );
 
-  await page.goto(`/tickets/${key}-1`);
+  await page.goto(`/app/tickets/${key}-1`);
   await page.getByRole('region', { name: 'Attachments' }).locator('input[type=file]').first().setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: png });
   const thumb = page.getByRole('region', { name: 'Attachments' }).locator('img.thumb').first();
   await expect(thumb).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => thumb.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
 
-  await page.goto(`/projects/${projectId}/drive`);
+  await page.goto(`/app/projects/${projectId}/drive`);
   await page.getByRole('button', { name: /Assets/ }).first().click();
   await page.getByText('shot.png').first().click();
   await expect(page.getByText('Used in 1 ticket')).toBeVisible();
@@ -92,10 +92,10 @@ test('files: attach an image → thumbnail → Assets "Used in" → unlink keeps
   expect(after.map((f: { id: string }) => f.id)).toContain(fileId);
 
   // A second file used in a ticket: deleting it from the Drive asks for confirmation.
-  await page.goto(`/tickets/${key}-1`);
+  await page.goto(`/app/tickets/${key}-1`);
   await page.getByRole('region', { name: 'Attachments' }).locator('input[type=file]').first().setInputFiles({ name: 'spec.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
   await expect(page.getByRole('region', { name: 'Attachments' }).getByRole('link', { name: 'spec.pdf', exact: true })).toBeVisible({ timeout: 20_000 }); // a link once confirmed
-  await page.goto(`/projects/${projectId}/drive`);
+  await page.goto(`/app/projects/${projectId}/drive`);
   await page.getByRole('button', { name: /Assets/ }).first().click();
   await page.getByText('spec.pdf').first().click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -112,14 +112,14 @@ test('health: a late sprint with a blocked ticket drops the score and shows the 
   }
   expect((await api.post(`/api/projects/${projectId}/sprints/${sprint.id}/start`, { headers: h })).status()).toBe(204);
 
-  await page.goto(`/tickets/${key}-1`);
+  await page.goto(`/app/tickets/${key}-1`);
   const blocked = page.getByRole('region', { name: 'Blocked' });
   await blocked.getByRole('button', { name: 'Mark blocked' }).click();
   await blocked.getByLabel('Why is it blocked?').fill('Waiting for the API keys');
   await blocked.getByRole('button', { name: 'Mark blocked' }).click();
   await expect(page.getByText('Waiting for the API keys')).toBeVisible();
 
-  await page.goto('/dashboard');
+  await page.goto('/app/dashboard');
   await page.getByRole('tab', { name: 'Project' }).click();
   const card = page.locator('app-health-card');
   await expect(card).toBeVisible({ timeout: 15_000 });
@@ -130,7 +130,7 @@ test('health: a late sprint with a blocked ticket drops the score and shows the 
 
 test('custom field: add one → required on create → filter the board by it', async ({ page }) => {
   const { api, projectId } = await owner(page, 'field', 'Fielding');
-  await page.goto(`/projects/${projectId}/settings/fields`);
+  await page.goto(`/app/projects/${projectId}/settings/fields`);
   await page.getByLabel('Name', { exact: true }).fill('Environment');
   await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption({ label: 'Dropdown (one)' });
   await page.getByLabel(/Options, one per line/).fill('Staging\nProduction');
@@ -139,7 +139,7 @@ test('custom field: add one → required on create → filter the board by it', 
   await page.getByRole('button', { name: 'Add field' }).click();
   await expect(page.getByRole('cell', { name: 'Environment Required' })).toBeVisible();
 
-  await page.goto(`/projects/${projectId}`);
+  await page.goto(`/app/projects/${projectId}`);
   await page.getByRole('main').getByRole('button', { name: 'New ticket' }).click();
   const create = page.getByRole('dialog', { name: 'New ticket' });
   await create.getByLabel('Title').fill('Needs env');
@@ -161,13 +161,13 @@ test('time: start the timer → reload → stop → the entry is on the Timeshee
   const { api, projectId, key } = await owner(page, 'time', 'Timing');
   await ticket(api, projectId, { title: 'Timed work' });
 
-  await page.goto(`/tickets/${key}-1`);
+  await page.goto(`/app/tickets/${key}-1`);
   await page.getByRole('button', { name: 'Start timer' }).click();
   await expect(page.getByRole('button', { name: /Stop timer/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: /Stop timer/ })).toBeVisible(); // survives the reload
 
-  await page.goto('/timesheet');
+  await page.goto('/app/timesheet');
   await page.getByRole('button', { name: 'Stop and log' }).click();
   await expect(page.getByText(`${key}-1`)).toBeVisible();
   await expect(page.getByText(/Total this week:\s*1m/)).toBeVisible();

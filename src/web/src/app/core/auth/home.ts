@@ -11,11 +11,11 @@ export const homeRedirect: CanActivateFn = async () => {
   const router = inject(Router);
   const projects = inject(ProjectsApi);
   const role = inject(AuthService).me()?.orgRole;
-  if (role === 'Owner' || role === 'Admin') return router.createUrlTree(['/dashboard']);
+  if (role === 'Owner' || role === 'Admin') return router.createUrlTree(['/app/dashboard']);
   try {
     const leads = (await projects.list()).some((p) => p.permissions.includes('ticket.transition.any'));
-    return router.createUrlTree([leads ? '/dashboard' : '/my-day']);
+    return router.createUrlTree([leads ? '/app/dashboard' : '/app/my-day']);
   } catch {
-    return router.createUrlTree(['/my-day']);
+    return router.createUrlTree(['/app/my-day']);
   }
 };

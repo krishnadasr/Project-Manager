@@ -38,7 +38,7 @@ import { RunningTimer, TimeApi, WeekEntry, formatMinutes, isoDay, mondayOf } fro
           <div class="timer">
             <span class="dot" style="background:var(--ok)"></span>
             <span class="grow">Timer running on
-              @if (t.key) { <a [routerLink]="['/tickets', t.key]">{{ t.key }} {{ t.title }}</a> } @else { a ticket }
+              @if (t.key) { <a [routerLink]="['/app/tickets', t.key]">{{ t.key }} {{ t.title }}</a> } @else { a ticket }
               since {{ t.startedAt | date: 'HH:mm' }}
             </span>
             <button appButton="primary" type="button" (click)="stop()">Stop and log</button>
@@ -54,7 +54,7 @@ import { RunningTimer, TimeApi, WeekEntry, formatMinutes, isoDay, mondayOf } fro
           @for (e of d.entries; track e.id) {
             <div class="entry small">
               @if (e.key) {
-                <a class="key num" [routerLink]="['/tickets', e.key]">{{ e.key }}</a>
+                <a class="key num" [routerLink]="['/app/tickets', e.key]">{{ e.key }}</a>
               } @else {
                 <span class="key mut">—</span>
               }

@@ -59,7 +59,7 @@ const SECTIONS: Section[] = [
         <section class="box stack" style="padding:20px">
           <b>Nothing assigned to you.</b>
           <div class="mut">Tickets assigned to you, blocked work and QA requests show up here.</div>
-          <a appButton routerLink="/board" style="align-self:start">Open a board</a>
+          <a appButton routerLink="/app/board" style="align-self:start">Open a board</a>
         </section>
       } @else {
         <div class="sections">

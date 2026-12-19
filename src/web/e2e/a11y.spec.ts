@@ -4,14 +4,14 @@ import { lastLink } from './mail';
 
 const run = Date.now().toString(36);
 const h = { 'X-Requested-With': 'XMLHttpRequest' };
-const PAGES = ['/my-day', '/board', '/dashboard', '/notifications', '/profile'];
+const PAGES = ['/app/my-day', '/app/board', '/app/dashboard', '/app/notifications', '/app/profile'];
 
 /** axe (WCAG 2.2 A/AA) on the beta screens: desktop + 390 px, light + dark. */
 test.describe('accessibility', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'axe once is enough');
 
   test('sign in has no WCAG A/AA violations', async ({ page }) => {
-    await page.goto('/sign-in');
+    await page.goto('/app/sign-in');
     await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
     expect(await violations(page)).toEqual([]);
   });
@@ -66,7 +66,7 @@ test.describe('accessibility, Milestone 2 screens', () => {
     await api.post('/api/org/invites', { headers: h, data: { email: `rep.${run}@e2e.test`, role: 'Member' } });
     const token = new URL(await lastLink(`rep.${run}@e2e.test`)).searchParams.get('token')!;
     const rep = await (await page.context().browser()!.newContext({ baseURL: test.info().project.use.baseURL })).request;
-    await rep.post(`/api/invites/${encodeURIComponent(token)}/accept`, { headers: h, data: { name: 'Rep Ort', password: `axe-pass-${run}-ok` } });
+    await rep.post(`/api/invites/${encodeURIComponent(token)}/accept`, { headers: h, data: { name: 'Rep Ort', password: `axe-pass-${run}-ok`, acceptTerms: true } });
     const me = await (await api.get('/api/auth/me')).json();
     const members: { userId: string; email: string }[] = await (await api.get('/api/org/members')).json();
     const repId = members.find((m) => m.email.startsWith('rep.'))!.userId;
@@ -74,24 +74,24 @@ test.describe('accessibility, Milestone 2 screens', () => {
 
     type Screen = [string, string, ((p: import('@playwright/test').Page) => Promise<void>)?];
     const screens: Screen[] = [
-      ['backlog', `/projects/${id}/backlog`],
-      ['edit sprint', `/projects/${id}/backlog`, async (p) => p.getByRole('button', { name: 'Edit sprint' }).click()],
-      ['sprints tab', `/projects/${id}/settings/sprints`],
-      ['estimation tab', `/projects/${id}/settings/estimation`],
-      ['fields tab', `/projects/${id}/settings/fields`],
-      ['drive', `/projects/${id}/drive`],
-      ['ticket attachments', '/tickets/AXT-1'],
-      ['health card', '/dashboard', async (p) => p.getByRole('tab', { name: 'Project' }).click()],
-      ['my team', '/dashboard', async (p) => p.getByRole('tab', { name: 'My team' }).click()],
-      ['my reports', '/dashboard', async (p) => p.getByRole('tab', { name: 'My reports' }).click()],
-      ['timesheet', '/timesheet'],
+      ['backlog', `/app/projects/${id}/backlog`],
+      ['edit sprint', `/app/projects/${id}/backlog`, async (p) => p.getByRole('button', { name: 'Edit sprint' }).click()],
+      ['sprints tab', `/app/projects/${id}/settings/sprints`],
+      ['estimation tab', `/app/projects/${id}/settings/estimation`],
+      ['fields tab', `/app/projects/${id}/settings/fields`],
+      ['drive', `/app/projects/${id}/drive`],
+      ['ticket attachments', '/app/tickets/AXT-1'],
+      ['health card', '/app/dashboard', async (p) => p.getByRole('tab', { name: 'Project' }).click()],
+      ['my team', '/app/dashboard', async (p) => p.getByRole('tab', { name: 'My team' }).click()],
+      ['my reports', '/app/dashboard', async (p) => p.getByRole('tab', { name: 'My reports' }).click()],
+      ['timesheet', '/app/timesheet'],
     ];
     const serious: string[] = [];
     const other: string[] = [];
     for (const theme of ['light', 'dark']) {
       for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/my-day');
+        await page.goto('/app/my-day');
         await page.evaluate((th) => localStorage.setItem('pm.theme', th), theme);
         for (const [name, path, open] of screens) {
           await page.goto(path);

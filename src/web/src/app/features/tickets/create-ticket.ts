@@ -43,7 +43,7 @@ export interface CreateTicketData {
         }
       </div>
       @if (projects().length === 0 && loaded()) {
-        <div class="notice">You need a project where you can create tickets. <a routerLink="/projects">Go to Projects</a></div>
+        <div class="notice">You need a project where you can create tickets. <a routerLink="/app/projects">Go to Projects</a></div>
       }
       <div class="grid2">
         <label class="label"
@@ -237,7 +237,7 @@ export class CreateTicket implements OnInit {
    */
   protected close(key?: string): void {
     if (this.ref) this.ref.close(key);
-    else void this.router.navigateByUrl(key ? `/tickets/${key}` : '/my-day');
+    else void this.router.navigateByUrl(key ? `/app/tickets/${key}` : '/app/my-day');
   }
 
   /** Checks the form and creates the ticket. */

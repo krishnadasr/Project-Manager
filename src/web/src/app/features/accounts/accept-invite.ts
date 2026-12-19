@@ -45,6 +45,13 @@ interface InviteView {
                 required
               />
             </label>
+            @if (!i.accountExists) {
+              <label class="check"
+                ><input type="checkbox" formControlName="acceptTerms" />
+                <span>I agree to the <a routerLink="/legal/terms" target="_blank">Terms</a> and the
+                  <a routerLink="/legal/privacy" target="_blank">Privacy Policy</a></span></label
+              >
+            }
             @if (error()) {
               <div class="alert" role="alert">{{ error() }}</div>
             }
@@ -54,7 +61,7 @@ interface InviteView {
       } @else if (error()) {
         <h1>Invite</h1>
         <div class="alert" role="alert">{{ error() }}</div>
-        <a routerLink="/sign-in">Go to sign in</a>
+        <a routerLink="/app/sign-in">Go to sign in</a>
       } @else {
         <h1>Loading invite…</h1>
       }
@@ -71,7 +78,7 @@ export class AcceptInvite implements OnInit {
   /** Router, for navigation. */
   private readonly router = inject(Router);
   /** Name (new accounts) and password. */
-  protected readonly form = inject(FormBuilder).nonNullable.group({ name: [''], password: ['', Validators.required] });
+  protected readonly form = inject(FormBuilder).nonNullable.group({ name: [''], password: ['', Validators.required], acceptTerms: [false] });
   /** The invite being accepted; null while loading. */
   protected readonly invite = signal<InviteView | null>(null);
   /** True while a request is running (disables buttons). */
@@ -93,17 +100,21 @@ export class AcceptInvite implements OnInit {
    * @param i The invite being accepted.
    */
   protected async submit(i: InviteView): Promise<void> {
-    const { name, password } = this.form.getRawValue();
+    const { name, password, acceptTerms } = this.form.getRawValue();
     if (!password || (!i.accountExists && !name.trim())) {
       this.error.set(i.accountExists ? 'Enter your password.' : 'Enter your name and a password.');
+      return;
+    }
+    if (!i.accountExists && !acceptTerms) {
+      this.error.set('Please accept the Terms and Privacy Policy.');
       return;
     }
     this.busy.set(true);
     this.error.set(null);
     try {
-      await firstValueFrom(this.http.post(`/api/invites/${encodeURIComponent(this.token())}/accept`, { name, password }));
+      await firstValueFrom(this.http.post(`/api/invites/${encodeURIComponent(this.token())}/accept`, { name, password, acceptTerms }));
       await this.auth.load();
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl('/app');
     } catch (e) {
       this.error.set(problem(e).title);
     } finally {

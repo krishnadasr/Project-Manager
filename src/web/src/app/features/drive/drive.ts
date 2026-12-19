@@ -64,7 +64,7 @@ interface Group {
   `,
   template: `
     @if (project(); as p) {
-      <div class="mut small"><a routerLink="/projects">Projects</a> / <a [routerLink]="['/projects', id()]">{{ p.name }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ p.name }}</a> /</div>
       <div class="page-head">
         <h1 class="grow">Drive</h1>
         @if (canUpload()) {
@@ -268,7 +268,7 @@ interface Group {
               @if (f.usedIn.length) {
                 <b>Used in {{ f.usedIn.length }} ticket{{ f.usedIn.length === 1 ? '' : 's' }}</b>
                 @for (u of uniqueTickets(f.usedIn); track u.ticketId) {
-                  <a class="used" [routerLink]="['/tickets', u.key]"><b>{{ u.key }}</b><span class="small">{{ u.title }}</span></a>
+                  <a class="used" [routerLink]="['/app/tickets', u.key]"><b>{{ u.key }}</b><span class="small">{{ u.title }}</span></a>
                 }
               }
               @if (renaming()) {

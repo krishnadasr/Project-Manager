@@ -4,6 +4,7 @@ import { authGuard } from './core/auth/auth.service';
 import { homeRedirect } from './core/auth/home';
 import { Shell } from './core/layout/shell';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
+import { MARKETING_ROUTES } from './features/marketing/marketing.routes';
 
 /**
  * A route that shows the "coming soon" page.
@@ -18,38 +19,45 @@ const soon = (path: string, title: string, when = 'soon') => ({
   loadComponent: () => import('./shared/coming-soon').then((m) => m.ComingSoon),
 });
 
-/** Top-level routes: public auth pages, then the signed-in shell with lazy feature pages. */
+/** Top-level routes: the app under /app (public auth pages, then the signed-in shell), the public marketing site at the root. */
 export const routes: Routes = [
-  // Listed one by one (their components stay lazy): a path-'' parent here would swallow '/' and render nothing.
-  ...ACCOUNT_ROUTES,
   {
-    path: '',
-    component: Shell,
-    canActivate: [authGuard],
+    path: 'app',
     children: [
-      { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
-      { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
-      { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
-      { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
-      { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
-      { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
-      { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
-      { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
-      soon('releases', 'Releases'),
-      soon('qa', 'QA'),
-      { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
-      soon('workload', 'Workload'),
-      { path: 'timesheet', title: 'Timesheet', loadComponent: () => import('./features/time/timesheet').then((m) => m.Timesheet) },
-      soon('settings', 'Settings'),
-      { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
-      { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
-      { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
-      { path: 'more', title: 'More', loadComponent: () => import('./features/more/more').then((m) => m.More) },
-      soon('search', 'Search'),
-      ...(isDevMode()
-        ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
-        : []),
-      soon('**', 'Page not found', 'never: this page does not exist'),
+      // Listed one by one (their components stay lazy): a path-'' parent here would swallow '/' and render nothing.
+      ...ACCOUNT_ROUTES,
+      {
+        path: '',
+        component: Shell,
+        canActivate: [authGuard],
+        children: [
+          { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
+          { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
+          { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
+          { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
+          { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
+          { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
+          { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
+          { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
+          soon('releases', 'Releases'),
+          soon('qa', 'QA'),
+          { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
+          soon('workload', 'Workload'),
+          { path: 'timesheet', title: 'Timesheet', loadComponent: () => import('./features/time/timesheet').then((m) => m.Timesheet) },
+          soon('settings', 'Settings'),
+          { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
+          { path: 'admin/members', title: 'Users and roles', loadComponent: () => import('./features/admin/members').then((m) => m.Members) },
+          { path: 'admin/inbox', title: 'Beta inbox', loadComponent: () => import('./features/admin/inbox').then((m) => m.Inbox) },
+          { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
+          { path: 'more', title: 'More', loadComponent: () => import('./features/more/more').then((m) => m.More) },
+          soon('search', 'Search'),
+          ...(isDevMode()
+            ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
+            : []),
+          soon('**', 'Page not found', 'never: this page does not exist'),
+        ],
+      },
     ],
   },
+  ...MARKETING_ROUTES,
 ];

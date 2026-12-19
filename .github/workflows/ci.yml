@@ -42,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx ng build
+      - run: npm run check:pages
       - run: npm run check:csp
 
   # Preview deploy from main: ONE Container App (SPA + API + outbox worker), image on GitHub Container Registry.

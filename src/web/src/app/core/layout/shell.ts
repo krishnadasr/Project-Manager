@@ -20,16 +20,16 @@ interface NavItem {
 
 /** Sidebar and bottom-bar navigation items. */
 const NAV: NavItem[] = [
-  { path: '/my-day', label: 'My Day', icon: 'myDay' },
-  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { path: '/projects', label: 'Projects', icon: 'projects' },
-  { path: '/board', label: 'Board', icon: 'board' },
-  { path: '/backlog', label: 'Backlog and sprints', icon: 'backlog' },
-  { path: '/releases', label: 'Releases', icon: 'releases' },
-  { path: '/qa', label: 'QA', icon: 'qa' },
-  { path: '/drive', label: 'Drive', icon: 'drive' },
-  { path: '/workload', label: 'Workload', icon: 'workload' },
-  { path: '/timesheet', label: 'Timesheet', icon: 'timesheet' },
+  { path: '/app/my-day', label: 'My Day', icon: 'myDay' },
+  { path: '/app/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { path: '/app/projects', label: 'Projects', icon: 'projects' },
+  { path: '/app/board', label: 'Board', icon: 'board' },
+  { path: '/app/backlog', label: 'Backlog and sprints', icon: 'backlog' },
+  { path: '/app/releases', label: 'Releases', icon: 'releases' },
+  { path: '/app/qa', label: 'QA', icon: 'qa' },
+  { path: '/app/drive', label: 'Drive', icon: 'drive' },
+  { path: '/app/workload', label: 'Workload', icon: 'workload' },
+  { path: '/app/timesheet', label: 'Timesheet', icon: 'timesheet' },
 ];
 
 /** App frame from the canvas: glass left nav, top bar, Pulse strip; mobile (<768px) gets the bottom tab bar. */
@@ -67,7 +67,7 @@ export class Shell {
   protected async signOut(): Promise<void> {
     await this.notes.stop();
     await this.auth.signOut();
-    await this.router.navigateByUrl('/sign-in');
+    await this.router.navigateByUrl('/app/sign-in');
   }
 
   /** Opens the New ticket dialog (its code loads on first use). */

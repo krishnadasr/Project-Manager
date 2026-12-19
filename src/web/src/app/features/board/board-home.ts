@@ -15,7 +15,7 @@ import { LAST_PROJECT_KEY } from './project-board';
       <section class="box stack" style="padding:20px">
         <b>No projects yet.</b>
         <div class="mut">{{ blurb }} Create or join a project first.</div>
-        <a appButton="primary" routerLink="/projects" style="align-self:start">Go to projects</a>
+        <a appButton="primary" routerLink="/app/projects" style="align-self:start">Go to projects</a>
       </section>
     } @else {
       <div class="mut">Loading…</div>
@@ -42,7 +42,7 @@ export class BoardHome {
       .then((projects) => {
         const last = localStorage.getItem(LAST_PROJECT_KEY);
         const target = projects.find((p) => p.id === last) ?? projects[0];
-        if (target) void this.router.navigate(['/projects', target.id, ...(this.page ? [this.page] : [])], { replaceUrl: true });
+        if (target) void this.router.navigate(['/app/projects', target.id, ...(this.page ? [this.page] : [])], { replaceUrl: true });
         else this.empty.set(true);
       });
   }

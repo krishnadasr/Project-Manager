@@ -54,7 +54,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
   `,
   template: `
     @if (data(); as b) {
-      <div class="mut small"><a routerLink="/projects">Projects</a> / <a [routerLink]="['/projects', id()]">{{ projectName() }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ projectName() }}</a> /</div>
       <div class="page-head">
         <h1 class="grow">Backlog and sprint planning</h1>
         @if (b.canPlan) {
@@ -142,7 +142,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
           </div>
           <b>Settings</b>
           <div class="mut small">New sprints are {{ b.lengthDays }} days. Unfinished tickets: {{ carryLabel(b.carryOver) }}.</div>
-          <a appButton [routerLink]="['/projects', id(), 'settings', 'sprints']" style="align-self:start"><app-icon name="settings" [size]="16" />Sprint settings</a>
+          <a appButton [routerLink]="['/app/projects', id(), 'settings', 'sprints']" style="align-self:start"><app-icon name="settings" [size]="16" />Sprint settings</a>
         </aside>
       </div>
 
@@ -151,7 +151,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
           <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="menu" [size]="16" /></span>
           <span class="key">{{ t.key }}</span>
           <span class="main">
-            <a class="t" [routerLink]="['/tickets', t.key]">{{ t.title }}@if (t.blocked) { <app-badge tone="late">Blocked</app-badge>}</a>
+            <a class="t" [routerLink]="['/app/tickets', t.key]">{{ t.title }}@if (t.blocked) { <app-badge tone="late">Blocked</app-badge>}</a>
             <span class="who">{{ t.assigneeName ?? 'Unassigned' }}@if (sprintId && t.statusName) { · {{ t.statusName }}}</span>
           </span>
           <span class="pts" [title]="t.offScale ? 'Not on the current point scale' : ''">

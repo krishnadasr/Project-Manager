@@ -31,7 +31,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
       <input appField class="filter" type="search" aria-label="Filter projects" placeholder="Filter projects" [value]="filter()" (input)="filter.set($any($event.target).value)" />
       <button appButton type="button" [attr.aria-pressed]="archived()" (click)="toggleArchived()">{{ archived() ? 'Show active' : 'Show archived' }}</button>
       @if (auth.can('project.create')) {
-        <a appButton="primary" routerLink="/projects/new"><app-icon name="plus" [size]="16" />New project</a>
+        <a appButton="primary" routerLink="/app/projects/new"><app-icon name="plus" [size]="16" />New project</a>
       }
     </div>
 
@@ -43,7 +43,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
           <b>{{ archived() ? 'No archived projects.' : filter() ? 'No project matches.' : 'No projects yet.' }}</b>
           @if (!archived() && !filter() && auth.can('project.create')) {
             <div class="mut">Create your first project from a template.</div>
-            <a appButton="primary" routerLink="/projects/new" style="align-self:start">New project</a>
+            <a appButton="primary" routerLink="/app/projects/new" style="align-self:start">New project</a>
           }
         </div>
       } @else {
@@ -55,7 +55,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
             @for (p of rows(); track p.id) {
               <tr>
                 <td>
-                  <a class="name" [routerLink]="['/projects', p.id]">
+                  <a class="name" [routerLink]="['/app/projects', p.id]">
                     @if (p.starred) {
                       <app-icon name="star" [size]="14" class="starred" />
                     }
@@ -80,7 +80,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
                       }
                     } @else {
                       @if (p.permissions.includes('project.settings.edit')) {
-                        <a appButton="icon" [routerLink]="['/projects', p.id, 'settings', 'general']" aria-label="Edit project details" title="Edit details">
+                        <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Edit project details" title="Edit details">
                           <app-icon name="edit" [size]="16" />
                         </a>
                       }
@@ -90,13 +90,13 @@ import { ProjectRow, ProjectsApi } from './projects.api';
                       <ng-template #menu>
                         <div cdkMenu class="menu" aria-label="Project actions" style="min-width:230px">
                           @if (p.permissions.includes('project.settings.edit')) {
-                            <a cdkMenuItem class="menu-item" [routerLink]="['/projects', p.id, 'settings', 'general']"><app-icon name="edit" [size]="16" />Edit details</a>
+                            <a cdkMenuItem class="menu-item" [routerLink]="['/app/projects', p.id, 'settings', 'general']"><app-icon name="edit" [size]="16" />Edit details</a>
                           }
-                          <a cdkMenuItem class="menu-item" [routerLink]="['/projects', p.id, 'settings', 'members']"><app-icon name="workload" [size]="16" />Members and roles</a>
+                          <a cdkMenuItem class="menu-item" [routerLink]="['/app/projects', p.id, 'settings', 'members']"><app-icon name="workload" [size]="16" />Members and roles</a>
                           @if (p.permissions.includes('project.settings.edit')) {
-                            <a cdkMenuItem class="menu-item" [routerLink]="['/projects', p.id, 'settings', 'workflow']"><app-icon name="workflow" [size]="16" />Workflow</a>
+                            <a cdkMenuItem class="menu-item" [routerLink]="['/app/projects', p.id, 'settings', 'workflow']"><app-icon name="workflow" [size]="16" />Workflow</a>
                           }
-                          <a cdkMenuItem class="menu-item" [routerLink]="['/projects', p.id, 'settings', 'general']"><app-icon name="settings" [size]="16" />All settings</a>
+                          <a cdkMenuItem class="menu-item" [routerLink]="['/app/projects', p.id, 'settings', 'general']"><app-icon name="settings" [size]="16" />All settings</a>
                           <button cdkMenuItem class="menu-item" type="button" (click)="star(p)"><app-icon name="star" [size]="16" />{{ p.starred ? 'Unstar' : 'Star' }}</button>
                           @if (p.permissions.includes('project.archive')) {
                             <button cdkMenuItem class="menu-item" type="button" style="color:var(--block)" (click)="archive(p)">

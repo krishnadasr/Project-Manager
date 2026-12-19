@@ -1,5 +1,5 @@
 @if (project(); as p) {
-  <div class="mut small"><a routerLink="/projects">Projects</a> / {{ p.name }}</div>
+  <div class="mut small"><a routerLink="/app/projects">Projects</a> / {{ p.name }}</div>
   <div class="page-head">
     <h1>{{ view() === 'list' ? 'List' : 'Board' }} <span class="mut small num">{{ p.key }}</span></h1>
     @if (p.archivedAt) {
@@ -9,7 +9,7 @@
       <button type="button" role="tab" [attr.aria-selected]="view() === 'board'" (click)="setView('board')"><app-icon name="board" [size]="16" />Board</button>
       <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" (click)="setView('list')"><app-icon name="backlog" [size]="16" />List</button>
     </div>
-    <a appButton="icon" [routerLink]="['/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
+    <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
     @if (can('ticket.create')) {
       <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
     }

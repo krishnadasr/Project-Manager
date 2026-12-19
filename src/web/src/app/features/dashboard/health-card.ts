@@ -76,7 +76,7 @@ export class HealthCard {
    * @param l The deduction line.
    */
   protected link(l: HealthLine): unknown[] {
-    return l.factor === 'Slip' || l.factor === 'Scope' ? ['/projects', this.projectId(), 'backlog'] : ['/projects', this.projectId()];
+    return l.factor === 'Slip' || l.factor === 'Scope' ? ['/app/projects', this.projectId(), 'backlog'] : ['/app/projects', this.projectId()];
   }
 
   /**

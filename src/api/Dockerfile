@@ -5,7 +5,7 @@ WORKDIR /web
 COPY src/web/package.json src/web/package-lock.json ./
 RUN npm ci
 COPY src/web/ ./
-RUN npx ng build && node scripts/check-csp.mjs
+RUN npm run build && node scripts/check-csp.mjs
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /repo

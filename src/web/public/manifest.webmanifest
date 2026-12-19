@@ -2,8 +2,8 @@
   "name": "[BRAND]",
   "short_name": "[BRAND]",
   "display": "standalone",
-  "scope": "./",
-  "start_url": "./",
+  "scope": "/app/",
+  "start_url": "/app/",
   "icons": [
     {
       "src": "icons/icon-72x72.png",

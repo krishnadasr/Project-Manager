@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Problem, problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Button, Field } from '../../shared/ui/button';
+import { TERMS_VERSION } from '../marketing/legal.config';
 import { AuthCard } from './auth-card';
 
 @Component({
@@ -31,18 +32,22 @@ import { AuthCard } from './auth-card';
           >Beta invite code <input appField formControlName="inviteCode" autocomplete="off" />
           <span class="small">The private beta is by invitation. Joining a teammate's workspace? Use the link in their email instead.</span>
         </label>
-        <label class="check"><input type="checkbox" formControlName="acceptTerms" /> I agree to the Terms and Privacy Policy</label>
+        <label class="check"
+          ><input type="checkbox" formControlName="acceptTerms" />
+          <span>I agree to the <a routerLink="/legal/terms" target="_blank">Terms</a> (version {{ termsVersion }}) and the
+            <a routerLink="/legal/privacy" target="_blank">Privacy Policy</a></span></label
+        >
         @if (error(); as e) {
           <div class="alert" role="alert">
             {{ e.title }}
             @if (e.type === 'email-taken') {
-              <a routerLink="/sign-in">Sign in</a>
+              <a routerLink="/app/sign-in">Sign in</a>
             }
           </div>
         }
         <button appButton="primary" type="submit" [disabled]="busy()">Create account</button>
       </form>
-      <div class="mut">Already have an account? <a routerLink="/sign-in">Sign in</a></div>
+      <div class="mut">Already have an account? <a routerLink="/app/sign-in">Sign in</a></div>
     </app-auth-card>
   `,
 })
@@ -60,6 +65,8 @@ export class SignUp {
     inviteCode: [''],
     acceptTerms: [false, Validators.requiredTrue],
   });
+  /** Terms version the user accepts (stored with the account on the server). */
+  protected readonly termsVersion = TERMS_VERSION;
   /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
   /** Error text to show; null when none. */
@@ -87,7 +94,7 @@ export class SignUp {
     this.error.set(null);
     try {
       await this.auth.signUp(this.form.getRawValue());
-      await this.router.navigate(['/verify-email'], { queryParams: { email: f.email.value } });
+      await this.router.navigate(['/app/verify-email'], { queryParams: { email: f.email.value } });
     } catch (e) {
       this.error.set(problem(e));
     } finally {
