@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Status } from '../projects/projects.api';
+import type { CustomField, FieldValues } from './custom-fields';
 
 export type TicketType = 'Story' | 'Task' | 'Bug' | 'SubTask';
 export type Priority = 'Low' | 'Medium' | 'High' | 'Urgent';
@@ -47,6 +48,8 @@ export interface TicketRow {
   parentId: string | null;
   blockedReason?: string | null;
   blockedAt?: string | null;
+  /** Custom field values (field id → value). */
+  fields?: FieldValues | null;
 }
 
 export interface Ticket {
@@ -71,6 +74,10 @@ export interface Ticket {
   actual: string | null;
   environment: string | null;
   severity: Severity | null;
+  /** Custom field values (field id → value). */
+  fields: FieldValues | null;
+  /** Live custom fields that apply to this ticket's type. */
+  customFields: CustomField[];
   blockedReason: string | null;
   blockedAt: string | null;
   blockedBy: { id: string; key: string; title: string } | null;

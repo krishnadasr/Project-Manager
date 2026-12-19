@@ -9,6 +9,7 @@ import { Icon } from '../../shared/ui/icon';
 import { Toasts } from '../../shared/ui/toast';
 import { Attachments } from '../drive/attachments';
 import { ProjectRow, ProjectsApi, Status } from '../projects/projects.api';
+import { CustomField, CustomFieldInputs, CustomFieldsApi, FieldValues, appliesTo, missingRequired } from './custom-fields';
 import { RichText } from './rich-text';
 import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, TicketsApi } from './tickets.api';
 
@@ -23,7 +24,7 @@ export interface CreateTicketData {
 @Component({
   selector: 'app-create-ticket',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon, Attachments],
+  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon, Attachments, CustomFieldInputs],
   styles: `
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -117,6 +118,9 @@ export interface CreateTicketData {
         <label class="label">Due date <input appField type="date" formControlName="dueDate" /></label>
         <label class="label">Labels <input appField formControlName="labels" placeholder="payments, ios" /></label>
       </div>
+      @if (shownFields().length) {
+        <app-custom-field-inputs [fields]="shownFields()" [values]="fieldValues()" [people]="people()" (changed)="fieldValues.set({ ...fieldValues(), ...$event })" />
+      }
       @if (canAttach() && v().projectId; as projectId) {
         <div class="label">Attachments</div>
         <app-attachments [projectId]="projectId" [canAdd]="true" />
@@ -157,6 +161,12 @@ export class CreateTicket implements OnInit {
   protected readonly statuses = signal<Status[]>([]);
   /** Project members (for assignee and @mentions). */
   protected readonly people = signal<Person[]>([]);
+  /** Custom fields API client. */
+  private readonly fieldsApi = inject(CustomFieldsApi);
+  /** Live custom fields of the picked project. */
+  protected readonly customFields = signal<CustomField[]>([]);
+  /** Values typed into the custom fields. */
+  protected readonly fieldValues = signal<FieldValues>({});
   /** True once the first load has finished. */
   protected readonly loaded = signal(false);
   /** True while a request is running (disables buttons). */
@@ -187,6 +197,8 @@ export class CreateTicket implements OnInit {
   });
   /** Live form values as a signal. */
   protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  /** Custom fields for the picked type. */
+  protected readonly shownFields = computed(() => this.customFields().filter((f) => appliesTo(f, this.v().type ?? 'Task')));
   /** True when the chosen project lets the user upload files. */
   protected readonly canAttach = computed(() => this.projects().find((p) => p.id === this.v().projectId)?.permissions.includes('file.upload') ?? false);
   /** Files waiting for the new ticket. */
@@ -215,6 +227,8 @@ export class CreateTicket implements OnInit {
     this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
     this.form.controls.statusId.setValue(this.data?.statusId ?? project.statuses[0]?.id ?? '');
     this.form.controls.assigneeUserId.setValue('');
+    this.fieldValues.set({});
+    this.customFields.set((await this.fieldsApi.list(id).catch(() => ({ fields: [] as CustomField[] }))).fields.filter((x) => !x.deletedAt));
   }
 
   /**
@@ -233,6 +247,11 @@ export class CreateTicket implements OnInit {
       this.error.set('Give the ticket a short title.');
       return;
     }
+    const missing = missingRequired(this.customFields(), f.type, this.fieldValues());
+    if (missing) {
+      this.error.set(`${missing.name} is required.`);
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     const bug = f.type === 'Bug';
@@ -249,6 +268,7 @@ export class CreateTicket implements OnInit {
         dueDate: f.dueDate || null,
         labels: f.labels.split(',').map((l) => l.trim()).filter(Boolean),
         parentId: this.parent?.id ?? null,
+        fields: Object.fromEntries(Object.entries(this.fieldValues()).filter(([k]) => this.shownFields().some((x) => x.id === k))),
         ...(bug ? { steps: f.steps, expected: f.expected, actual: f.actual, environment: f.environment, severity: f.severity } : {}),
       });
       await this.files()?.uploadStaged(id);

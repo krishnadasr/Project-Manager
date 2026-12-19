@@ -48,6 +48,14 @@
         <option [value]="l">{{ l }}</option>
       }
     </select>
+    @if (fieldChoices().length) {
+      <select appField aria-label="Custom field" [value]="fieldFilter()" (change)="fieldFilter.set($any($event.target).value)">
+        <option value="">Field: all</option>
+        @for (c of fieldChoices(); track c.value) {
+          <option [value]="c.value">{{ c.label }}</option>
+        }
+      </select>
+    }
     <label class="check"><input type="checkbox" [checked]="blockedOnly()" (change)="blockedOnly.set($any($event.target).checked)" />Blocked only</label>
   </div>
 

@@ -14,6 +14,7 @@ import { Project, ProjectsApi, Status } from '../projects/projects.api';
 import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
+import { CustomField, CustomFieldsApi, fieldFilters, matchesFilter } from '../tickets/custom-fields';
 
 /** localStorage key of the last board opened. */
 export const LAST_PROJECT_KEY = 'pm.board.lastProject';
@@ -90,6 +91,14 @@ export class ProjectBoard {
   protected readonly sprints = signal<SprintSummary[]>([]);
   /** Search text (title or key). */
   protected readonly q = signal('');
+  /** Custom field filter, "fieldId|option"; empty = all. */
+  protected readonly fieldFilter = signal('');
+  /** The project's live custom fields. */
+  protected readonly customFields = signal<CustomField[]>([]);
+  /** Custom field filter choices. */
+  protected readonly fieldChoices = computed(() => fieldFilters(this.customFields(), this.people()));
+  /** Custom fields API client. */
+  private readonly fieldsApi = inject(CustomFieldsApi);
   /** List sort column and direction. */
   protected readonly sort = signal<{ key: SortKey; dir: 1 | -1 }>({ key: 'key', dir: -1 });
 
@@ -106,7 +115,7 @@ export class ProjectBoard {
   /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
     const q = this.q().trim().toLowerCase();
-    const [assignee, type, label, blocked, sprint] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint()];
+    const [assignee, type, label, blocked, sprint, field] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint(), this.fieldFilter()];
     return this.tickets().filter(
       (t) =>
         (!assignee || (assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
@@ -114,6 +123,7 @@ export class ProjectBoard {
         (!label || t.labels.includes(label)) &&
         (!blocked || !!t.blockedReason) &&
         (!sprint || (sprint === 'none' ? !t.sprintId : t.sprintId === sprint)) &&
+        matchesFilter(t.fields, field) &&
         (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q)),
     );
   });
@@ -339,6 +349,7 @@ export class ProjectBoard {
       this.tickets.set(tickets);
       this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
       this.activeColumn.update((c) => c ?? p.statuses[0]?.id ?? null);
+      this.customFields.set((await this.fieldsApi.list(id).catch(() => ({ fields: [] as CustomField[] }))).fields.filter((f) => !f.deletedAt));
       localStorage.setItem(LAST_PROJECT_KEY, id);
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This project doesn’t exist or you don’t have access.' : problem(e).title);
