@@ -57,7 +57,22 @@ export class WorkApi {
   }
 }
 
-export type DashboardScope = 'Portfolio' | 'Project' | 'Mine';
+export type DashboardScope = 'Portfolio' | 'Project' | 'Mine' | 'Team' | 'Reports';
+
+export interface HealthLine {
+  factor: 'Slip' | 'Scope' | 'Blockers' | 'Reopens';
+  points: number;
+  text: string;
+}
+
+/** GET /api/projects/{id}/health. score null = not enough data yet. */
+export interface Health {
+  score: number | null;
+  band: string;
+  lines: HealthLine[];
+  computedAt: string;
+  history: { day: string; score: number | null }[];
+}
 
 export interface ProjectSummary {
   id: string;
@@ -68,6 +83,8 @@ export interface ProjectSummary {
   done: number;
   blocked: number;
   overdue: number;
+  health: number | null;
+  healthBand: string | null;
 }
 
 export interface FieldChange {
@@ -90,7 +107,10 @@ export interface Dashboard {
   statuses: { name: string; category: 'ToDo' | 'InProgress' | 'Done'; count: number }[];
   blockedList: WorkItem[];
   dueList: WorkItem[];
-  workload: { userId: string | null; name: string; open: number; points: number; overdue: number }[];
+  workload: { userId: string | null; name: string; open: number; points: number; overdue: number; blocked: number; sprintPoints: number; sprintHours: number }[];
+  blockedAges: { label: string; count: number }[];
+  people: number;
+  hasReports: boolean;
   activity: { ticketId: string; key: string; title: string; actorName: string; kind: string; changes: FieldChange[]; at: string }[];
 }
 
@@ -109,5 +129,13 @@ export class DashboardApi {
     const params: Record<string, string> = { scope, today: localToday() };
     if (projectId) params['projectId'] = projectId;
     return firstValueFrom(this.http.get<Dashboard>('/api/dashboard', { params }));
+  }
+
+  /**
+   * Loads a project's health score and trend.
+   * @param projectId The project.
+   */
+  health(projectId: string): Promise<Health> {
+    return firstValueFrom(this.http.get<Health>(`/api/projects/${projectId}/health`));
   }
 }

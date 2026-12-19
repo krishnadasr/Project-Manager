@@ -1,6 +1,6 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
@@ -45,6 +45,8 @@ export class ProjectBoard {
   readonly id = input.required<string>();
   /** Board or list (query param). */
   readonly view = input<'board' | 'list'>('board');
+  /** "1" = start with blocked only (links from the health card). */
+  readonly blocked = input<string>();
 
   /** Projects API client. */
   private readonly projectsApi = inject(ProjectsApi);
@@ -81,7 +83,7 @@ export class ProjectBoard {
   /** Label filter; empty = all. */
   protected readonly label = signal('');
   /** Show only blocked tickets. */
-  protected readonly blockedOnly = signal(false);
+  protected readonly blockedOnly = linkedSignal(() => this.blocked() === '1');
   /** Sprint filter: '' = all tickets, 'none' = backlog, else a sprint id. Set to the active sprint on first load. */
   protected readonly sprint = signal<string | null>(null);
   /** Open (planned or active) sprints, for the filter. */
