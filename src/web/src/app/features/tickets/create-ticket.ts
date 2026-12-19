@@ -15,7 +15,8 @@ import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, 
 
 export interface CreateTicketData {
   projectId?: string;
-  parent?: { id: string; key: string };
+  /** Parent ticket; epic = true puts a story, task or bug under an epic, else it is a sub-task. */
+  parent?: { id: string; key: string; epic?: boolean };
   /** Board "+ Add" in a column: start in that status. */
   statusId?: string;
 }
@@ -37,7 +38,7 @@ export interface CreateTicketData {
   template: `
     <form class="stack" [class.page]="!ref" [class.box]="!ref" [style.padding.px]="ref ? 0 : 18" [formGroup]="form" (ngSubmit)="create()" novalidate>
       <div class="row-wrap">
-        <h2 class="grow">{{ parent ? 'New sub-task of ' + parent.key : 'New ticket' }}</h2>
+        <h2 class="grow">{{ parent ? (parent.epic ? 'New ticket in epic ' : 'New sub-task of ') + parent.key : 'New ticket' }}</h2>
         @if (ref) {
           <button appButton="icon" type="button" aria-label="Close" (click)="ref.close()"><app-icon name="close" /></button>
         }
@@ -180,7 +181,7 @@ export class CreateTicket implements OnInit {
   /** New ticket form. */
   protected readonly form = inject(FormBuilder).nonNullable.group({
     projectId: [''],
-    type: ((this.data?.parent ? 'SubTask' : 'Story') as TicketType),
+    type: ((this.data?.parent && !this.data.parent.epic ? 'SubTask' : 'Story') as TicketType),
     title: [''],
     statusId: [''],
     assigneeUserId: [''],
@@ -203,8 +204,14 @@ export class CreateTicket implements OnInit {
   protected readonly canAttach = computed(() => this.projects().find((p) => p.id === this.v().projectId)?.permissions.includes('file.upload') ?? false);
   /** Files waiting for the new ticket. */
   private readonly files = viewChild(Attachments);
-  /** Sub-task only when there is a parent; a parent can't be picked here. */
-  protected readonly types = computed(() => (this.parent ? TYPES.filter((t) => t.value === 'SubTask') : TYPES.filter((t) => t.value !== 'SubTask')));
+  /** Under an epic: story, task or bug. Under another parent: sub-task. No parent: anything but a sub-task. A parent can't be picked here. */
+  protected readonly types = computed(() =>
+    this.parent?.epic
+      ? TYPES.filter((t) => t.value !== 'SubTask' && t.value !== 'Epic')
+      : this.parent
+        ? TYPES.filter((t) => t.value === 'SubTask')
+        : TYPES.filter((t) => t.value !== 'SubTask'),
+  );
 
   /** Loads projects the user may create tickets in and picks the start one. */
   async ngOnInit(): Promise<void> {

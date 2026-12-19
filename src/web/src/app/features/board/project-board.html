@@ -56,14 +56,65 @@
         }
       </select>
     }
+    @if (milestones().length) {
+      <select appField aria-label="Milestone" [value]="milestone()" (change)="milestone.set($any($event.target).value)">
+        <option value="">Milestone: all</option>
+        <option value="none">No milestone</option>
+        @for (m of milestones(); track m.id) {
+          <option [value]="m.id">{{ m.name }}</option>
+        }
+      </select>
+    }
     <label class="check"><input type="checkbox" [checked]="blockedOnly()" (change)="blockedOnly.set($any($event.target).checked)" />Blocked only</label>
   </div>
 
   @if (view() === 'list') {
+    @if (selected().size) {
+      <form #bulk class="box bulk" aria-label="Bulk edit" (submit)="$event.preventDefault(); bulkApply(bulk)">
+        <b>{{ selected().size }} selected</b>
+        <select appField name="statusId" aria-label="Set status">
+          <option value="">Status…</option>
+          @for (s of p.statuses; track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+        <select appField name="assigneeUserId" aria-label="Set assignee">
+          <option value="">Assignee…</option>
+          <option value="none">Unassigned</option>
+          @for (person of people(); track person.userId) {
+            <option [value]="person.userId">{{ person.name }}</option>
+          }
+        </select>
+        <select appField name="priority" aria-label="Set priority">
+          <option value="">Priority…</option>
+          @for (pr of priorities; track pr) {
+            <option [value]="pr">{{ pr }}</option>
+          }
+        </select>
+        <select appField name="sprintId" aria-label="Set sprint">
+          <option value="">Sprint…</option>
+          <option value="none">Backlog</option>
+          @for (sp of sprints(); track sp.id) {
+            <option [value]="sp.id">{{ sp.name }}</option>
+          }
+        </select>
+        <select appField name="milestoneId" aria-label="Set milestone">
+          <option value="">Milestone…</option>
+          <option value="none">No milestone</option>
+          @for (m of milestones(); track m.id) {
+            <option [value]="m.id">{{ m.name }}</option>
+          }
+        </select>
+        <input appField name="labels" aria-label="Set labels" placeholder="Labels: a, b" style="width:140px" />
+        <button appButton="primary" type="submit">Apply</button>
+        <button appButton="flat" type="button" (click)="selectAll(false)">Clear</button>
+      </form>
+    }
     <section class="box list">
       <table class="table">
         <thead>
           <tr>
+            <th class="pick"><input type="checkbox" aria-label="Select all shown" [checked]="selected().size > 0 && selected().size === rows().length" (change)="selectAll($any($event.target).checked)" /></th>
             @for (h of [['key', 'Key'], ['title', 'Title'], ['type', 'Type'], ['status', 'Status'], ['assignee', 'Assignee'], ['points', 'Points'], ['dueDate', 'Due']]; track h[0]) {
               <th [attr.aria-sort]="ariaSort($any(h[0]))">
                 <button type="button" class="sort" (click)="sortBy($any(h[0]))">
@@ -74,11 +125,13 @@
                 </button>
               </th>
             }
+            <th>Milestone</th>
           </tr>
         </thead>
         <tbody>
           @for (t of rows(); track t.id) {
-            <tr>
+            <tr [class.on]="selected().has(t.id)">
+              <td class="pick"><input type="checkbox" [attr.aria-label]="'Select ' + t.key" [checked]="selected().has(t.id)" (change)="select(t.id, $any($event.target).checked)" /></td>
               <td class="mut num">{{ t.key }}</td>
               <td>
                 <button type="button" class="title-btn" (click)="open(t)">{{ t.title }}</button>
@@ -107,9 +160,10 @@
               </td>
               <td class="num" data-label="Points">{{ t.points ?? '—' }}</td>
               <td class="mut" data-label="Due">{{ t.dueDate ?? '—' }}</td>
+              <td class="mut" data-label="Milestone">{{ milestoneName(t.milestoneId) }}</td>
             </tr>
           } @empty {
-            <tr><td colspan="7" class="mut">No tickets match.</td></tr>
+            <tr><td colspan="9" class="mut">No tickets match.</td></tr>
           }
         </tbody>
       </table>
@@ -172,6 +226,12 @@
               <button type="button" class="title-btn" (click)="open(t)">{{ t.title }}</button>
               <div class="row">
                 <span class="mut small grow">{{ estimate(t) }}</span>
+                @if (t.type === 'Epic') {
+                  <span class="chip-epic">Epic</span>
+                }
+                @if (t.checklist; as c) {
+                  <span class="small" [class.mut]="c.done < c.total" [attr.aria-label]="'Checklist ' + c.done + ' of ' + c.total"><app-icon name="check" [size]="14" />{{ c.done }}/{{ c.total }}</span>
+                }
                 @if (person(t.assigneeUserId); as a) {
                   <app-avatar [name]="a" [size]="24" />
                 }

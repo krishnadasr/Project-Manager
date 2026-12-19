@@ -183,3 +183,11 @@
   box-shadow: none;
   min-height: 38px;
 }
+
+// Week 8: bulk edit bar (List view), selected rows, epic chip on cards.
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; position: sticky; top: 0; z-index: 2; }
+.bulk select, .bulk input { width: auto; flex: 1 1 140px; min-width: 0; }
+.bulk b { flex: 0 0 auto; }
+.pick { width: 32px; }
+tr.on td { background: var(--pri-soft); }
+.chip-epic { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; color: var(--sand-ink); background: color-mix(in srgb, var(--sand) 25%, transparent); }
