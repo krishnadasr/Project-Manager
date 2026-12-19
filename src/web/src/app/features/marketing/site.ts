@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { BRAND } from '../../core/brand';
 import { ThemeService } from '../../core/theme/theme.service';
 import { Button } from '../../shared/ui/button';
@@ -9,6 +11,7 @@ import { Consent, ConsentBanner } from './consent';
 /** Marketing layout (canvas "Design · Marketing"): header, page, footer, consent banner. */
 @Component({
   selector: 'app-site',
+  host: { '(document:keydown.escape)': 'menu.set(false)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, Button, Icon, ConsentBanner],
   template: `
@@ -30,9 +33,30 @@ import { Consent, ConsentBanner } from './consent';
         >
           <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
         </button>
-        <a appButton routerLink="/app/sign-in">Sign in</a>
-        <a appButton="primary" routerLink="/join-beta">Join the beta</a>
+        <a appButton class="mk-wide" routerLink="/app/sign-in">Sign in</a>
+        <a appButton="primary" class="mk-wide" routerLink="/join-beta">Join the beta</a>
+        <button
+          appButton="icon"
+          type="button"
+          class="mk-menu-btn"
+          aria-controls="mk-sheet"
+          [attr.aria-expanded]="menu()"
+          [attr.aria-label]="menu() ? 'Close menu' : 'Open menu'"
+          (click)="menu.set(!menu())"
+        >
+          <app-icon [name]="menu() ? 'close' : 'menu'" />
+        </button>
       </div>
+      @if (menu()) {
+        <nav id="mk-sheet" class="mk-sheet card" aria-label="Menu">
+          <a routerLink="/features">Features</a>
+          <a routerLink="/pricing">Pricing</a>
+          <a routerLink="/about">About</a>
+          <a routerLink="/contact">Contact</a>
+          <a appButton routerLink="/app/sign-in">Sign in</a>
+          <a appButton="primary" routerLink="/join-beta">Join the beta</a>
+        </nav>
+      }
     </header>
     <main id="main" class="mk-main"><router-outlet /></main>
     <footer class="mk-foot">
@@ -76,7 +100,11 @@ export class Site {
   /** Copyright year (fixed at build time on prerendered pages). */
   protected readonly year = new Date().getFullYear();
 
+  /** Mobile menu sheet open. */
+  protected readonly menu = signal(false);
+
   constructor() {
     this.consent.start();
+    inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => this.menu.set(false));
   }
 }

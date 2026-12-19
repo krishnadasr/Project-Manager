@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, PLATFORM_ID, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { Button } from '../../shared/ui/button';
 import { Consent } from './consent';
 import { FEATURES } from './features';
@@ -82,4 +83,11 @@ export class Home {
   protected readonly quotes = QUOTES;
   /** Conversion events. */
   protected readonly consent = inject(Consent);
+
+  constructor() {
+    // A beta PWA installed before the /app move still launches at "/": send it to the app, not the landing page.
+    if (isPlatformBrowser(inject(PLATFORM_ID)) && matchMedia('(display-mode: standalone)').matches) {
+      void inject(Router).navigateByUrl('/app', { replaceUrl: true });
+    }
+  }
 }

@@ -28,6 +28,7 @@ public sealed class DriveBacklogTests(TestApp app) : IClassFixture<TestApp>
     {
         Assert.Equal(2L << 30, Plans.StorageQuotaBytes(Plans.Free));
         Assert.Equal(50L << 30, Plans.StorageQuotaBytes("Pro"));
+        Assert.Equal(200L << 30, Plans.StorageQuotaBytes("Business"));
     }
 
     [Fact]

@@ -10,9 +10,9 @@ public static class Plans
     /// <param name="plan">The org's plan name, e.g. "Free".</param>
     public static int? MaxUsers(string plan) => plan == Free ? 10 : null;
 
-    /// <summary>Drive storage per org in bytes (FR-17.9: Free 2 GB, Pro 50 GB; Business not set yet, so Pro's).</summary>
+    /// <summary>Drive storage per org in bytes (FR-17.9: Free 2 GB, Pro 50 GB, Business 200 GB proposed, owner to confirm).</summary>
     /// <param name="plan">The org's plan name.</param>
-    public static long StorageQuotaBytes(string plan) => (plan == Free ? 2L : 50L) * 1024 * 1024 * 1024;
+    public static long StorageQuotaBytes(string plan) => plan switch { Free => 2L, "Business" => 200L, _ => 50L } * 1024 * 1024 * 1024;
 
     /// <summary>Most custom fields per project (FR-3.6: Free 3, confirmed). Null = unlimited (Pro, Business).</summary>
     /// <param name="plan">The org's plan name.</param>
