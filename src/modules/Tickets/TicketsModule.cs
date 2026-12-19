@@ -78,7 +78,7 @@ internal sealed class MoveTicketsOffDeletedStatus(TicketsDbContext db) : IOutbox
 
 internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler<ProjectDeleted>
 {
-    /// <summary>Deletes a deleted project's sprints, tickets, activity and number counter.</summary>
+    /// <summary>Deletes a deleted project's sprints, milestones, tickets (with links, checklists, watchers, old keys), activity and number counter.</summary>
     /// <param name="message">The event payload.</param>
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
@@ -89,6 +89,12 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.SprintDays.Where(d => sprintIds.Contains(d.SprintId)).ExecuteDeleteAsync(ct);
         await db.Sprints.Where(s => s.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Activity.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
+        await db.Links.Where(l => ids.Contains(l.TicketId) || ids.Contains(l.OtherTicketId)).ExecuteDeleteAsync(ct);
+        await db.Checklist.Where(c => ids.Contains(c.TicketId)).ExecuteDeleteAsync(ct);
+        await db.Watchers.Where(w => ids.Contains(w.TicketId)).ExecuteDeleteAsync(ct);
+        await db.KeyAliases.Where(a => a.ProjectId == message.ProjectId || ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
+        await db.MyDayPlans.Where(p => ids.Contains(p.ItemId)).ExecuteDeleteAsync(ct);
+        await db.Milestones.Where(m => m.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.TimeEntries.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Timers.Where(x => x.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);

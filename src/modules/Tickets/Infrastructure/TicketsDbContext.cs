@@ -30,6 +30,29 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     /// <summary>Running timers (one per user).</summary>
     public DbSet<RunningTimer> Timers => Set<RunningTimer>();
+    /// <summary>Ticket links, one row per side.</summary>
+    public DbSet<TicketLink> Links => Set<TicketLink>();
+    /// <summary>Checklist items.</summary>
+    public DbSet<ChecklistItem> Checklist => Set<ChecklistItem>();
+    /// <summary>Ticket watchers.</summary>
+    public DbSet<TicketWatcher> Watchers => Set<TicketWatcher>();
+    /// <summary>Old keys of moved tickets.</summary>
+    public DbSet<TicketKeyAlias> KeyAliases => Set<TicketKeyAlias>();
+    /// <summary>Milestones and releases.</summary>
+    public DbSet<Milestone> Milestones => Set<Milestone>();
+    /// <summary>Private to-dos (always filter by user).</summary>
+    public DbSet<Todo> Todos => Set<Todo>();
+    /// <summary>My Day pins, order and buckets per user.</summary>
+    public DbSet<MyDayPlan> MyDayPlans => Set<MyDayPlan>();
+
+    /// <summary>Adds the user as a watcher unless they already watch (no-op then). Runs at once, not on SaveChanges.</summary>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public Task WatchAsync(Guid ticketId, Guid userId, CancellationToken ct) =>
+        Database.ExecuteSqlRawAsync(
+            "INSERT INTO tickets.watchers (ticket_id, user_id, org_id, reviewer) VALUES ({0}, {1}, {2}, false) ON CONFLICT DO NOTHING",
+            [ticketId, userId, CurrentOrgId], ct);
 
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
     /// <param name="projectId">The project.</param>
@@ -65,6 +88,7 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.HasIndex(x => x.ParentId);
             e.HasIndex(x => x.AssigneeUserId);
             e.HasIndex(x => new { x.ProjectId, x.SprintId });
+            e.HasIndex(x => x.MilestoneId);
             e.Property(x => x.Fields).HasColumnType("jsonb");
             e.HasIndex(x => x.Fields).HasMethod("gin");
         });
@@ -112,6 +136,49 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.Lines).HasColumnType("jsonb").HasConversion(
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
                 s => JsonSerializer.Deserialize<List<Application.HealthLine>>(s, (JsonSerializerOptions?)null) ?? new List<Application.HealthLine>());
+        });
+        modelBuilder.Entity<TicketLink>(e =>
+        {
+            e.ToTable("links");
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TicketId, x.OtherTicketId, x.Type }).IsUnique();
+        });
+        modelBuilder.Entity<ChecklistItem>(e =>
+        {
+            e.ToTable("checklist_items");
+            e.Property(x => x.Text).HasMaxLength(300);
+            e.HasIndex(x => x.TicketId);
+        });
+        modelBuilder.Entity<TicketWatcher>(e =>
+        {
+            e.ToTable("watchers");
+            e.HasKey(x => new { x.TicketId, x.UserId });
+            e.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<TicketKeyAlias>(e =>
+        {
+            e.ToTable("key_aliases");
+            e.HasKey(x => new { x.ProjectId, x.Number });
+        });
+        modelBuilder.Entity<Milestone>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.VersionTag).HasMaxLength(40);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.ProjectId);
+        });
+        modelBuilder.Entity<Todo>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<MyDayPlan>(e =>
+        {
+            e.ToTable("my_day_plans");
+            e.HasKey(x => new { x.UserId, x.ItemId });
+            e.Property(x => x.Bucket).HasConversion<string>().HasMaxLength(20);
         });
         modelBuilder.Entity<TicketCounter>(e =>
         {

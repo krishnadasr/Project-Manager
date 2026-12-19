@@ -26,17 +26,18 @@ namespace Tickets.Endpoints;
 /// <param name="Hours">Estimated hours.</param>
 /// <param name="Labels">Labels.</param>
 /// <param name="DueDate">Due date.</param>
-/// <param name="ParentId">Parent ticket, for sub-tasks.</param>
+/// <param name="ParentId">Parent: the story/task/bug of a sub-task, or the epic of a story/task/bug.</param>
 /// <param name="Steps">Bug: steps to reproduce.</param>
 /// <param name="Expected">Bug: what should happen.</param>
 /// <param name="Actual">Bug: what happens instead.</param>
 /// <param name="Environment">Bug: where it happens.</param>
 /// <param name="Severity">Bug: how bad it is.</param>
 /// <param name="Fields">Custom field values (field id → value).</param>
+/// <param name="MilestoneId">Milestone or release of this project.</param>
 public sealed record CreateTicketRequest(
     TicketType Type, string Title, string? Description, Guid? StatusId, Guid? AssigneeUserId, Priority? Priority,
     decimal? Points, decimal? Hours, string[]? Labels, DateOnly? DueDate, Guid? ParentId,
-    string? Steps, string? Expected, string? Actual, string? Environment, Severity? Severity, JsonObject? Fields = null);
+    string? Steps, string? Expected, string? Actual, string? Environment, Severity? Severity, JsonObject? Fields = null, Guid? MilestoneId = null);
 
 public static class TicketEndpoints
 {
@@ -88,16 +89,20 @@ public static class TicketEndpoints
             return assigneeError;
         }
 
-        Guid? parentId = null;
-        if (req.Type == TicketType.SubTask)
+        var parent = req.ParentId is { } pid ? await db.Tickets.FirstOrDefaultAsync(t => t.Id == pid && t.ProjectId == projectId, ct) : null;
+        if (req.ParentId is not null && parent is null)
         {
-            var parent = req.ParentId is { } pid ? await db.Tickets.FirstOrDefaultAsync(t => t.Id == pid && t.ProjectId == projectId, ct) : null;
-            if (parent is null || parent.Type == TicketType.SubTask)
-            {
-                errors["parentId"] = ["A sub-task needs a parent story, task or bug in this project."];
-            }
+            errors["parentId"] = ["Pick a parent ticket in this project."];
+        }
+        else if (TicketHierarchy.Error(req.Type, parent?.Type) is { } hierarchyError)
+        {
+            errors["parentId"] = [hierarchyError];
+        }
 
-            parentId = parent?.Id;
+        var parentId = parent?.Id;
+        if (req.MilestoneId is { } mid && !await db.Milestones.AnyAsync(m => m.Id == mid && m.ProjectId == projectId, ct))
+        {
+            errors["milestoneId"] = ["Pick a milestone of this project."];
         }
 
         if (ValidateNumbers(req.Points, req.Hours) is { } numberError)
@@ -141,9 +146,16 @@ public static class TicketEndpoints
             Environment = req.Type == TicketType.Bug ? Blank(req.Environment) : null,
             Severity = req.Type == TicketType.Bug ? req.Severity : null,
             Fields = custom.Json,
+            MilestoneId = req.MilestoneId,
             ReporterUserId = me.UserId,
         };
         db.Tickets.Add(ticket);
+        // Auto-watch (FR-4.6): the reporter and the assignee.
+        foreach (var watcher in new[] { me.UserId, req.AssigneeUserId ?? me.UserId }.Distinct())
+        {
+            await db.WatchAsync(ticket.Id, watcher, ct);
+        }
+
         db.Outbox.Add(new TicketCreated(ticket.Id, projectId, me.Name, ticket.CreatedAt));
         if (ticket.AssigneeUserId is { } assigned && assigned != me.UserId)
         {
@@ -166,12 +178,17 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.Fields })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.Fields })
             .ToListAsync(ct);
+        // Checklist progress for board cards (FR-4.4).
+        var ids = rows.Select(t => t.Id).ToList();
+        var checklists = await db.Checklist.Where(c => ids.Contains(c.TicketId)).GroupBy(c => c.TicketId)
+            .Select(g => new { g.Key, Done = g.Count(c => c.Done), Total = g.Count() }).ToDictionaryAsync(g => g.Key, ct);
         return Results.Ok(rows.Select(t => new
         {
-            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
+            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
             t.BlockedReason, t.BlockedAt, Fields = CustomValues.Read(t.Fields),
+            Checklist = checklists.TryGetValue(t.Id, out var c) ? new { c.Done, c.Total } : null,
         }));
     }
 
@@ -198,9 +215,14 @@ public static class TicketEndpoints
         var blocker = t.BlockedByTicketId is { } bid ? await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == bid, ct) : null;
         var blockerProject = blocker is null ? null : await access.GetAsync(blocker.ProjectId, ct);
 
-        var parent = t.ParentId is { } pid ? await db.Tickets.Where(x => x.Id == pid).Select(x => new { x.Id, x.Number, x.Title }).FirstOrDefaultAsync(ct) : null;
+        var parent = t.ParentId is { } pid ? await db.Tickets.Where(x => x.Id == pid).Select(x => new { x.Id, x.Number, x.Title, x.Type }).FirstOrDefaultAsync(ct) : null;
         var subTasks = await db.Tickets.Where(x => x.ParentId == t.Id).OrderBy(x => x.Number)
-            .Select(x => new { x.Id, x.Number, x.Title, x.StatusId, x.AssigneeUserId }).ToListAsync(ct);
+            .Select(x => new { x.Id, x.Number, x.Title, x.Type, x.StatusId, x.AssigneeUserId, x.Points }).ToListAsync(ct);
+        var statuses = await projects.GetStatusesAsync(projectId, ct);
+        var done = statuses.Where(s => s.Category == Projects.Domain.StatusCategory.Done).Select(s => s.Id).ToHashSet();
+        var milestone = t.MilestoneId is { } msid ? await db.Milestones.Where(m => m.Id == msid).Select(m => new { m.Id, m.Name, m.Type }).FirstOrDefaultAsync(ct) : null;
+        var watchers = await db.Watchers.Where(w => w.TicketId == t.Id).Select(w => new { w.UserId, w.Reviewer }).ToListAsync(ct);
+        var people = await projects.GetPeopleAsync(projectId, ct);
         return Results.Ok(new
         {
             t.Id,
@@ -232,10 +254,26 @@ public static class TicketEndpoints
             t.ReporterUserId,
             t.CreatedAt,
             t.UpdatedAt,
-            Parent = parent is null ? null : new { parent.Id, Key = $"{project.Key}-{parent.Number}", parent.Title },
-            SubTasks = subTasks.Select(s => new { s.Id, Key = $"{project.Key}-{s.Number}", s.Title, s.StatusId, s.AssigneeUserId }),
-            Statuses = await projects.GetStatusesAsync(projectId, ct),
-            People = await projects.GetPeopleAsync(projectId, ct),
+            Parent = parent is null ? null : new { parent.Id, Key = $"{project.Key}-{parent.Number}", parent.Title, parent.Type },
+            SubTasks = subTasks.Select(s => new { s.Id, Key = $"{project.Key}-{s.Number}", s.Title, s.Type, s.StatusId, s.AssigneeUserId }),
+            // Children done / total and points (Epic progress, FR-4.1).
+            Progress = new
+            {
+                Done = subTasks.Count(s => done.Contains(s.StatusId)),
+                Total = subTasks.Count,
+                DonePoints = subTasks.Where(s => done.Contains(s.StatusId)).Sum(s => s.Points ?? 0),
+                TotalPoints = subTasks.Sum(s => s.Points ?? 0),
+            },
+            t.MilestoneId,
+            Milestone = milestone,
+            Milestones = await db.Milestones.Where(m => m.ProjectId == projectId).OrderBy(m => m.TargetDate == null).ThenBy(m => m.TargetDate)
+                .Select(m => new { m.Id, m.Name, m.Type }).ToListAsync(ct),
+            Links = await TicketWorkEndpoints.LinksAsync(t.Id, db, access, ct),
+            Checklist = await db.Checklist.Where(c => c.TicketId == t.Id).OrderBy(c => c.Rank).Select(c => new { c.Id, c.Text, c.Done, c.Rank }).ToListAsync(ct),
+            Watching = watchers.Any(w => w.UserId == me.UserId),
+            Watchers = watchers.Select(w => new { w.UserId, Name = NameOf(people, w.UserId), w.Reviewer }),
+            Statuses = statuses,
+            People = people,
             project.Permissions,
         });
     }
@@ -249,7 +287,7 @@ public static class TicketEndpoints
     /// <param name="me">The signed-in user.</param>
     /// <param name="json">App JSON settings for reading the body.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Update(
+    internal static async Task<IResult> Update(
         Guid id, JsonObject body, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
@@ -375,6 +413,11 @@ public static class TicketEndpoints
 
                     Track("Assignee", NameOf(people, t.AssigneeUserId), NameOf(people, assignee));
                     t.AssigneeUserId = assignee;
+                    if (assignee is { } watcher)
+                    {
+                        await db.WatchAsync(t.Id, watcher, ct);
+                    }
+
                     if (assignee is { } newAssignee && newAssignee != me.UserId)
                     {
                         db.Outbox.Add(new TicketAssigned(t.Id, $"{access.Key}-{t.Number}", t.Title, newAssignee, me.UserId, me.Name, DateTimeOffset.UtcNow));
@@ -413,6 +456,46 @@ public static class TicketEndpoints
                 saveQuietly |= blockedBy != t.BlockedByTicketId; // a new "blocked by" alone still saves
                 (t.BlockedReason, t.BlockedByTicketId) = (reason, blockedBy);
                 t.BlockedAt = reason is null ? null : t.BlockedAt;
+            }
+
+            if (body.ContainsKey("milestoneId"))
+            {
+                var milestoneId = Read<Guid?>("milestoneId");
+                if (milestoneId != t.MilestoneId)
+                {
+                    var names = await db.Milestones.Where(m => m.ProjectId == t.ProjectId && (m.Id == milestoneId || m.Id == t.MilestoneId))
+                        .Select(m => new { m.Id, m.Name }).ToListAsync(ct);
+                    if (milestoneId is not null && names.All(m => m.Id != milestoneId))
+                    {
+                        return Invalid("milestoneId", "Pick a milestone of this project.");
+                    }
+
+                    Track("Milestone", names.FirstOrDefault(m => m.Id == t.MilestoneId)?.Name, names.FirstOrDefault(m => m.Id == milestoneId)?.Name);
+                    t.MilestoneId = milestoneId;
+                }
+            }
+
+            // Hierarchy (FR-4.1): put a story/task/bug under an epic (or take it out), or a sub-task under another parent.
+            if (body.ContainsKey("parentId"))
+            {
+                var parentId = Read<Guid?>("parentId");
+                if (parentId != t.ParentId)
+                {
+                    var parent = parentId is { } pid ? await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid && x.ProjectId == t.ProjectId && x.Id != t.Id, ct) : null;
+                    if (parentId is not null && parent is null)
+                    {
+                        return Invalid("parentId", "Pick a parent ticket in this project.");
+                    }
+
+                    if (TicketHierarchy.Error(t.Type, parent?.Type) is { } hierarchyError)
+                    {
+                        return Invalid("parentId", hierarchyError);
+                    }
+
+                    var oldParent = t.ParentId is { } op ? await db.Tickets.Where(x => x.Id == op).Select(x => (int?)x.Number).FirstOrDefaultAsync(ct) : null;
+                    Track("Parent", oldParent is { } on ? $"{access.Key}-{on}" : null, parent is null ? null : $"{access.Key}-{parent.Number}");
+                    t.ParentId = parentId;
+                }
             }
 
             if (body.ContainsKey("description"))
@@ -572,18 +655,23 @@ public static class TicketEndpoints
     /// <param name="access">Checks the user's access to a project.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<(Ticket Ticket, ProjectAccess Access)?> FindByKeyAsync(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, CancellationToken ct)
+    internal static async Task<(Ticket Ticket, ProjectAccess Access)?> FindByKeyAsync(string key, TicketsDbContext db, IProjectAccess access, IProjectsApi projects, CancellationToken ct)
     {
         var dash = key.LastIndexOf('-');
         if (dash <= 0 || !int.TryParse(key[(dash + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            || await projects.FindByKeyAsync(key[..dash], ct) is not { } projectId
-            || await access.GetAsync(projectId, ct) is not { } project)
+            || await projects.FindByKeyAsync(key[..dash], ct) is not { } projectId)
         {
             return null;
         }
 
         var t = await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.ProjectId == projectId && x.Number == number, ct);
-        return t is null ? null : (t, project);
+        if (t is null && await db.KeyAliases.Where(a => a.ProjectId == projectId && a.Number == number).Select(a => (Guid?)a.TicketId).FirstOrDefaultAsync(ct) is { } movedId)
+        {
+            // An old key of a moved ticket: answer with the ticket where it is now (the SPA swaps the URL to the new key).
+            t = await db.Tickets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == movedId, ct);
+        }
+
+        return t is not null && await access.GetAsync(t.ProjectId, ct) is { } project ? (t, project) : null;
     }
 
     /// <summary>QA result.</summary>
@@ -685,7 +773,7 @@ public static class TicketEndpoints
     /// <summary>Display name of a member, "Former member" if they left, null when unassigned.</summary>
     /// <param name="people">Joined project members.</param>
     /// <param name="userId">The user.</param>
-    private static string? NameOf(IReadOnlyList<PersonInfo> people, Guid? userId) =>
+    internal static string? NameOf(IReadOnlyList<PersonInfo> people, Guid? userId) =>
         userId is null ? null : people.FirstOrDefault(p => p.UserId == userId)?.Name ?? "Former member";
 
     /// <summary>A field value as text for the activity log.</summary>
@@ -701,10 +789,10 @@ public static class TicketEndpoints
     /// <summary>Validation problem for one field.</summary>
     /// <param name="field">Form field name.</param>
     /// <param name="message">Text shown under the field.</param>
-    private static IResult Invalid(string field, string message) =>
+    internal static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 
     /// <summary>Trimmed text, or null when empty.</summary>
     /// <param name="s">Text from the form.</param>
-    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    internal static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

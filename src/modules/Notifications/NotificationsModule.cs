@@ -25,6 +25,7 @@ public static class NotificationsModule
             n => n.MigrationsHistoryTable("__ef_migrations", NotificationsDbContext.SchemaName)));
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<NotificationsDbContext>());
         services.AddScoped<IPersonalData, Notifications.Infrastructure.NotificationsPersonalData>();
+        services.AddScoped<IUnreadMentions, Notifications.Infrastructure.UnreadMentions>();
         services.AddOutboxHandler<CommentAdded, NotificationWriter>();
         services.AddOutboxHandler<TicketAssigned, NotificationWriter>();
         services.AddOutboxHandler<TicketBlocked, NotificationWriter>();

@@ -30,7 +30,11 @@ public sealed record WorkItem(
 /// <param name="InReview">In review.</param>
 /// <param name="ReadyForQa">Waiting for me to test.</param>
 /// <param name="Open">Everything else open.</param>
-public sealed record MyDay(IReadOnlyList<WorkItem> Blocked, IReadOnlyList<WorkItem> Due, IReadOnlyList<WorkItem> InReview, IReadOnlyList<WorkItem> ReadyForQa, IReadOnlyList<WorkItem> Open);
+/// <param name="Items">FR-9: the combined, ranked list (assigned, reviews, QA, unread mentions, private to-dos) with buckets and pins.</param>
+/// <param name="WeekStart">Monday of the user's current week (buckets reset after it).</param>
+public sealed record MyDay(
+    IReadOnlyList<WorkItem> Blocked, IReadOnlyList<WorkItem> Due, IReadOnlyList<WorkItem> InReview, IReadOnlyList<WorkItem> ReadyForQa, IReadOnlyList<WorkItem> Open,
+    IReadOnlyList<MyDayItem> Items, DateOnly WeekStart);
 
 /// <summary>Pulse strip counts.</summary>
 /// <param name="Blocked">Blocked tickets.</param>
@@ -39,7 +43,7 @@ public sealed record MyDay(IReadOnlyList<WorkItem> Blocked, IReadOnlyList<WorkIt
 public sealed record Pulse(int Blocked, int Overdue, int DueToday);
 
 /// <summary>Cross-project reads for the signed-in user. Only projects they can see; the org filter applies underneath.</summary>
-public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, ICurrentUser me)
+public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, ICurrentUser me, IUnreadMentions mentions)
 {
     /// <summary>Most tickets read for one My Day.</summary>
     private const int Cap = 300;
@@ -62,7 +66,57 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
         var due = mine.Except(blocked).Where(t => t.DueDate <= today).ToList();
         var review = mine.Except(blocked).Except(due).Where(t => QaStates.IsInReview(scope.StatusName(t.StatusId))).ToList();
         var open = mine.Except(blocked).Except(due).Except(review).Where(t => !ready.Contains(t)).ToList();
-        return new MyDay(scope.Items(blocked), scope.Items(due), scope.Items(review), scope.Items(ready), scope.Items(open));
+
+        // FR-9.1 reviews requested: In review tickets where I'm a reviewer (not my own work).
+        var reviewIds = db.Watchers.Where(w => w.UserId == userId && w.Reviewer).Select(w => w.TicketId);
+        var asked = (await scope.Open(db.Tickets).Where(t => reviewIds.Contains(t.Id) && t.AssigneeUserId != userId).Take(100).ToListAsync(ct))
+            .Where(t => QaStates.IsInReview(scope.StatusName(t.StatusId))).ToList();
+        // Unread mentions on tickets I can still see.
+        var unread = await mentions.ForMeAsync(ct);
+        var mentionIds = unread.Select(m => m.TicketId).ToList();
+        var projectIds = scope.ProjectIds;
+        var visible = (await db.Tickets.Where(t => mentionIds.Contains(t.Id) && projectIds.Contains(t.ProjectId)).Select(t => t.Id).ToListAsync(ct)).ToHashSet();
+        // Private to-dos: always the caller's own (FR-9.5).
+        var todos = await db.Todos.Where(x => x.UserId == userId && x.DoneAt == null).OrderBy(x => x.CreatedAt).Take(200).ToListAsync(ct);
+
+        var items = mine.Select(t => scope.DayItem("Ticket", t))
+            .Concat(asked.Select(t => scope.DayItem("Review", t)))
+            .Concat(ready.Where(t => t.AssigneeUserId != userId).Select(t => scope.DayItem("Qa", t)))
+            .Concat(unread.Where(m => visible.Contains(m.TicketId)).Select(m => new MyDayItem(
+                "Mention", m.Id, m.TicketId, m.TicketKey, m.TicketTitle, null, null, Priority.Medium, null, null, null, null, $"{m.ActorName}: {m.Text}", null)))
+            .Concat(todos.Select(x => new MyDayItem("Todo", x.Id, null, null, x.Title, null, null, Priority.Medium, x.DueDate, null, null, null, null, null)))
+            .ToList();
+        var ids = items.Select(i => i.Id).ToList();
+        var plans = await db.MyDayPlans.Where(p => p.UserId == userId && ids.Contains(p.ItemId)).ToDictionaryAsync(p => p.ItemId, ct);
+
+        return new MyDay(scope.Items(blocked), scope.Items(due), scope.Items(review), scope.Items(ready), scope.Items(open),
+            MyDayPlanner.Plan(items, plans, today), MyDayPlanner.WeekStart(today));
+    }
+
+    /// <summary>Saves the user's pin, order or bucket for one My Day item. A bucket applies to the current week only.</summary>
+    /// <param name="itemId">Ticket, notification or to-do id.</param>
+    /// <param name="pinned">Pin (true) or unpin; null leaves it.</param>
+    /// <param name="order">Order among pinned items; null leaves it.</param>
+    /// <param name="bucket">Bucket for this week; null leaves it.</param>
+    /// <param name="today">Today in the user's time zone.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task PlanAsync(Guid itemId, bool? pinned, double? order, MyDayBucket? bucket, DateOnly today, CancellationToken ct)
+    {
+        var plan = await db.MyDayPlans.FirstOrDefaultAsync(p => p.UserId == me.UserId && p.ItemId == itemId, ct);
+        if (plan is null)
+        {
+            plan = new MyDayPlan { UserId = me.UserId, ItemId = itemId };
+            db.MyDayPlans.Add(plan);
+        }
+
+        plan.Pinned = pinned ?? plan.Pinned;
+        plan.Order = order ?? plan.Order;
+        if (bucket is not null)
+        {
+            (plan.Bucket, plan.Week) = (bucket, MyDayPlanner.WeekStart(today));
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Counts for the Pulse strip across every project the user can see (FR-8.1).</summary>
@@ -127,6 +181,13 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
         public WorkItem Item(Ticket t) =>
             new(t.Id, $"{_projects[t.ProjectId].Key}-{t.Number}", t.Title, t.Type, t.ProjectId, ProjectName(t.ProjectId), StatusName(t.StatusId),
                 t.Priority, t.DueDate, t.Points, t.BlockedReason, t.BlockedAt);
+
+        /// <summary>A ticket as a My Day item.</summary>
+        /// <param name="kind">Ticket, Review or Qa.</param>
+        /// <param name="t">The ticket.</param>
+        public MyDayItem DayItem(string kind, Ticket t) =>
+            new(kind, t.Id, t.Id, $"{_projects[t.ProjectId].Key}-{t.Number}", t.Title, ProjectName(t.ProjectId), StatusName(t.StatusId), t.Priority, t.DueDate, t.Points,
+                t.BlockedReason, t.BlockedAt, null, _projects[t.ProjectId].Statuses.FirstOrDefault(s => s.Category == StatusCategory.Done)?.Id);
 
         /// <summary>Many tickets to list items.</summary>
         /// <param name="tickets">The tickets.</param>
