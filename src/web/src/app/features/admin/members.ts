@@ -8,6 +8,7 @@ import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Toasts } from '../../shared/ui/toast';
+import { DriveApi, StorageUsage, fileSize } from '../drive/drive.api';
 
 interface Member {
   userId: string;
@@ -39,6 +40,10 @@ export const ROLE_LABEL: Record<OrgRole, string> = { Owner: 'Owner', Admin: 'Org
     select.field { min-width: 140px; }
     .matrix { margin-top: 20px; padding: 16px; overflow-x: auto; }
     .matrix td:not(:first-child), .matrix th:not(:first-child) { text-align: center; }
+    .storage { padding: 16px; margin-bottom: 16px; display: grid; gap: 8px; }
+    .bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--pri); }
+    .bar i.full { background: var(--block); }
   `,
   template: `
     <div class="mut small">Organization settings</div>
@@ -48,6 +53,19 @@ export const ROLE_LABEL: Record<OrgRole, string> = { Owner: 'Owner', Admin: 'Org
         <button appButton="primary" type="button" (click)="inviteOpen.set(!inviteOpen())"><app-icon name="plus" [size]="16" />Invite people</button>
       }
     </div>
+
+    @if (storage(); as s) {
+      <section class="box storage" aria-label="Storage">
+        <div class="row-wrap">
+          <b class="grow">Storage</b>
+          <span class="num">{{ size(s.usedBytes) }} of {{ size(s.quotaBytes) }} used</span>
+        </div>
+        <div class="bar" role="meter" aria-label="Storage used" [attr.aria-valuenow]="storagePct()" aria-valuemin="0" aria-valuemax="100">
+          <i [class.full]="storagePct() >= 90" [style.width.%]="storagePct()"></i>
+        </div>
+        <span class="mut small">Files in every project's Drive and on tickets, including the trash.{{ storagePct() >= 90 ? ' Nearly full: empty the trash or upgrade the plan.' : '' }}</span>
+      </section>
+    }
 
     @if (inviteOpen()) {
       <section class="box invite" aria-label="Invite people">
@@ -161,6 +179,8 @@ export class Members implements OnInit {
   private readonly auth = inject(AuthService);
   /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Drive API client (storage use). */
+  private readonly drive = inject(DriveApi);
   /** Org role labels, for the template. */
   protected readonly label = ROLE_LABEL;
   /** Project role options. */
@@ -171,6 +191,15 @@ export class Members implements OnInit {
   protected readonly invites = signal<PendingInvite[]>([]);
   /** Project permission table from the server, for the roles grid. */
   protected readonly matrix = signal<{ project: Record<string, string[]> } | null>(null);
+  /** Org storage use vs the plan quota (FR-17.9). */
+  protected readonly storage = signal<StorageUsage | null>(null);
+  /** Used share of the quota. */
+  protected readonly storagePct = computed(() => {
+    const s = this.storage();
+    return s && s.quotaBytes ? Math.min(100, Math.round((s.usedBytes / s.quotaBytes) * 100)) : 0;
+  });
+  /** Bytes as text, for the template. */
+  protected readonly size = fileSize;
   /** True while the invite form is shown. */
   protected readonly inviteOpen = signal(false);
   /** True while a request is running (disables buttons). */
@@ -196,6 +225,7 @@ export class Members implements OnInit {
   /** Loads the permission table, members and invites. */
   async ngOnInit(): Promise<void> {
     this.matrix.set(await firstValueFrom(this.http.get<{ project: Record<string, string[]> }>('/api/permissions')));
+    this.drive.storage().then((s) => this.storage.set(s), () => this.storage.set(null));
     await this.reload();
   }
 
