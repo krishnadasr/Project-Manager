@@ -89,10 +89,10 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         await DisposeAsync();
     }
 
-    /// <summary>A browser-like client: keeps cookies and sends the CSRF header.</summary>
+    /// <summary>A browser-like client: keeps cookies and sends the CSRF header. Redirects (signed file links) are returned, not followed.</summary>
     public HttpClient Client()
     {
-        var client = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        var client = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false });
         client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
         return client;
     }
