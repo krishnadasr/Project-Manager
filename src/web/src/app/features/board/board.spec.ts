@@ -18,7 +18,7 @@ const project = (permissions: string[]) =>
 
 const row = (id: string, statusId: string, rank: number): TicketRow => ({
   id, key: `MA-${rank}`, type: 'Task', title: `Ticket ${id}`, statusId, rank, assigneeUserId: 'u1', priority: 'Medium',
-  points: 2, hours: null, labels: [], dueDate: null, parentId: null,
+  points: 2, hours: null, labels: [], dueDate: null, parentId: null, sprintId: null,
 });
 
 describe('Board', () => {
@@ -35,6 +35,9 @@ describe('Board', () => {
     http.expectOne('/api/projects/p1').flush(project(permissions));
     http.expectOne('/api/projects/p1/tickets').flush([row('a', 's1', 1), row('b', 's1', 2), row('c', 's2', 3)]);
     http.expectOne('/api/projects/p1/members').flush([{ id: 'm1', userId: 'u1', name: 'Asha K', email: 'a@x.dev', role: 'Developer', pending: false }]);
+    http.expectOne('/api/projects/p1/sprints').flush([]);
+    await flush();
+    http.expectOne('/api/projects/p1/fields').flush({ limit: 3, fields: [] });
     await flush();
     fixture.detectChanges();
     return { fixture, board: fixture.componentInstance, el: fixture.nativeElement as HTMLElement, http };

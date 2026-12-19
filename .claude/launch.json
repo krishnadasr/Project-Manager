@@ -25,6 +25,36 @@
         "api"
       ],
       "port": 5080
+    },
+    {
+      "name": "api-e2e",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/api",
+        "--launch-profile",
+        "api",
+        "--",
+        "--Outbox:RunInApi=true",
+        "--Email:DropFolder=C:/Users/krish/AppData/Local/Temp/claude/s/080854048829/scratchpad/mail",
+        "--RateLimits:Auth:PermitPerMinute=100000",
+        "--App:BaseUrl=http://localhost:4300"
+      ],
+      "port": 5080
+    },
+    {
+      "name": "web-e2e",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "src/web",
+        "start",
+        "--",
+        "--port",
+        "4300"
+      ],
+      "port": 4300
     }
   ]
 }

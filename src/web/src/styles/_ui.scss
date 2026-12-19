@@ -334,7 +334,8 @@ a {
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
-  color: var(--tc, var(--mut));
+  /* 25% ink keeps 12 px tone text at 4.5:1 on its own tint (axe, M2) */
+  color: color-mix(in srgb, var(--tc, var(--mut)) 75%, var(--ink));
   background: color-mix(in srgb, var(--tc, var(--mut)) 12%, transparent);
   white-space: nowrap;
 }

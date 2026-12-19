@@ -36,7 +36,7 @@ const PAD = { l: 34, r: 56, t: 10, b: 24 };
   `,
   template: `
     @let d = data();
-    <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" role="img" [attr.aria-label]="summary()">
+    <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" role="group" [attr.aria-label]="summary()">
       @for (x of offDays(); track x) {
         <rect class="off" [attr.x]="x - step() / 2" [attr.y]="pad.t" [attr.width]="step()" [attr.height]="plotH" />
       }
@@ -57,7 +57,7 @@ const PAD = { l: 34, r: 56, t: 10, b: 24 };
         <line class="hair" [attr.x1]="x(hover()!)" [attr.x2]="x(hover()!)" [attr.y1]="pad.t" [attr.y2]="pad.t + plotH" />
       }
       @for (p of d.days; track p.date; let i = $index) {
-        <rect class="hit" [attr.x]="x(i) - step() / 2" [attr.y]="pad.t" [attr.width]="step()" [attr.height]="plotH" tabindex="0"
+        <rect class="hit" role="img" [attr.x]="x(i) - step() / 2" [attr.y]="pad.t" [attr.width]="step()" [attr.height]="plotH" tabindex="0"
           [attr.aria-label]="(p.date | date: 'EEE d MMM') + ': ideal ' + p.ideal + (p.actual === null ? '' : ', actual ' + p.actual)"
           (pointerenter)="hover.set(i)" (focus)="hover.set(i)" (pointerleave)="hover.set(null)" (blur)="hover.set(null)" />
       }

@@ -18,6 +18,7 @@ const ticket = (permissions: string[]): Ticket => ({
     { id: 's2', name: 'In progress', category: 'InProgress', position: 1, wipLimit: null },
   ],
   people: [{ userId: 'u1', name: 'Asha K' }],
+  fields: null, customFields: [],
   permissions,
 });
 

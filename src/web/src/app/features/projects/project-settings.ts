@@ -360,7 +360,7 @@ interface StatusDraft {
                   <span class="mut small" id="start-label">Sprints start on</span>
                   <div class="seg glass" role="radiogroup" aria-labelledby="start-label" style="align-self:start">
                     @for (d of weekdays; track d.value) {
-                      <button type="button" role="radio" [attr.aria-checked]="sprintForm().startDay === d.value" [attr.aria-label]="d.value" [disabled]="!canEdit()" (click)="setSprint({ startDay: d.value })">{{ d.short }}</button>
+                      <button type="button" role="radio" [attr.aria-checked]="sprintForm().startDay === d.value" [attr.title]="d.value" [disabled]="!canEdit()" (click)="setSprint({ startDay: d.value })">{{ d.short }}</button>
                     }
                   </div>
                 </div>
@@ -368,7 +368,7 @@ interface StatusDraft {
                   <span class="mut small" id="work-label">Working days</span>
                   <div class="chips" role="group" aria-labelledby="work-label">
                     @for (d of weekdays; track d.value) {
-                      <button type="button" class="chip" [attr.aria-pressed]="sprintForm().workingDays.includes(d.value)" [attr.aria-label]="d.value" [disabled]="!canEdit()" (click)="toggleDay(d.value)">{{ d.short }}</button>
+                      <button type="button" class="chip" [attr.aria-pressed]="sprintForm().workingDays.includes(d.value)" [attr.title]="d.value" [disabled]="!canEdit()" (click)="toggleDay(d.value)">{{ d.short }}</button>
                     }
                   </div>
                 </div>
