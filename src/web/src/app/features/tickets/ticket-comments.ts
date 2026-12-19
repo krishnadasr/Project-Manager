@@ -1,11 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { problem } from '../../core/api/api';
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Toasts } from '../../shared/ui/toast';
+import { Attachments } from '../drive/attachments';
+import { Attachment } from '../drive/drive.api';
 import { Person } from './tickets.api';
 
 export interface TicketComment {
@@ -49,7 +51,7 @@ export function mentionedIds(body: string, people: Person[]): string[] {
 @Component({
   selector: 'app-ticket-comments',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, Avatar, Button, Field],
+  imports: [DatePipe, Avatar, Button, Field, Attachments],
   styles: `
     .c { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
     .body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
@@ -79,6 +81,15 @@ export function mentionedIds(body: string, people: Person[]): string[] {
               </div>
             } @else {
               <div class="body">@for (p of parts(c.body); track $index) {@if (p.mention) {<span class="at">{{ p.text }}</span>} @else {{{ p.text }}}}</div>
+              @if (filesFor(c.id).length) {
+                <app-attachments
+                  [projectId]="projectId()"
+                  [ticketId]="ticketId()"
+                  [files]="filesFor(c.id)"
+                  [canRemove]="c.mine && canComment()"
+                  (changed)="filesChanged.emit()"
+                />
+              }
               @if (c.mine && canComment()) {
                 <div class="acts">
                   <button appButton="flat" type="button" (click)="editing.set(c.id)">Edit</button>
@@ -103,6 +114,7 @@ export function mentionedIds(body: string, people: Person[]): string[] {
             [value]="draft()"
             (input)="typed($any($event.target))"
             (keydown)="keys($event)"
+            (paste)="composerFiles()?.pasted($event)"
           ></textarea>
           @if (suggestions().length) {
             <div class="menu suggest" role="listbox" aria-label="Mention someone">
@@ -114,6 +126,9 @@ export function mentionedIds(body: string, people: Person[]): string[] {
             </div>
           }
           </div>
+          @if (canAttach()) {
+            <app-attachments #composer [projectId]="projectId()" [canAdd]="true" />
+          }
           <div><button appButton="primary" type="button" [disabled]="!draft().trim() || busy()" (click)="post()">Comment</button></div>
         </div>
       }
@@ -127,6 +142,16 @@ export class TicketComments {
   readonly people = input<Person[]>([]);
   /** True when the user may post. */
   readonly canComment = input(false);
+  /** The ticket's project (files live in its Drive). */
+  readonly projectId = input.required<string>();
+  /** True when the user may attach files to a comment. */
+  readonly canAttach = input(false);
+  /** Every file on the ticket; each comment shows its own. */
+  readonly attachments = input<Attachment[]>([]);
+  /** Fired when comment files were added or removed. */
+  readonly filesChanged = output<void>();
+  /** Files waiting in the composer. */
+  protected readonly composerFiles = viewChild<Attachments>('composer');
 
   /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
@@ -136,6 +161,14 @@ export class TicketComments {
   protected readonly comments = signal<TicketComment[]>([]);
   /** Comments that are not deleted. */
   protected readonly visible = computed(() => this.comments().filter((c) => !c.deleted));
+  /**
+   * Files attached to one comment.
+   * @param commentId The comment.
+   */
+  protected filesFor(commentId: string): Attachment[] {
+    return this.attachments().filter((a) => a.commentId === commentId);
+  }
+
   /** Text in the new-comment box. */
   protected readonly draft = signal('');
   /** True while a request is running (disables buttons). */
@@ -213,10 +246,15 @@ export class TicketComments {
     const body = this.draft().trim();
     this.busy.set(true);
     try {
-      await firstValueFrom(
+      const posted = await firstValueFrom(
         this.http.post<TicketComment>(`/api/tickets/${this.ticketId()}/comments`, { body, mentions: mentionedIds(body, this.people()) }),
       );
       this.draft.set('');
+      const composer = this.composerFiles();
+      if (composer?.staged().length) {
+        await composer.uploadStaged(this.ticketId(), posted.id);
+        this.filesChanged.emit();
+      }
       await this.load(this.ticketId()); // also picks up comments others wrote meanwhile
     } catch (e) {
       this.toasts.show(problem(e).title);

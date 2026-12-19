@@ -1,6 +1,6 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
@@ -9,6 +9,8 @@ import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
+import { Attachments } from '../drive/attachments';
+import { Attachment, DriveApi } from '../drive/drive.api';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { RichText } from './rich-text';
 import { TicketComments } from './ticket-comments';
@@ -21,7 +23,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
 @Component({
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments],
+  imports: [RouterLink, DatePipe, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments],
   styles: `
     :host { display: block; }
     .page { max-width: 900px; padding: 20px; }
@@ -39,7 +41,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
     @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .page { padding: 12px; } }
   `,
   template: `
-    <div class="stack" [class.page]="!ref" [class.box]="!ref">
+    <div class="stack" [class.page]="!ref" [class.box]="!ref" (paste)="files()?.pasted($event)">
       @if (ticket(); as t) {
         <div class="head">
           @if (t.parent) {
@@ -185,7 +187,27 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           </section>
         }
 
-        <app-ticket-comments [ticketId]="t.id" [people]="t.people" [canComment]="canEdit()" />
+        <section aria-label="Attachments">
+          <h3>Attachments ({{ ticketFiles().length }})</h3>
+          <app-attachments
+            [projectId]="t.projectId"
+            [ticketId]="t.id"
+            [files]="ticketFiles()"
+            [canAdd]="canAttach()"
+            [canRemove]="canEdit()"
+            (changed)="loadFiles(t)"
+          />
+        </section>
+
+        <app-ticket-comments
+          [ticketId]="t.id"
+          [projectId]="t.projectId"
+          [people]="t.people"
+          [canComment]="canEdit()"
+          [canAttach]="canAttach()"
+          [attachments]="attachments()"
+          (filesChanged)="loadFiles(t)"
+        />
 
         <section aria-label="Activity">
           <h3>Activity</h3>
@@ -207,7 +229,6 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketsApi, typeLabel } from 
           } @empty {
             <div class="mut small">No activity yet.</div>
           }
-          <div class="later" style="margin-top:8px">Files on tickets come in January.</div>
         </section>
       } @else if (error()) {
         <div class="alert" role="alert">{{ error() }}</div>
@@ -245,6 +266,14 @@ export class TicketPanel {
   protected readonly typeLabel = typeLabel;
   /** The loaded ticket; null while loading. */
   protected readonly ticket = signal<Ticket | null>(null);
+  /** Every file on the ticket and its comments. */
+  protected readonly attachments = signal<Attachment[]>([]);
+  /** Files on the ticket itself (not on a comment). */
+  protected readonly ticketFiles = computed(() => this.attachments().filter((a) => !a.commentId));
+  /** The ticket's attachment box (paste target). */
+  protected readonly files = viewChild(Attachments);
+  /** Drive API client. */
+  private readonly drive = inject(DriveApi);
   /** Ticket history, newest first. */
   protected readonly activity = signal<Activity[]>([]);
   /** Error text to show; null when none. */
@@ -256,6 +285,8 @@ export class TicketPanel {
   private readonly mine = computed(() => this.ticket()?.assigneeUserId === this.auth.me()?.userId);
   /** True when the user may edit fields. */
   protected readonly canEdit = computed(() => this.can('ticket.edit'));
+  /** True when the user may attach files (ticket edit + file upload). */
+  protected readonly canAttach = computed(() => this.canEdit() && this.can('file.upload'));
   /** True when the user may change the status. */
   protected readonly canMove = computed(() => this.canEdit() && (this.can('ticket.transition.any') || (this.mine() && this.can('ticket.transition.own'))));
   /** True when the user may pass or fail QA. */
@@ -384,6 +415,18 @@ export class TicketPanel {
   }
 
   /**
+   * Reloads the ticket's files (after an upload or removal).
+   * @param t The ticket.
+   */
+  protected async loadFiles(t: Ticket): Promise<void> {
+    try {
+      this.attachments.set(await this.drive.attachments(t.projectId, t.id));
+    } catch {
+      this.attachments.set([]);
+    }
+  }
+
+  /**
    * Loads the ticket and its history.
    * @param key The ticket key.
    */
@@ -392,6 +435,7 @@ export class TicketPanel {
       const t = await this.api.get(key);
       this.ticket.set(t);
       this.activity.set(await this.api.activity(t.id));
+      await this.loadFiles(t);
       if (!this.ref && t.key !== key) await this.router.navigate(['/tickets', t.key], { replaceUrl: true }); // old key → current key
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This ticket doesn’t exist or you don’t have access.' : problem(e).title);

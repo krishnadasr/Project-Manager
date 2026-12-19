@@ -1,5 +1,5 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -7,6 +7,7 @@ import { problem } from '../../core/api/api';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Toasts } from '../../shared/ui/toast';
+import { Attachments } from '../drive/attachments';
 import { ProjectRow, ProjectsApi, Status } from '../projects/projects.api';
 import { RichText } from './rich-text';
 import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, TicketsApi } from './tickets.api';
@@ -22,7 +23,7 @@ export interface CreateTicketData {
 @Component({
   selector: 'app-create-ticket',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon],
+  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon, Attachments],
   styles: `
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -116,7 +117,10 @@ export interface CreateTicketData {
         <label class="label">Due date <input appField type="date" formControlName="dueDate" /></label>
         <label class="label">Labels <input appField formControlName="labels" placeholder="payments, ios" /></label>
       </div>
-      <div class="later">Attachments and Drive files come in January. Plan sprints on the Backlog.</div>
+      @if (canAttach() && v().projectId; as projectId) {
+        <div class="label">Attachments</div>
+        <app-attachments [projectId]="projectId" [canAdd]="true" />
+      }
       @if (error()) {
         <div class="alert" role="alert">{{ error() }}</div>
       }
@@ -183,6 +187,10 @@ export class CreateTicket implements OnInit {
   });
   /** Live form values as a signal. */
   protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  /** True when the chosen project lets the user upload files. */
+  protected readonly canAttach = computed(() => this.projects().find((p) => p.id === this.v().projectId)?.permissions.includes('file.upload') ?? false);
+  /** Files waiting for the new ticket. */
+  private readonly files = viewChild(Attachments);
   /** Sub-task only when there is a parent; a parent can't be picked here. */
   protected readonly types = computed(() => (this.parent ? TYPES.filter((t) => t.value === 'SubTask') : TYPES.filter((t) => t.value !== 'SubTask')));
 
@@ -229,7 +237,7 @@ export class CreateTicket implements OnInit {
     this.error.set(null);
     const bug = f.type === 'Bug';
     try {
-      const { key } = await this.api.create(f.projectId, {
+      const { id, key } = await this.api.create(f.projectId, {
         type: f.type,
         title: f.title.trim(),
         description: this.description || null,
@@ -243,6 +251,7 @@ export class CreateTicket implements OnInit {
         parentId: this.parent?.id ?? null,
         ...(bug ? { steps: f.steps, expected: f.expected, actual: f.actual, environment: f.environment, severity: f.severity } : {}),
       });
+      await this.files()?.uploadStaged(id);
       this.toasts.show(`${key} created.`);
       if (this.another()) {
         this.form.patchValue({ title: '', steps: '', expected: '', actual: '' });
