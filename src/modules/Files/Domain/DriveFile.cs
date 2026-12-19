@@ -62,6 +62,8 @@ public sealed class DriveFile : IOrgScoped
     public DateTimeOffset? ConfirmedAt { get; set; }
     /// <summary>When it went to the trash (purged after 30 days).</summary>
     public DateTimeOffset? DeletedAt { get; set; }
+    /// <summary>True once a small WebP preview was stored at "{BlobPath}.thumb".</summary>
+    public bool HasThumb { get; set; }
 
     /// <summary>Blob name: org/{orgId}/project/{projectId}/{fileId}.</summary>
     public string BlobPath => $"org/{OrgId}/project/{ProjectId}/{Id}";

@@ -6,6 +6,7 @@ namespace TestSupport;
 public sealed class MemoryFileStore : IFileStore
 {
     private readonly Dictionary<string, long> _blobs = [];
+    private readonly Dictionary<string, byte[]> _bytes = [];
 
     public bool IsReady => true;
 
@@ -35,11 +36,34 @@ public sealed class MemoryFileStore : IFileStore
         }
     }
 
+    public Task<Stream> OpenReadAsync(string path, CancellationToken ct)
+    {
+        lock (_blobs)
+        {
+            return Task.FromResult<Stream>(new MemoryStream(_bytes.GetValueOrDefault(path) ?? []));
+        }
+    }
+
+    public async Task WriteAsync(string path, Stream data, string contentType, CancellationToken ct)
+    {
+        using var copy = new MemoryStream();
+        await data.CopyToAsync(copy, ct);
+        lock (_blobs)
+        {
+            _bytes[path] = copy.ToArray();
+            _blobs[path] = copy.Length;
+        }
+    }
+
     public Task DeleteAsync(string path, CancellationToken ct)
     {
         lock (_blobs)
         {
-            _blobs.Remove(path);
+            foreach (var p in new[] { path, Files.Infrastructure.Thumbnails.PathOf(path) })
+            {
+                _blobs.Remove(p);
+                _bytes.Remove(p);
+            }
         }
 
         return Task.CompletedTask;
@@ -51,6 +75,26 @@ public sealed class MemoryFileStore : IFileStore
         lock (_blobs)
         {
             _blobs[uploadUrl.AbsolutePath.TrimStart('/')] = size;
+        }
+    }
+
+    /// <summary>The browser's PUT with real bytes (image tests).</summary>
+    public void Put(Uri uploadUrl, byte[] bytes)
+    {
+        lock (_blobs)
+        {
+            var path = uploadUrl.AbsolutePath.TrimStart('/');
+            _blobs[path] = bytes.Length;
+            _bytes[path] = bytes;
+        }
+    }
+
+    /// <summary>Bytes stored at a path, or null.</summary>
+    public byte[]? Bytes(string path)
+    {
+        lock (_blobs)
+        {
+            return _bytes.GetValueOrDefault(path);
         }
     }
 

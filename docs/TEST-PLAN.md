@@ -187,3 +187,4 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - Duration parsing: "1h 30m", "90m", "1.5", "0", "abc", "25h".
 - Timesheet week navigation and Monday start; entries from other orgs never shown.
 - Screens: health card, dashboard tabs (My team, My reports), burn-up, blockers by age, Fields tab, ticket Fields section, Create ticket fields, board field filter, time log, Timesheet — desktop + 390 px, light + dark.
+- Thumbnails (week-5 follow-up): covered weekly: 2000×1000 PNG → 480×240 WebP served for `?thumb=true`; a `.png` that isn't an image uploads and falls back to the original (`ThumbnailTests`). Deferred: JPEG with EXIF 6 comes out upright; 40 MP + 1 pixel skipped; animated GIF → first frame; two confirms at once (one resize at a time); delete / trash purge / project delete removes the `.thumb` blob; old files without a thumbnail fall back; real Azure blob read/write from the Linux container (checked against Azurite locally).

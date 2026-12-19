@@ -51,7 +51,7 @@ export function uploadError(e: unknown): string {
         @for (a of files(); track a.file.id) {
           <li>
             @if (a.file.image) {
-              <img class="thumb" [src]="url(a.file)" alt="" loading="lazy" />
+              <img class="thumb" [src]="api.contentUrl(projectId(), a.file.id, false, true)" alt="" loading="lazy" />
             } @else {
               <span class="thumb"><app-icon name="file" /></span>
             }
@@ -128,7 +128,7 @@ export class Attachments {
   readonly changed = output<void>();
 
   /** Drive API client. */
-  private readonly api = inject(DriveApi);
+  protected readonly api = inject(DriveApi);
   /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
   /** Uploads in progress. */

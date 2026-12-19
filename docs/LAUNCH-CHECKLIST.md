@@ -97,5 +97,6 @@ Checks after a deploy that touches files (`BETA-UPDATE-DEPLOY.md` Step 6):
 - [ ] A 2 MB image on a ticket shows on the ticket and in Drive → Assets with "Used in"; download works.
 - [ ] Over 25 MB and a blocked type are rejected.
 - [ ] Org B gets 404 for an org A file link.
+- [x] 19 Dec: headers, CSP host, health and unauthenticated file calls checked on the live URL (`BETA-CHECKS-REPORT.md`); signed-in checks wait for a test-account sign-in.
 - [ ] Phone camera upload (Android, iPhone): owner.
 - [ ] No 503 from Files in the Container App logs; storage cost $0.00: owner.

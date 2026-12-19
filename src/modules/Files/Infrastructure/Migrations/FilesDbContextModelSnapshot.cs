@@ -52,6 +52,10 @@ namespace Files.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("folder_id");
 
+                    b.Property<bool>("HasThumb")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_thumb");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
