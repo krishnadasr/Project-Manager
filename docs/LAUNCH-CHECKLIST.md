@@ -46,10 +46,12 @@ One Azure Container App serves the SPA (from `wwwroot`) **and** the API on one o
 4. **Container Apps secrets** (no Key Vault needed for the beta), referenced as env vars:
    - `ConnectionStrings__Db`
    - `Beta__SignupCodes`
+   - `Storage__ConnectionString` (week 4): connection string of the Storage account below. The app creates the `files` container and the CORS rule for `App__BaseUrl` at start-up.
    - `DataProtection__CertificatePfx`: a self-signed certificate as base64 PFX; it encrypts the signing-key ring stored in PostgreSQL (replaces week-2 DECISIONS #37). `DataProtection__CertificatePassword` if the PFX has one. Keep a copy of the PFX offline: losing it signs everyone out and breaks emailed links.
 5. **Plain env vars**: `ASPNETCORE_ENVIRONMENT=Production`, `Database__MigrateOnStartup=true`, `Outbox__RunInApi=true`, `App__BaseUrl=https://<app>.azurecontainerapps.io`.
 6. **Repo settings**: secret `AZURE_CREDENTIALS`; variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED=true`. Then a merge to `main` builds, pushes and deploys.
 7. **Seed**: none. The first users arrive by beta code.
+8. **Storage account** (week 4, Drive and attachments): StorageV2, Standard LRS, hot tier, same region; public blob access **off** (the app hands out 5-minute SAS links). Its connection string goes in the `Storage__ConnectionString` secret. Pay-as-you-go, a few cents a month at beta size.
 
 Known trade-offs of min 0 replicas: the first request after idle waits for a cold start (ReadyToRun shortens it); while scaled to zero the outbox does not run, so emails and notifications queued by the last request go out when the app next wakes. See week-3 DECISIONS.
 
@@ -65,10 +67,11 @@ Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no i
 - [ ] Run E2E against the preview: `E2E_BASE_URL=<app url> npm run e2e` (needs a test inbox instead of `E2E_MAIL_DIR`, or one manual pass).
 - [ ] Lighthouse on Sign in, My Day, Board, Dashboard on the real URL (mobile).
 - [ ] Two real devices: iPhone Safari, Android Chrome (390 px screens, bell updates live).
+- [ ] Attach an image to a ticket and a PDF in the Drive; both open and download; no CSP errors (week 4).
 
 ## 3. Owner actions (blocking go-live)
 1. **Email provider (blocker).** An SMTP sender is built in (`SmtpEmailSender`, on when `Email__Smtp__Host` is set); pick a provider and set its settings, see `docs/DEPLOY-AZURE.md` 5.12. Without it, emails only go to the log.
-2. **Azure resources and secrets** (updated week 3, $0 shape): PostgreSQL B1MS, one Container App (min 0 / max 1), Log Analytics capped at 0.1 GB/day, Container Apps secrets as in §2, a GHCR read token. Add repo secret `AZURE_CREDENTIALS` and variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED`.
+2. **Azure resources and secrets** (updated week 4, $0 shape): a Storage account and the `Storage__ConnectionString` secret (§2 step 8), PostgreSQL B1MS, one Container App (min 0 / max 1), Log Analytics capped at 0.1 GB/day, Container Apps secrets as in §2, a GHCR read token. Add repo secret `AZURE_CREDENTIALS` and variables `RESOURCE_GROUP`, `APP_NAME`, `DEPLOY_ENABLED`.
 3. **Approve or decline new packages:** Application Insights (`Azure.Monitor.OpenTelemetry.AspNetCore`), Azure SignalR (`Microsoft.Azure.SignalR`, only needed for more than one API replica), Key Vault key wrapping for signing keys. None are added yet (stack rule 2).
 4. **Beta codes**: choose 2–3 codes and put them in `Beta__SignupCodes`.
 5. **Review user-facing text** marked `reviewed: false` in `docs/week-2/DECISIONS.md` (#16, #22, #28, #34, #36).
