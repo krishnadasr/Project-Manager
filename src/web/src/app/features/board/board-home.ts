@@ -31,7 +31,7 @@ export class BoardHome {
   private readonly page: string = inject(ActivatedRoute).snapshot.data['page'] ?? '';
   /** Page title for the empty state. */
   protected readonly title =
-    this.page === 'backlog' ? 'Backlog and sprints' : this.page === 'drive' ? 'Drive' : this.page === 'milestones' ? 'Milestones and releases' : 'Board';
+    this.page === 'backlog' ? 'Backlog and sprints' : this.page === 'drive' ? 'Drive' : this.page === 'milestones' ? 'Milestones and releases' : this.page === 'qa' ? 'QA' : this.page === 'standup' ? 'Standup' : 'Board';
   /** One line on what the page is for. */
   protected readonly blurb =
     this.page === 'backlog'
@@ -40,7 +40,11 @@ export class BoardHome {
         ? 'The Drive holds a project’s files.'
         : this.page === 'milestones'
           ? 'Milestones and releases group a project’s tickets toward a date.'
-          : 'A board shows a project’s tickets by status.';
+          : this.page === 'qa'
+            ? 'QA holds a project’s test cases and runs.'
+            : this.page === 'standup'
+              ? 'Standup shows a project’s daily updates.'
+              : 'A board shows a project’s tickets by status.';
 
   /** Opens the last-used project's board, else the first; shows the empty state if none. */
   constructor() {

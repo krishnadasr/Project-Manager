@@ -29,9 +29,10 @@ public sealed record PersonRequest(Guid? UserId, string? Email, ProjectRole Role
 /// <param name="Estimates">Points or hours.</param>
 /// <param name="Visibility">Who can see the project.</param>
 /// <param name="TimeZone">IANA time zone; null keeps the current one.</param>
+/// <param name="EscalateAfterDays">Working days blocked before escalation (1 to 30); null keeps the current value.</param>
 public sealed record ProjectDetails(
     string Name, string Key, string? Description, Guid? LeadUserId, DateOnly? StartDate, DateOnly? TargetEnd,
-    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, string? TimeZone = null);
+    int SprintLengthWeeks, Estimates Estimates, Visibility Visibility, string? TimeZone = null, int? EscalateAfterDays = null);
 
 /// <summary>Create project form.</summary>
 /// <param name="Template">Starting template.</param>
@@ -294,6 +295,7 @@ public static class ProjectEndpoints
             PointValues = PointScales.Values(p.PointScale),
             p.Visibility,
             p.TimeZone,
+            p.EscalateAfterDays,
             p.ArchivedAt,
             CanDeleteAt = p.ArchivedAt?.Add(Project.DeleteAfter),
             Starred = await db.Stars.AnyAsync(s => s.ProjectId == projectId && s.UserId == userId, ct),
@@ -329,6 +331,11 @@ public static class ProjectEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["timeZone"] = ["Pick a time zone from the list."] });
         }
 
+        if (req.EscalateAfterDays is < 1 or > 30)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["escalateAfterDays"] = ["Pick 1 to 30 working days."] });
+        }
+
         if (req.LeadUserId is { } lead && await orgs.GetMemberAsync(lead, ct) is null)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["leadUserId"] = ["Pick a lead from your organization."] });
@@ -360,6 +367,7 @@ public static class ProjectEndpoints
         p.Estimates = req.Estimates;
         p.Visibility = req.Visibility;
         p.TimeZone = req.TimeZone ?? p.TimeZone;
+        p.EscalateAfterDays = req.EscalateAfterDays ?? p.EscalateAfterDays;
         try
         {
             await db.SaveChangesAsync(ct);

@@ -16,6 +16,7 @@ internal sealed class TicketsPersonalData(TicketsDbContext db) : IPersonalData
             .Select(e => new { e.TicketId, e.Day, e.Minutes, e.Note, e.CreatedAt }).ToListAsync(ct),
         todos = await db.Todos.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => new { x.Title, x.DueDate, x.DoneAt, x.CreatedAt }).ToListAsync(ct),
         watching = await db.Watchers.IgnoreQueryFilters().Where(w => w.UserId == userId).Select(w => new { w.TicketId, w.Reviewer }).ToListAsync(ct),
+        standups = await db.Standups.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => new { x.Day, x.Done, x.Next, x.Blockers, x.PostedAt }).ToListAsync(ct),
     };
 
     public async Task EraseAsync(Guid userId, CancellationToken ct)
@@ -26,5 +27,7 @@ internal sealed class TicketsPersonalData(TicketsDbContext db) : IPersonalData
         await db.Todos.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.MyDayPlans.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Watchers.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Standups.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.TestResults.IgnoreQueryFilters().Where(x => x.ByUserId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ByName, PersonalData.DeletedName), ct);
     }
 }

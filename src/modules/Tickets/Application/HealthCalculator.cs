@@ -73,14 +73,15 @@ public sealed class HealthCalculator(TicketsDbContext db, IProjectsApi projects)
             added = inSprint.Where(t => t.CreatedAt > since || movedIn.Contains(t.Id)).Sum(t => Work(t.Points, t.Hours));
         }
 
-        // Verified = moved into Done; reopened = moved out of Done; both inside the window.
+        // Verified = moved into Done from an open status (Verified → Done counts once); reopened = moved into Reopened or out of Done (FR-14.4).
         var from = now.AddDays(-HealthConfig.ReopenWindowDays);
         var moves = (await db.Activity
                 .Where(a => a.At >= from && a.Kind == "Changed" && db.Tickets.Any(t => t.Id == a.TicketId && t.ProjectId == projectId))
                 .Select(a => a.Changes).ToListAsync(ct))
             .SelectMany(c => c).Where(c => c.Field == "Status").ToList();
-        var verified = moves.Count(c => c.To is not null && doneNames.Contains(c.To));
-        var reopened = moves.Count(c => c.From is not null && doneNames.Contains(c.From) && (c.To is null || !doneNames.Contains(c.To)));
+        bool IsDone(string? name) => name is not null && doneNames.Contains(name);
+        var verified = moves.Count(c => IsDone(c.To) && !IsDone(c.From));
+        var reopened = moves.Count(c => (IsDone(c.From) && !IsDone(c.To)) || (c.To is not null && QaStates.IsReopened(c.To)));
 
         var blockedLong = open.Count(t => t.BlockedAt is { } at && now - at > HealthConfig.BlockedLongerThan);
         return new HealthInput(sprint is not null, open.Count, committed, ideal, actual, blockedLong, verified, reopened, added);

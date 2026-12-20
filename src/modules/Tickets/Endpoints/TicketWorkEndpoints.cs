@@ -163,7 +163,7 @@ public static class TicketWorkEndpoints
 
         if (type == LinkType.Duplicates && req.CloseDuplicate)
         {
-            var done = (await projects.GetStatusesAsync(t.ProjectId, ct)).FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done);
+            var done = QaStates.Done(await projects.GetStatusesAsync(t.ProjectId, ct));
             if (done is null)
             {
                 return Results.Problem(statusCode: 409, title: "Linked, but this workflow has no Done status to close it.");

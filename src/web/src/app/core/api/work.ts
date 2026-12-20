@@ -58,6 +58,8 @@ export interface MyDay {
 
 export interface Pulse {
   blocked: number;
+  /** Blockers at escalation level 2 (FR-7.2). */
+  escalated?: number;
   overdue: number;
   dueToday: number;
 }

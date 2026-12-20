@@ -79,6 +79,8 @@ export interface Project {
   visibility: Visibility;
   /** IANA time zone where the project's day starts (burndown, dated folders). */
   timeZone: string;
+  /** FR-7.2: blocked this many working days → level 1 (2× → level 2). */
+  escalateAfterDays: number;
   archivedAt: string | null;
   canDeleteAt: string | null;
   starred: boolean;

@@ -84,6 +84,14 @@
   border-radius: var(--radius-pill);
   color: var(--block);
   white-space: nowrap;
+  &.esc {
+    border-style: solid;
+    font-weight: 600;
+  }
+  &.l2 {
+    background: var(--block);
+    color: var(--on-block);
+  }
 }
 .title-btn {
   all: unset;

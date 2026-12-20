@@ -31,6 +31,9 @@ public static class TicketsModule
         services.AddOutboxHandler<SprintChanged, HealthRecorder>();
         services.AddOutboxHandler<StatusDeleted, MoveTicketsOffDeletedStatus>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectTickets>();
+        services.AddOptions<ReadinessThresholds>().BindConfiguration("Qa:Readiness");
+        services.AddSingleton<IHourlyJob, EscalationJob>();
+        services.AddSingleton<IHourlyJob, DueReminderJob>();
         return services;
     }
 }
@@ -78,7 +81,7 @@ internal sealed class MoveTicketsOffDeletedStatus(TicketsDbContext db) : IOutbox
 
 internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler<ProjectDeleted>
 {
-    /// <summary>Deletes a deleted project's sprints, milestones, tickets (with links, checklists, watchers, old keys), activity and number counter.</summary>
+    /// <summary>Deletes a deleted project's sprints, milestones, QA cases and runs, tickets (with links, checklists, watchers, old keys), activity and number counter.</summary>
     /// <param name="message">The event payload.</param>
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
@@ -95,6 +98,12 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.KeyAliases.Where(a => a.ProjectId == message.ProjectId || ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
         await db.MyDayPlans.Where(p => ids.Contains(p.ItemId)).ExecuteDeleteAsync(ct);
         await db.Milestones.Where(m => m.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        var runIds = db.TestRuns.Where(r => r.ProjectId == message.ProjectId).Select(r => r.Id);
+        await db.TestResults.Where(r => runIds.Contains(r.RunId)).ExecuteDeleteAsync(ct);
+        await db.TestRuns.Where(r => r.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.TestCases.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.TestSuites.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.Reminders.Where(r => ids.Contains(r.TicketId)).ExecuteDeleteAsync(ct);
         await db.TimeEntries.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Timers.Where(x => x.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);

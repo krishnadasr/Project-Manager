@@ -10,7 +10,8 @@ namespace Projects.Application;
 /// <summary>A joined project member.</summary>
 /// <param name="UserId">The user's id.</param>
 /// <param name="Name">Display name.</param>
-public sealed record PersonInfo(Guid UserId, string Name);
+/// <param name="Role">Project role (escalations and standups go to Team Leads and PMs).</param>
+public sealed record PersonInfo(Guid UserId, string Name, ProjectRole Role);
 
 /// <summary>A workflow status.</summary>
 /// <param name="Id">Status id.</param>
@@ -39,9 +40,10 @@ public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRol
 /// <param name="Estimates">Points, hours or both.</param>
 /// <param name="PointScale">Allowed point values.</param>
 /// <param name="TimeZone">IANA time zone where the project's day starts.</param>
+/// <param name="EscalateAfterDays">Blocked tickets escalate after this many working days (FR-7.2).</param>
 public sealed record SprintRules(
     int LengthDays, DayOfWeek StartDay, IReadOnlyList<DayOfWeek> WorkingDays, IReadOnlyList<DateOnly> Holidays,
-    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone)
+    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone, int EscalateAfterDays = 2)
 {
     /// <summary>Today in the project's time zone.</summary>
     public DateOnly Today => Project.TodayIn(TimeZone);
@@ -82,6 +84,11 @@ public interface IProjectsApi
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<SprintRules> GetSprintRulesAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>The project's key (for ticket keys in background jobs), or null.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<string?> GetKeyAsync(Guid projectId, CancellationToken ct = default);
 
     /// <summary>Live custom fields in order (deleted ones are hidden).</summary>
     /// <param name="projectId">The project.</param>
@@ -137,7 +144,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     /// <param name="ct">Cancels the request.</param>
     public async Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default) =>
         await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).OrderBy(m => m.Name)
-            .Select(m => new PersonInfo(m.UserId!.Value, m.Name)).ToListAsync(ct);
+            .Select(m => new PersonInfo(m.UserId!.Value, m.Name, m.Role)).ToListAsync(ct);
 
     /// <summary>Every live project the current user can see, with their permissions and statuses.</summary>
     /// <param name="ct">Cancels the request.</param>
@@ -168,8 +175,14 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     {
         var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
-            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone);
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays);
     }
+
+    /// <summary>The project's key, or null.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public Task<string?> GetKeyAsync(Guid projectId, CancellationToken ct = default) =>
+        db.Projects.Where(p => p.Id == projectId).Select(p => p.Key).FirstOrDefaultAsync(ct);
 
     /// <summary>Live custom fields in order.</summary>
     /// <param name="projectId">The project.</param>

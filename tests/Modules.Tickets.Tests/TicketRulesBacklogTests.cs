@@ -81,7 +81,7 @@ public sealed class TicketRulesBacklogTests(TestApp app) : IClassFixture<TestApp
         Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync($"/api/tickets/{ticket}/qa", new { result = "Pass" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await pm.PostAsJsonAsync($"/api/tickets/{ticket}/qa", new { result = "Fail", note = "Crashes on save" })).StatusCode);
         var after = await pm.GetFromJsonAsync<JsonElement>("/api/tickets/QA-1");
-        Assert.Equal("In progress", after.GetProperty("statuses").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == after.GetProperty("statusId").GetGuid()).GetProperty("name").GetString());
+        Assert.Equal("Reopened", after.GetProperty("statuses").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == after.GetProperty("statusId").GetGuid()).GetProperty("name").GetString());
     }
 
     [Fact]

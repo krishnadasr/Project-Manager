@@ -41,7 +41,7 @@ public sealed class BlockersTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [Fact]
-    public async Task Qa_fail_needs_a_note_and_returns_to_in_progress()
+    public async Task Qa_fail_needs_a_note_and_moves_to_Reopened()
     {
         var pm = await app.SignUpAsync("Quinn Pm", "quinn@block.dev", "QA Co");
         var projectId = await TestApp.CreateProjectAsync(pm, "Web", "WEB");
@@ -64,7 +64,7 @@ public sealed class BlockersTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.NoContent, (await tester.PostAsJsonAsync($"/api/tickets/{id}/qa", new { result = "Fail", note = "Filter resets on back" })).StatusCode);
 
         var t = await pm.GetFromJsonAsync<JsonElement>("/api/tickets/WEB-1");
-        Assert.Equal(statuses["In progress"], t.GetProperty("statusId").GetGuid());
+        Assert.Equal(statuses["Reopened"], t.GetProperty("statusId").GetGuid()); // week 9 (FR-14.4): Fail → Reopened
         await app.DrainOutboxAsync();
         var activity = await pm.GetFromJsonAsync<JsonElement[]>($"/api/tickets/{id}/activity");
         Assert.Contains(activity![0].GetProperty("changes").EnumerateArray(), c => c.GetProperty("to").GetString() == "Failed: Filter resets on back");

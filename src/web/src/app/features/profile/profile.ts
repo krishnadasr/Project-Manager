@@ -3,13 +3,14 @@ import { AuthService } from '../../core/auth/auth.service';
 import { GLASS_PRESETS, GlassKind, GlassService } from '../../core/glass/glass.service';
 import { Theme, ThemeService } from '../../core/theme/theme.service';
 import { Button } from '../../shared/ui/button';
+import { NotificationPrefsCard } from '../notifications/notification-prefs';
 import { YourData } from './your-data';
 
 /** Profile > Appearance (FR-18.1, FR-18.2 personal override) and Your data (export, delete). Other profile sections come later. */
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, YourData],
+  imports: [Button, NotificationPrefsCard, YourData],
   styles: `
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .sec { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -60,8 +61,10 @@ import { YourData } from './your-data';
       <section class="box sec" aria-labelledby="me">
         <h2 id="me">Profile</h2>
         <div><b>{{ auth.me()?.name }}</b><div class="mut small">{{ auth.me()?.email }}</div></div>
-        <div class="later">Name, time zone, weekly capacity, skills, notification choices and security (password, 2FA) come in January.</div>
+        <div class="later">Name, weekly capacity, skills and security (password, 2FA) come in January.</div>
       </section>
+
+      <app-notification-prefs id="notifications" class="box" style="grid-column:1 / -1" role="region" aria-labelledby="notif" />
 
       <app-your-data aria-labelledby="data" role="region" />
     </div>

@@ -20,9 +20,10 @@ namespace Tickets.Application;
 /// <param name="Points">Story points.</param>
 /// <param name="BlockedReason">Why it is blocked.</param>
 /// <param name="BlockedAt">When it was blocked.</param>
+/// <param name="EscalationLevel">FR-7.2: 0, 1 or 2 (2 shows red on the Pulse strip and in Portfolio blockers).</param>
 public sealed record WorkItem(
     Guid Id, string Key, string Title, TicketType Type, Guid ProjectId, string ProjectName, string Status, Priority Priority,
-    DateOnly? DueDate, decimal? Points, string? BlockedReason, DateTimeOffset? BlockedAt);
+    DateOnly? DueDate, decimal? Points, string? BlockedReason, DateTimeOffset? BlockedAt, int EscalationLevel = 0);
 
 /// <summary>My Day (FR-7): each of my open tickets appears once, in the first section that fits. Ready for QA lists the projects where I test.</summary>
 /// <param name="Blocked">Blocked tickets.</param>
@@ -40,7 +41,8 @@ public sealed record MyDay(
 /// <param name="Blocked">Blocked tickets.</param>
 /// <param name="Overdue">Tickets past their due date.</param>
 /// <param name="DueToday">Tickets due today.</param>
-public sealed record Pulse(int Blocked, int Overdue, int DueToday);
+/// <param name="Escalated">Blocked tickets escalated to level 2 (shown red).</param>
+public sealed record Pulse(int Blocked, int Overdue, int DueToday, int Escalated = 0);
 
 /// <summary>Cross-project reads for the signed-in user. Only projects they can see; the org filter applies underneath.</summary>
 public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, ICurrentUser me, IUnreadMentions mentions)
@@ -128,7 +130,8 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
         return new Pulse(
             await open.CountAsync(t => t.BlockedReason != null, ct),
             await open.CountAsync(t => t.DueDate < today, ct),
-            await open.CountAsync(t => t.DueDate == today, ct));
+            await open.CountAsync(t => t.DueDate == today, ct),
+            await open.CountAsync(t => t.BlockedReason != null && t.EscalationLevel >= 2, ct));
     }
 
     /// <summary>Loads the projects the user can see (optionally just one).</summary>
@@ -180,14 +183,14 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
         /// <param name="t">The ticket.</param>
         public WorkItem Item(Ticket t) =>
             new(t.Id, $"{_projects[t.ProjectId].Key}-{t.Number}", t.Title, t.Type, t.ProjectId, ProjectName(t.ProjectId), StatusName(t.StatusId),
-                t.Priority, t.DueDate, t.Points, t.BlockedReason, t.BlockedAt);
+                t.Priority, t.DueDate, t.Points, t.BlockedReason, t.BlockedAt, t.EscalationLevel);
 
         /// <summary>A ticket as a My Day item.</summary>
         /// <param name="kind">Ticket, Review or Qa.</param>
         /// <param name="t">The ticket.</param>
         public MyDayItem DayItem(string kind, Ticket t) =>
             new(kind, t.Id, t.Id, $"{_projects[t.ProjectId].Key}-{t.Number}", t.Title, ProjectName(t.ProjectId), StatusName(t.StatusId), t.Priority, t.DueDate, t.Points,
-                t.BlockedReason, t.BlockedAt, null, _projects[t.ProjectId].Statuses.FirstOrDefault(s => s.Category == StatusCategory.Done)?.Id);
+                t.BlockedReason, t.BlockedAt, null, QaStates.Done(_projects[t.ProjectId].Statuses)?.Id);
 
         /// <summary>Many tickets to list items.</summary>
         /// <param name="tickets">The tickets.</param>

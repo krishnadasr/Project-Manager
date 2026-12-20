@@ -18,6 +18,8 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     /// <summary>Notifications table.</summary>
     public DbSet<Notification> Notifications => Set<Notification>();
+    /// <summary>Per-user notification settings (FR-10.1).</summary>
+    public DbSet<NotificationSettings> Settings => Set<NotificationSettings>();
 
     /// <summary>Tells every API instance (LISTEN) to ping this user's open tabs over SignalR. Sent on commit.</summary>
     /// <param name="userId">The user.</param>
@@ -27,9 +29,19 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
 
     /// <summary>Maps notifications (one per event per user).</summary>
     /// <param name="modelBuilder">EF model builder.</param>
-    protected override void ConfigureModule(ModelBuilder modelBuilder) =>
+    protected override void ConfigureModule(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<NotificationSettings>(e =>
+        {
+            e.ToTable("settings");
+            e.HasKey(x => new { x.OrgId, x.UserId });
+            e.Property(x => x.TimeZone).HasMaxLength(64);
+        });
         modelBuilder.Entity<Notification>(e =>
         {
+            e.Property(x => x.Path).HasMaxLength(200);
+            e.HasIndex(x => new { x.UserId, x.TicketId, x.CreatedAt });
+            e.HasIndex(x => x.DigestPending).HasFilter("digest_pending");
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.TicketKey).HasMaxLength(30);
             e.Property(x => x.TicketTitle).HasMaxLength(200);
@@ -38,4 +50,5 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             e.HasIndex(x => new { x.SourceId, x.UserId }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
         });
+    }
 }

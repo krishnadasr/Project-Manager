@@ -65,7 +65,7 @@ public static class TicketEndpoints
     /// <param name="projects">Projects module API.</param>
     /// <param name="me">The signed-in user.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Create(
+    internal static async Task<IResult> Create(
         Guid projectId, CreateTicketRequest req, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
         var access = http.ProjectAccess();
@@ -178,7 +178,7 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.Fields })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.EscalationLevel, t.Fields })
             .ToListAsync(ct);
         // Checklist progress for board cards (FR-4.4).
         var ids = rows.Select(t => t.Id).ToList();
@@ -187,7 +187,7 @@ public static class TicketEndpoints
         return Results.Ok(rows.Select(t => new
         {
             t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
-            t.BlockedReason, t.BlockedAt, Fields = CustomValues.Read(t.Fields),
+            t.BlockedReason, t.BlockedAt, t.EscalationLevel, Fields = CustomValues.Read(t.Fields),
             Checklist = checklists.TryGetValue(t.Id, out var c) ? new { c.Done, c.Total } : null,
         }));
     }
@@ -250,6 +250,7 @@ public static class TicketEndpoints
             CustomFields = (await projects.GetCustomFieldsAsync(projectId, ct)).Where(f => Projects.Domain.CustomFieldRules.Applies(f.AppliesTo, t.Type.ToString())),
             t.BlockedReason,
             t.BlockedAt,
+            t.EscalationLevel,
             BlockedBy = blocker is null || blockerProject is null ? null : new { blocker.Id, Key = $"{blockerProject.Key}-{blocker.Number}", blocker.Title },
             t.ReporterUserId,
             t.CreatedAt,
@@ -357,6 +358,14 @@ public static class TicketEndpoints
                 t.StatusId = statusId;
             }
 
+            // FR-14.4: a Reopened ticket goes back to In progress when someone picks it up (gets assigned), unless this request moves it itself.
+            if (!body.ContainsKey("statusId") && Read<Guid?>("assigneeUserId") is { } picker && picker != t.AssigneeUserId
+                && statuses.FirstOrDefault(s => s.Id == t.StatusId) is { } reopened && QaStates.IsReopened(reopened.Name) && QaStates.BackToWork(statuses) is { } work)
+            {
+                Track("Status", reopened.Name, work.Name);
+                t.StatusId = work.Id;
+            }
+
             // Board order. Reordering is a move, so it needs the same rights as a status change (not logged in activity).
             if (body.ContainsKey("rank"))
             {
@@ -447,6 +456,11 @@ public static class TicketEndpoints
                 }
 
                 Track("Blocked", t.BlockedReason, reason);
+                if ((reason is null) != (t.BlockedReason is null))
+                {
+                    t.EscalationLevel = 0; // unblocking clears the escalation; re-blocking starts a new clock
+                }
+
                 if (reason is not null && t.BlockedReason is null)
                 {
                     t.BlockedAt = DateTimeOffset.UtcNow;
@@ -601,6 +615,10 @@ public static class TicketEndpoints
         {
             t.UpdatedAt = DateTimeOffset.UtcNow;
             db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt, changes));
+            if (changes.LastOrDefault(c => c.Field == "Status") is { } moved)
+            {
+                await StatusChangedAsync(t, access.Key, changes.First(c => c.Field == "Status").From ?? "", moved.To ?? "", db, me, ct);
+            }
         }
 
         if (changes.Count > 0 || saveQuietly)
@@ -609,6 +627,25 @@ public static class TicketEndpoints
         }
 
         return Results.NoContent();
+    }
+
+    /// <summary>Queues FR-10.2 "status changed on a watched ticket" for watchers and the assignee (not the actor); one per person.</summary>
+    /// <param name="t">The ticket.</param>
+    /// <param name="projectKey">Its project key.</param>
+    /// <param name="from">Old status name.</param>
+    /// <param name="to">New status name.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    internal static async Task StatusChangedAsync(Ticket t, string projectKey, string from, string to, TicketsDbContext db, ICurrentUser me, CancellationToken ct)
+    {
+        var id = t.Id;
+        var people = await db.Watchers.Where(w => w.TicketId == id).Select(w => w.UserId).ToListAsync(ct);
+        var recipients = people.Append(t.AssigneeUserId ?? Guid.Empty).Where(u => u != Guid.Empty && u != me.UserId).Distinct().ToList();
+        if (recipients.Count > 0)
+        {
+            db.Outbox.Add(new TicketStatusChanged(t.Id, $"{projectKey}-{t.Number}", t.Title, from, to, recipients, me.Name, DateTimeOffset.UtcNow));
+        }
     }
 
     /// <summary>GET /api/tickets/{id}/activity: the newest 200 history entries.</summary>
@@ -679,7 +716,7 @@ public static class TicketEndpoints
     /// <param name="Note">Why it failed.</param>
     public sealed record QaRequest(string? Result, string? Note);
 
-    /// <summary>FR-7 QA states: a ticket in Ready for QA passes (→ first Done status) or fails (→ In progress, note required).</summary>
+    /// <summary>FR-7 / FR-14.4 QA states: a ticket in Ready for QA or In QA passes (→ Verified, else first Done status) or fails (→ Reopened, else In progress; note required).</summary>
     /// <param name="id">The ticket.</param>
     /// <param name="req">Result ("pass" or "fail") and the fail note.</param>
     /// <param name="db">The module database.</param>
@@ -720,12 +757,14 @@ public static class TicketEndpoints
 
         var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
         var current = statuses.FirstOrDefault(s => s.Id == t.StatusId);
-        if (current is null || !QaStates.IsReadyForQa(current.Name))
+        if (current is null || !(QaStates.IsReadyForQa(current.Name) || QaStates.IsInQa(current.Name)))
         {
-            return Results.Problem(statusCode: 409, title: "Only tickets in Ready for QA can pass or fail.");
+            return Results.Problem(statusCode: 409, title: "Only tickets in Ready for QA or In QA can pass or fail.");
         }
 
-        var target = pass ? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done) : QaStates.BackToWork(statuses);
+        var target = pass
+            ? statuses.FirstOrDefault(s => QaStates.IsVerified(s.Name)) ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done)
+            : statuses.FirstOrDefault(s => QaStates.IsReopened(s.Name)) ?? QaStates.BackToWork(statuses);
         if (target is null)
         {
             return Results.Problem(statusCode: 409, title: pass ? "This workflow has no Done status." : "This workflow has no In progress status.");
@@ -735,6 +774,12 @@ public static class TicketEndpoints
         t.UpdatedAt = DateTimeOffset.UtcNow;
         db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt,
             [new FieldChange("Status", current.Name, target.Name), new FieldChange("QA", null, pass ? "Passed" : $"Failed: {note}")]));
+        await StatusChangedAsync(t, access.Key, current.Name, target.Name, db, me, ct);
+        if (!pass && t.AssigneeUserId is { } assignee && assignee != me.UserId)
+        {
+            db.Outbox.Add(new QaFailed(t.Id, $"{access.Key}-{t.Number}", t.Title, assignee, note!, me.Name, t.UpdatedAt));
+        }
+
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }

@@ -152,7 +152,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             Content = method is "GET" or "DELETE" ? null : JsonContent.Create(new { }),
         });
 
-    /// <summary>One org with one of everything: project, ticket, sprint, field, folder, file attached to the ticket, comment, time entry, invite, milestone, checklist item, link, to-do.</summary>
+    /// <summary>One org with one of everything: project, ticket, sprint, field, folder, file attached to the ticket, comment, time entry, invite, milestone, checklist item, link, to-do, QA suite, case, run and result.</summary>
     private async Task<(HttpClient Owner, Dictionary<string, string> Ids)> SeedAsync(string tag)
     {
         var owner = await app.SignUpAsync("Ann Walker", $"ann@{tag}.dev", $"Org {tag}");
@@ -178,6 +178,10 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync($"/api/tickets/{ticketId}/links", new { type = "Relates", key = "WK-2" })).StatusCode);
         var link = (await owner.GetFromJsonAsync<JsonElement>("/api/tickets/WK-1")).GetProperty("links")[0];
         var todo = await Json(await owner.PostAsJsonAsync("/api/todos", new { title = "Private walk" }));
+        var suite = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/qa/suites", new { name = "Walk suite" }));
+        var testCase = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/qa/cases", new { title = "Walk case", suiteId = suite.GetProperty("id").GetGuid() }));
+        var run = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/qa/runs", new { name = "Walk run" }));
+        var result = (await owner.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/qa/runs/{run.GetProperty("id").GetGuid()}")).GetProperty("results")[0];
 
         return (owner, new Dictionary<string, string>
         {
@@ -197,6 +201,10 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             ["itemId"] = item.GetProperty("id").GetString()!,
             ["linkId"] = link.GetProperty("id").GetString()!,
             ["todoId"] = todo.GetProperty("id").GetString()!,
+            ["suiteId"] = suite.GetProperty("id").GetString()!,
+            ["caseId"] = testCase.GetProperty("id").GetString()!,
+            ["runId"] = run.GetProperty("id").GetString()!,
+            ["resultId"] = result.GetProperty("id").GetString()!,
         });
     }
 

@@ -207,7 +207,9 @@
               <div class="row">
                 <span class="mut small num grow">{{ t.key }}</span>
                 @if (t.blockedReason) {
-                  <span class="chip-blocked">Blocked {{ blockedDays(t) }}d</span>
+                  <span class="chip-blocked" [class.esc]="!!t.escalationLevel" [class.l2]="(t.escalationLevel ?? 0) > 1" [attr.title]="t.escalationLevel ? 'Escalated, level ' + t.escalationLevel : null"
+                    >Blocked {{ blockedDays(t) }}d{{ t.escalationLevel ? ' · L' + t.escalationLevel : '' }}</span
+                  >
                 }
                 @if (canMove(t)) {
                   <button type="button" class="wbtn" [cdkMenuTriggerFor]="moveMenu" [attr.aria-label]="'Move ' + t.key + ' to'"><app-icon name="dots" [size]="16" /></button>

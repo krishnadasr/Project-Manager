@@ -4,7 +4,7 @@ namespace Projects.Domain;
 
 public enum ProjectTemplate
 {
-    /// <summary>Scrum board: To do, In progress, In review, Ready for QA, Done.</summary>
+    /// <summary>Scrum board: To do, Reopened, In progress, In review, Ready for QA, In QA, Verified, Done.</summary>
     Scrum,
     /// <summary>Continuous flow board, same statuses as Scrum.</summary>
     Kanban,
@@ -106,6 +106,8 @@ public sealed class Project : IOrgScoped
     public CarryOverRule CarryOver { get; set; }
     /// <summary>Allowed story-point values.</summary>
     public PointScale PointScale { get; set; }
+    /// <summary>FR-7.2: a blocked ticket escalates after this many working days (level 2 at twice that).</summary>
+    public int EscalateAfterDays { get; set; } = 2;
     /// <summary>IANA time zone where the project's day starts (burndown days, dated Drive folders).</summary>
     public string TimeZone { get; set; } = DefaultTimeZone;
 
@@ -188,8 +190,8 @@ public sealed class WorkflowStatus : IOrgScoped
         ProjectTemplate.Generic => [("To do", StatusCategory.ToDo), ("In progress", StatusCategory.InProgress), ("Done", StatusCategory.Done)],
         _ =>
         [
-            ("To do", StatusCategory.ToDo), ("In progress", StatusCategory.InProgress), ("In review", StatusCategory.InProgress),
-            ("Ready for QA", StatusCategory.InProgress), ("Done", StatusCategory.Done),
+            ("To do", StatusCategory.ToDo), ("Reopened", StatusCategory.ToDo), ("In progress", StatusCategory.InProgress), ("In review", StatusCategory.InProgress),
+            ("Ready for QA", StatusCategory.InProgress), ("In QA", StatusCategory.InProgress), ("Verified", StatusCategory.Done), ("Done", StatusCategory.Done),
         ],
     };
 }
