@@ -238,7 +238,7 @@ export class Milestones {
 @Component({
   selector: 'app-milestone-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Badge],
+  imports: [DatePipe, RouterLink, Badge, Button],
   styles: STYLES + `
     .t { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 80px 1fr auto; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
     .t:hover { background: var(--pri-soft); }
@@ -254,6 +254,8 @@ export class Milestones {
           <app-badge tone="pri">Release{{ d.milestone.versionTag ? ' ' + d.milestone.versionTag : '' }}</app-badge>
         }
         <app-badge [tone]="tone(d.milestone.status)">{{ d.milestone.status }}</app-badge>
+        <div class="grow"></div>
+        <a appButton [routerLink]="['/app/projects', id(), 'milestones', milestoneId(), 'readiness']">Release readiness</a>
       </div>
       <section class="box stack" style="padding:16px">
         <div class="mut small">{{ d.milestone.targetDate ? 'Target ' + (d.milestone.targetDate | date: 'd MMM yyyy') : 'No target date' }}</div>

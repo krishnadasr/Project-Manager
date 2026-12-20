@@ -187,8 +187,13 @@ interface StatusDraft {
                     </select>
                     <span class="mut small">Where a project day starts (burndown, dated folders)</span>
                   </label>
+                  <label class="label"
+                    >Escalate blockers after (working days)
+                    <input appField type="number" min="1" max="30" formControlName="escalateAfterDays" />
+                    <span class="mut small">Level 1 to Team Leads at this many days, level 2 to PMs at twice that</span>
+                  </label>
                 </div>
-                <div class="later" style="margin-top:12px">Icon and colour, blocker escalation and time-logging rules come later.</div>
+                <div class="later" style="margin-top:12px">Icon and colour and time-logging rules come later.</div>
               </section>
               @if (error()) {
                 <div class="alert" role="alert">{{ error() }}</div>
@@ -613,6 +618,7 @@ export class ProjectSettings {
     sprintLengthWeeks: [2],
     estimates: ['PointsAndHours' as Estimates],
     timeZone: [''],
+    escalateAfterDays: [2],
   });
 
   /** Every IANA time zone the browser knows. */
@@ -641,6 +647,7 @@ export class ProjectSettings {
       sprintLengthWeeks: p.sprintLengthWeeks,
       estimates: p.estimates,
       timeZone: p.timeZone,
+      escalateAfterDays: p.escalateAfterDays,
     });
     if (this.canEdit()) this.general.enable();
     else this.general.disable();
@@ -655,6 +662,7 @@ export class ProjectSettings {
           ...f,
           key: f.key.trim().toUpperCase(),
           sprintLengthWeeks: +f.sprintLengthWeeks,
+          escalateAfterDays: +f.escalateAfterDays,
           leadUserId: f.leadUserId || null,
           startDate: f.startDate || null,
           targetEnd: f.targetEnd || null,

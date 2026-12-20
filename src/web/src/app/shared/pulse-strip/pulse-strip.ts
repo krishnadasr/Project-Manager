@@ -18,13 +18,14 @@ const KEY = 'pm.pulse.collapsed';
     .title { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sand-ink); }
     .grow { flex-grow: 1; }
     .pill { flex: none; }
+    .pill.hot { color: var(--block); border-color: var(--block); font-weight: 600; }
   `,
   template: `
     <div class="strip glass" role="region" aria-label="Pulse">
       <b class="title">Pulse</b>
       @if (!collapsed()) {
         @for (p of items(); track p.label) {
-          <a routerLink="/app/dashboard" class="pill"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
+          <a routerLink="/app/dashboard" class="pill" [class.hot]="p.hot"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
         }
       }
       <div class="grow"></div>
@@ -50,9 +51,10 @@ export class PulseStrip {
     const p = this.pulse();
     return p
       ? [
-          { label: 'Blocked', count: p.blocked, tone: 'block' },
-          { label: 'Overdue', count: p.overdue, tone: 'late' },
-          { label: 'Due today', count: p.dueToday, tone: 'pri' },
+          { label: 'Blocked', count: p.blocked, tone: 'block', hot: false },
+          ...(p.escalated ? [{ label: 'Escalated', count: p.escalated, tone: 'block', hot: true }] : []),
+          { label: 'Overdue', count: p.overdue, tone: 'late', hot: false },
+          { label: 'Due today', count: p.dueToday, tone: 'pri', hot: false },
         ]
       : [];
   });

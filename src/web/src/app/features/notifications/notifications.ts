@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { AppNotification, NotificationFilter, NotificationsService } from '../../core/notifications/notifications.service';
+import { Router, RouterLink } from '@angular/router';
+import { AppNotification, NotificationFilter, NotificationsService, describeNotification } from '../../core/notifications/notifications.service';
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Button } from '../../shared/ui/button';
 
@@ -17,7 +17,7 @@ const FILTERS: { value: NotificationFilter; label: string }[] = [
 @Component({
   selector: 'app-notifications',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, Avatar, Button],
+  imports: [DatePipe, RouterLink, Avatar, Button],
   styles: `
     .item { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: start; padding: 12px 14px; border-top: 1px solid var(--line); cursor: pointer; }
     .item:first-child { border-top: 0; }
@@ -62,7 +62,7 @@ const FILTERS: { value: NotificationFilter; label: string }[] = [
         </div>
       }
     </section>
-    <div class="later" style="margin-top:12px">Email and daily-summary choices per type move to Profile in January. Beta: email for mentions only.</div>
+    <div class="mut small" style="margin-top:12px">Choose what reaches you in the app, by email or in the daily digest: <a routerLink="/app/profile" fragment="notifications">notification settings</a>.</div>
   `,
 })
 export class Notifications {
@@ -87,20 +87,8 @@ export class Notifications {
     });
   }
 
-  /**
-   * The sentence shown for a notification.
-   * @param n The notification.
-   */
-  protected describe(n: AppNotification): string {
-    switch (n.kind) {
-      case 'Mention':
-        return `${n.actorName} mentioned you on ${n.ticketKey} ${n.ticketTitle}`;
-      case 'Assigned':
-        return `${n.actorName} assigned you ${n.ticketKey} ${n.ticketTitle}`;
-      default:
-        return `${n.actorName} marked ${n.ticketKey} ${n.ticketTitle} blocked`;
-    }
-  }
+  /** The sentence shown for a notification. */
+  protected readonly describe = describeNotification;
 
   /**
    * Marks it read and opens its ticket.
@@ -108,7 +96,7 @@ export class Notifications {
    */
   protected async open(n: AppNotification): Promise<void> {
     if (!n.read) await this.svc.markRead(n.id);
-    await this.router.navigate(['/app/tickets', n.ticketKey]);
+    await (n.path ? this.router.navigateByUrl(n.path) : this.router.navigate(['/app/tickets', n.ticketKey]));
   }
 
   /** Marks all read and reloads. */

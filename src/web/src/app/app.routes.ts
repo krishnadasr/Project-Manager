@@ -2,7 +2,6 @@ import { isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.service';
 import { homeRedirect } from './core/auth/home';
-import { Shell } from './core/layout/shell';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
 import { MARKETING_ROUTES } from './features/marketing/marketing.routes';
 
@@ -26,9 +25,10 @@ export const routes: Routes = [
     children: [
       // Listed one by one (their components stay lazy): a path-'' parent here would swallow '/' and render nothing.
       ...ACCOUNT_ROUTES,
+      { path: 'unsubscribe', title: 'Unsubscribe', loadComponent: () => import('./features/notifications/unsubscribe').then((m) => m.Unsubscribe) },
       {
         path: '',
-        component: Shell,
+        loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
         canActivate: [authGuard],
         children: [
           { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
@@ -40,7 +40,8 @@ export const routes: Routes = [
           { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'releases', title: 'Milestones and releases', data: { page: 'milestones' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
-          soon('qa', 'QA'),
+          { path: 'qa', title: 'QA', data: { page: 'qa' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
+          { path: 'standup', title: 'Standup', data: { page: 'standup' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'drive', title: 'Drive', data: { page: 'drive' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           soon('workload', 'Workload'),
           { path: 'timesheet', title: 'Timesheet', loadComponent: () => import('./features/time/timesheet').then((m) => m.Timesheet) },

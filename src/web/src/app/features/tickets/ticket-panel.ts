@@ -218,6 +218,9 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
           @if (t.blockedReason) {
             <div class="row-wrap">
               <app-badge tone="block">Blocked {{ blockedDays(t) }}d</app-badge>
+              @if (t.escalationLevel) {
+                <app-badge [tone]="t.escalationLevel > 1 ? 'block' : 'watch'">Escalated L{{ t.escalationLevel }}</app-badge>
+              }
               <span class="grow">{{ t.blockedReason }}</span>
               @if (canEdit()) {
                 <button appButton="flat" type="button" (click)="save({ blockedReason: null })">Unblock</button>

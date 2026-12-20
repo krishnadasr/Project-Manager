@@ -58,6 +58,8 @@ export class More {
     { path: '/app/projects', label: 'Projects', icon: 'projects' },
     { path: '/app/backlog', label: 'Backlog and sprints', icon: 'backlog' },
     { path: '/app/releases', label: 'Milestones and releases', icon: 'releases' },
+    { path: '/app/qa', label: 'QA: test cases and runs', icon: 'qa' },
+    { path: '/app/standup', label: 'Standup', icon: 'calendar' },
     { path: '/app/drive', label: 'Drive', icon: 'drive' },
     { path: '/app/timesheet', label: 'Timesheet', icon: 'timesheet' },
     { path: '/app/notifications', label: 'Notifications', icon: 'bell' },

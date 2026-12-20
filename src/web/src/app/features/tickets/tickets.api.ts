@@ -67,6 +67,8 @@ export interface TicketRow {
   checklist?: { done: number; total: number } | null;
   blockedReason?: string | null;
   blockedAt?: string | null;
+  /** FR-7.2: 0 none, 1 or 2 escalated. */
+  escalationLevel?: number;
   /** Custom field values (field id → value). */
   fields?: FieldValues | null;
 }
@@ -100,6 +102,8 @@ export interface Ticket {
   blockedReason: string | null;
   blockedAt: string | null;
   blockedBy: { id: string; key: string; title: string } | null;
+  /** FR-7.2: 0 none, 1 or 2 escalated. */
+  escalationLevel?: number;
   createdAt: string;
   parent: { id: string; key: string; title: string; type?: TicketType } | null;
   /** Children: sub-tasks of a story/task/bug, or the stories, tasks and bugs of an epic. */

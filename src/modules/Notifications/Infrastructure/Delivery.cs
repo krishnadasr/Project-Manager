@@ -134,7 +134,7 @@ public static class UnsubscribeTokens
     /// <param name="userId">The user.</param>
     /// <param name="target">A kind name, or "Digest".</param>
     public static string Link(IConfiguration config, Guid orgId, Guid userId, string target) =>
-        $"{AppUrls.Base(config)}/unsubscribe?token={Create(config, orgId, userId, target, DateTimeOffset.UtcNow.Add(Lifetime))}";
+        $"{AppUrls.Base(config)}/app/unsubscribe?token={Create(config, orgId, userId, target, DateTimeOffset.UtcNow.Add(Lifetime))}";
 
     /// <summary>A token.</summary>
     /// <param name="config">App configuration.</param>
@@ -247,7 +247,7 @@ public sealed class DigestJob(IServiceProvider services) : IHourlyJob
             {
                 var lines = string.Join("\n\n", items.Select(n => $"• {NotificationDelivery.Line(n)}\n  {AppUrls.Base(config)}{NotificationDelivery.PathOf(n)}"));
                 await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(member.Email, $"Your daily digest: {items.Count} update{(items.Count == 1 ? "" : "s")}",
-                    $"Hi {member.Name},\n\nHere is what happened since your last digest.\n\n{lines}\n\nChoose what goes in your digest: {AppUrls.Base(config)}/app/profile/notifications\n" +
+                    $"Hi {member.Name},\n\nHere is what happened since your last digest.\n\n{lines}\n\nChoose what goes in your digest: {AppUrls.Base(config)}/app/profile#notifications\n" +
                     $"Stop digest emails: {UnsubscribeTokens.Link(config, orgId, userId, "Digest")}\n", ct);
             }
 

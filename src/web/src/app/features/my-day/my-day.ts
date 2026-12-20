@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Bucket, DayItem, DayKind, MyDay as Day, WorkApi, localToday } from '../../core/api/work';
 import { AuthService } from '../../core/auth/auth.service';
+import { NotificationsService } from '../../core/notifications/notifications.service';
 import { Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Tone } from '../../shared/ui/card';
@@ -14,6 +15,7 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { TicketsApi } from '../tickets/tickets.api';
+import { StandupApi, StandupDialog } from '../standup/standup';
 
 /** One day in milliseconds. */
 const DAY = 86_400_000;
@@ -96,7 +98,14 @@ export function itemMeta(t: DayItem, today = localToday()): string {
       <h1>My Day</h1>
       <div class="grow"></div>
       <span class="mut small">{{ items().length }} item{{ items().length === 1 ? '' : 's' }}</span>
+      <button appButton type="button" (click)="writeUpdate()">{{ posted() ? 'Edit today’s update' : 'Write today’s update' }}</button>
     </div>
+    @if (standupDue()) {
+      <div class="notice row-wrap" role="status" style="margin-bottom:14px">
+        <span class="grow">End of day: post your standup. It’s prefilled from today’s tickets and time.</span>
+        <button appButton="primary" type="button" (click)="writeUpdate()">Write update</button>
+      </div>
+    }
     @if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>
     } @else if (day()) {
@@ -197,9 +206,38 @@ export class MyDay {
   /** Every item, ranked by the server. */
   protected readonly items = computed(() => this.day()?.items ?? []);
 
-  /** Loads My Day. */
+  /** Standup API. */
+  private readonly standup = inject(StandupApi);
+  /** True once today's standup is posted. */
+  protected readonly posted = signal(true);
+  /** When the end-of-day prompt shows ("HH:mm:ss"); null = never. */
+  private readonly standupAt = signal<string | null>(null);
+  /** Shows the end-of-day prompt: past the user's standup time and not posted yet. */
+  protected readonly standupDue = computed(() => {
+    const at = this.standupAt();
+    const d = new Date();
+    const now = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return !this.posted() && !!at && now >= at.slice(0, 5);
+  });
+
+  /** Loads My Day and the standup state. */
   constructor() {
     void this.load();
+    const notes = inject(NotificationsService);
+    void Promise.all([this.standup.draft(), notes.prefs()]).then(
+      ([d, p]) => {
+        this.posted.set(!!d.posted);
+        this.standupAt.set(p.standupAt);
+      },
+      () => undefined,
+    );
+  }
+
+  /** Opens the standup dialog. */
+  protected writeUpdate(): void {
+    this.overlays.openDialog<boolean, null, StandupDialog>(StandupDialog, null, 'Today’s update').closed.subscribe((ok) => {
+      if (ok) this.posted.set(true);
+    });
   }
 
   /**
