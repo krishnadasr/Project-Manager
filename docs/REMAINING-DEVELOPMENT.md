@@ -1,18 +1,18 @@
 # Remaining development (all pending features, billing last)
-Updated 19 Dec 2026 · Owner decision: build every remaining feature first, and do billing last.
+Updated 21 Dec 2026 · Owner decision: build every remaining feature first, and do billing last.
 Source: the requirements doc FR list, compared with the Week 1 to 7 reports and DECISIONS. "Missing" means not built. "Partial" means some of it ships. **Claude Code starts each week by checking this list against the code, because I matched it from reports, not from the source.**
 
 ## Gap list by requirement
 | Area | Pending | Week |
 |---|---|---|
-| Tickets FR-4 | Epic type and hierarchy (4.1), milestone field (4.2), all link types: relates, duplicates, parent/child (4.3), checklists (4.4), field-history view (4.5), watchers, bulk edit, clone, move between projects (4.6) | 8 |
-| Milestones FR-3.4 | Milestones and releases with target dates | 8 |
-| My Day FR-9 | Reviews requested + mentions in the list, private to-dos (9.1, 9.5), pin/reorder (9.2), Today / This week / Later (9.3) | 8 |
-| Week 7 follow-ups | PWA `start_url=/app/`, mobile header menu, bundle split, legal draft banner in production | 8 |
-| QA FR-14 | Test cases, test runs, failed test → bug, In QA/Verified/Reopened states, release readiness | 9 |
-| Notifications FR-10 | Per-user preferences, daily digest, due soon / overdue / watched status / blocker escalated events | 9 |
-| Blockers FR-7.2 | Auto-escalation rule | 9 |
-| Standup FR-9.4 | End-of-day summary → async standup (canvas Standup screen) | 9 |
+| Tickets FR-4 | Epic type and hierarchy (4.1), milestone field (4.2), all link types: relates, duplicates, parent/child (4.3), checklists (4.4), field-history view (4.5), watchers, bulk edit, clone, move between projects (4.6) | 8 (done 20 Dec) |
+| Milestones FR-3.4 | Milestones and releases with target dates | 8 (done 20 Dec) |
+| My Day FR-9 | Reviews requested + mentions in the list, private to-dos (9.1, 9.5), pin/reorder (9.2), Today / This week / Later (9.3) | 8 (done 20 Dec) |
+| Week 7 follow-ups | PWA `start_url=/app/`, mobile header menu, bundle split, legal draft banner in production | 8 (done 20 Dec) |
+| QA FR-14 | Test cases, test runs, failed test → bug, In QA/Verified/Reopened states, release readiness | 9 (done 21 Dec) |
+| Notifications FR-10 | Per-user preferences, daily digest, due soon / overdue / watched status / blocker escalated events | 9 (done 21 Dec) |
+| Blockers FR-7.2 | Auto-escalation rule | 9 (done 21 Dec) |
+| Standup FR-9.4 | End-of-day summary → async standup (canvas Standup screen) | 9 (done 21 Dec) |
 | Git FR-15 | GitHub first (GitLab and Azure DevOps later): connect repo, key in branch/commit/PR, ticket shows Git info, automation rules, Git-based cycle time | 10 |
 | Search FR-11, 17.10 | Ctrl+K global search (tickets, projects, people, comments, file names), structured filters, permission-safe | 11 |
 | Views FR-5 | Swimlanes (5.1), table, calendar and timeline views (5.3), saved filters shareable by link (5.4) | 11 |

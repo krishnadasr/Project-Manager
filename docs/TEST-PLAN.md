@@ -231,3 +231,19 @@ Weekly tests built: `TicketCompletenessTests` (hierarchy main, move edge with ol
 - Move: epic with children, ticket with time entries, timers and comments; attachments stay in the old project's Drive (known gap); custom field values dropped.
 - My Day: drag between buckets and pinned reorder with mouse and keyboard; swipe actions on real iOS/Android; Review "Reviewed" clears only the reviewer flag; QA opens the ticket.
 - Visual + keyboard pass: ticket panel (watch, more menu, clone/move sections, checklist drag, links), Epic children, milestones list/detail, bulk bar, My Day buckets, light/dark, 390 px.
+
+## Week 9: QA, notifications, escalation, standup (Milestone 3)
+Weekly tests built: `Week9QaEscalationTests` (escalation main Fri 15 Jan 10:00 + N=2 → L1 Tue 19 Jan 10:00, L2 Thu 21 Jan 10:00; edge holiday Mon 18 → L1 Wed 20 10:00; pass rate main 15/3/1/1 → 78.9% Not ready; case version kept in old runs; failed → bug prefilled and linked; escalation job notifies lead then PM and Pulse counts it; unblock resets), `Week9NotificationsTests` (digest edge Asia/Kolkata: one per day after 08:00 IST, none without events; replay dedupe; 6 events fold into one; unsubscribe link, forged token, invalid prefs), `QaStatesUpgradeTests`, `Week9AccessTests` in Smoke.Security (Developer can view but not edit test cases; Viewer can't create runs; org B gets 404 on org A's runs; private to-dos absent from standup draft and team page), `EndpointWalkTests` covers every new route; specs `qa.spec.ts`, `notifications.spec.ts`, `standup.spec.ts`. Deferred:
+- Case versioning in old runs: edit a case three times between runs; each run shows its own version; archived case still shows in old runs.
+- Failed → bug prefill: every field (title, steps, expected, actual, environment, severity from priority, label, milestone, story links); second "Create bug" → 409; bug from a case with no stories.
+- QA state migration on custom workflows: project without "Ready for QA" untouched; project that already has In QA/Verified/Reopened untouched; positions renumbered; tickets keep their status.
+- Unsubscribe token expiry (60 days), token for another org/user, digest vs per-kind link, link used twice.
+- Batching window edges: 5 vs 6 events, events 9:59 vs 10:01 apart, read notifications not counted.
+- Due soon / overdue across DST (America/New_York, Europe/London) and for users without a time zone.
+- Unblock / re-block resets the escalation clock; holidays added after blocking; N changed while blocked.
+- Standup with no activity (empty draft), posting twice in a day replaces, past-day page read-only, lead digest content.
+- Readiness thresholds at exactly 80% and 95%; open Critical with 100% pass rate; no run → Not ready.
+- Viewer can't create runs or record results (UI hides the buttons, server 403).
+- Two workers running the hourly jobs at once (digest sent once?).
+- Visual + keyboard pass: test cases list/editor, test run (desktop + 390), readiness, notification grid, unsubscribe page, standup page and dialog, escalated chip/badge/Pulse pill, light/dark.
+- Flaky pre-existing tests: `SprintsTests.Plan_start_and_burn_down_a_sprint` and `TimeBacklogTests.Durations_of_1_minute…` fail between 18:30 and 24:00 UTC (UTC date vs Asia/Kolkata project day). Fix the tests to use the project's local date.
