@@ -106,6 +106,8 @@ public sealed class Ticket : IOrgScoped
     public Guid? BlockedByTicketId { get; set; }
     /// <summary>When it was blocked.</summary>
     public DateTimeOffset? BlockedAt { get; set; }
+    /// <summary>FR-7.2: 0, 1 (Team Lead told) or 2 (PM told) for the current blocked period; reset when blocked or unblocked.</summary>
+    public int EscalationLevel { get; set; }
 
     /// <summary>Custom field values as JSON (field id → value), JSONB with a GIN index; null when none (FR-3.6).</summary>
     public string? Fields { get; set; }
@@ -196,13 +198,31 @@ public static class QaStates
     /// <param name="statusName">Status name.</param>
     public static bool IsReadyForQa(string statusName) => statusName.Equals("Ready for QA", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for the "In QA" status (FR-14.4).</summary>
+    /// <param name="statusName">Status name.</param>
+    public static bool IsInQa(string statusName) => statusName.Equals("In QA", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for the "Verified" status (FR-14.4).</summary>
+    /// <param name="statusName">Status name.</param>
+    public static bool IsVerified(string statusName) => statusName.Equals("Verified", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for the "Reopened" status (FR-14.4).</summary>
+    /// <param name="statusName">Status name.</param>
+    public static bool IsReopened(string statusName) => statusName.Equals("Reopened", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True for the "In review" status.</summary>
     /// <param name="statusName">Status name.</param>
     public static bool IsInReview(string statusName) => statusName.Equals("In review", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where "close" and "done" actions go: the status named Done, else the first Done-category one (Verified stays for QA).</summary>
+    /// <param name="statuses">The project's live statuses.</param>
+    public static Projects.Application.StatusInfo? Done(IReadOnlyList<Projects.Application.StatusInfo> statuses) =>
+        statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done && s.Name.Equals("Done", StringComparison.OrdinalIgnoreCase))
+        ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.Done);
 
     /// <summary>Where a failed ticket goes: "In progress", else the first in-progress status that isn't a QA or review step.</summary>
     /// <param name="statuses">The project's live statuses.</param>
     public static Projects.Application.StatusInfo? BackToWork(IReadOnlyList<Projects.Application.StatusInfo> statuses) =>
         statuses.FirstOrDefault(s => s.Name.Equals("In progress", StringComparison.OrdinalIgnoreCase))
-        ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.InProgress && !IsReadyForQa(s.Name) && !IsInReview(s.Name));
+        ?? statuses.FirstOrDefault(s => s.Category == Projects.Domain.StatusCategory.InProgress && !IsReadyForQa(s.Name) && !IsInQa(s.Name) && !IsInReview(s.Name));
 }

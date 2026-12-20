@@ -48,6 +48,7 @@ if (builder.Configuration.GetValue<bool>("Outbox:RunInApi"))
     builder.Services.AddHostedService<OutboxWorker>();
     builder.Services.AddHostedService<FileCleanupWorker>();
     builder.Services.AddHostedService<Tickets.Application.HealthNightlyWorker>();
+    builder.Services.AddHostedService<HourlyJobsWorker>();
 }
 
 // Cloud: the signing-key ring in PostgreSQL is encrypted with a certificate held as a Container Apps secret (base64 PFX).
@@ -173,6 +174,8 @@ app.MapCustomFieldEndpoints();
 app.MapTicketEndpoints();
 app.MapTicketWorkEndpoints();
 app.MapMilestoneEndpoints();
+app.MapQaEndpoints();
+app.MapStandupEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
 app.MapTimeEndpoints();
@@ -275,5 +278,7 @@ public partial class Program
         {
             await ctx.Database.MigrateAsync();
         }
+
+        await Projects.Infrastructure.QaStatesUpgrade.RunAsync(services);
     }
 }

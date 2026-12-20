@@ -44,6 +44,18 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<Todo> Todos => Set<Todo>();
     /// <summary>My Day pins, order and buckets per user.</summary>
     public DbSet<MyDayPlan> MyDayPlans => Set<MyDayPlan>();
+    /// <summary>Test case folders (FR-14.1).</summary>
+    public DbSet<TestSuite> TestSuites => Set<TestSuite>();
+    /// <summary>Test cases (FR-14.1).</summary>
+    public DbSet<TestCase> TestCases => Set<TestCase>();
+    /// <summary>Test runs (FR-14.2).</summary>
+    public DbSet<TestRun> TestRuns => Set<TestRun>();
+    /// <summary>Case results inside runs (FR-14.2).</summary>
+    public DbSet<TestResult> TestResults => Set<TestResult>();
+    /// <summary>Async standup updates (FR-9.4).</summary>
+    public DbSet<StandupUpdate> Standups => Set<StandupUpdate>();
+    /// <summary>Due reminders already sent (FR-10.2).</summary>
+    public DbSet<TicketReminder> Reminders => Set<TicketReminder>();
 
     /// <summary>Adds the user as a watcher unless they already watch (no-op then). Runs at once, not on SaveChanges.</summary>
     /// <param name="ticketId">The ticket.</param>
@@ -179,6 +191,57 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.ToTable("my_day_plans");
             e.HasKey(x => new { x.UserId, x.ItemId });
             e.Property(x => x.Bucket).HasConversion<string>().HasMaxLength(20);
+        });
+        modelBuilder.Entity<TestSuite>(e =>
+        {
+            e.ToTable("test_suites");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => x.ProjectId);
+        });
+        modelBuilder.Entity<TestCase>(e =>
+        {
+            e.ToTable("test_cases");
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Preconditions).HasMaxLength(2000);
+            e.Property(x => x.Expected).HasMaxLength(2000);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.ProjectId);
+        });
+        modelBuilder.Entity<TestRun>(e =>
+        {
+            e.ToTable("test_runs");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Environment).HasMaxLength(500);
+            e.HasIndex(x => x.ProjectId);
+            e.HasIndex(x => x.MilestoneId);
+        });
+        modelBuilder.Entity<TestResult>(e =>
+        {
+            e.ToTable("test_results");
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Preconditions).HasMaxLength(2000);
+            e.Property(x => x.Expected).HasMaxLength(2000);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.Property(x => x.ByName).HasMaxLength(100);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => x.RunId);
+        });
+        modelBuilder.Entity<StandupUpdate>(e =>
+        {
+            e.ToTable("standups");
+            e.Property(x => x.UserName).HasMaxLength(100);
+            e.Property(x => x.Done).HasMaxLength(4000);
+            e.Property(x => x.Next).HasMaxLength(4000);
+            e.Property(x => x.Blockers).HasMaxLength(2000);
+            e.HasIndex(x => new { x.UserId, x.Day }).IsUnique();
+            e.HasIndex(x => x.Day);
+        });
+        modelBuilder.Entity<TicketReminder>(e =>
+        {
+            e.ToTable("reminders");
+            e.HasKey(x => new { x.TicketId, x.Kind, x.DueDate });
+            e.Property(x => x.Kind).HasMaxLength(20);
         });
         modelBuilder.Entity<TicketCounter>(e =>
         {

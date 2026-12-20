@@ -163,6 +163,10 @@ namespace Projects.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("description");
 
+                    b.Property<int>("EscalateAfterDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("escalate_after_days");
+
                     b.Property<string>("Estimates")
                         .IsRequired()
                         .HasMaxLength(20)

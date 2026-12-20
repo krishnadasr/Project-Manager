@@ -29,6 +29,16 @@ public static class NotificationsModule
         services.AddOutboxHandler<CommentAdded, NotificationWriter>();
         services.AddOutboxHandler<TicketAssigned, NotificationWriter>();
         services.AddOutboxHandler<TicketBlocked, NotificationWriter>();
+        services.AddOutboxHandler<TicketStatusChanged, NotificationWriter>();
+        services.AddOutboxHandler<TicketEscalated, NotificationWriter>();
+        services.AddOutboxHandler<TicketDueReminder, NotificationWriter>();
+        services.AddOutboxHandler<QaFailed, NotificationWriter>();
+        services.AddOutboxHandler<TestRunAssigned, NotificationWriter>();
+        services.AddOutboxHandler<StandupPosted, NotificationWriter>();
+        services.AddOptions<NotificationRules>().BindConfiguration("Notifications");
+        services.AddScoped<IUserClock, Notifications.Infrastructure.UserClock>();
+        services.AddScoped<NotificationDelivery>();
+        services.AddSingleton<IHourlyJob, DigestJob>();
         return services;
     }
 
@@ -47,73 +57,85 @@ public static class NotificationsModule
 [Microsoft.AspNetCore.Authorization.Authorize]
 public sealed class NotificationsHub : Hub;
 
-/// <summary>Turns comment and assignment events into notifications; mentions also get an email (beta: mentions only).</summary>
-internal sealed class NotificationWriter(NotificationsDbContext db, IOrgsApi orgs, IEmailSender email, IConfiguration config)
-    : IOutboxHandler<CommentAdded>, IOutboxHandler<TicketAssigned>, IOutboxHandler<TicketBlocked>
+/// <summary>Turns ticket, comment, QA and standup events into notifications; <see cref="NotificationDelivery"/> applies each user's preferences.</summary>
+internal sealed class NotificationWriter(NotificationDelivery delivery)
+    : IOutboxHandler<CommentAdded>, IOutboxHandler<TicketAssigned>, IOutboxHandler<TicketBlocked>, IOutboxHandler<TicketStatusChanged>,
+      IOutboxHandler<TicketEscalated>, IOutboxHandler<TicketDueReminder>, IOutboxHandler<QaFailed>, IOutboxHandler<TestRunAssigned>, IOutboxHandler<StandupPosted>
 {
-    /// <summary>Notifies and emails each mentioned person (not the author).</summary>
-    /// <param name="m">The comment event.</param>
-    /// <param name="messageId">Outbox message id (used to skip replays).</param>
-    /// <param name="ct">Cancels the request.</param>
-    public async Task HandleAsync(CommentAdded m, Guid messageId, CancellationToken ct)
-    {
-        foreach (var userId in m.Mentioned.Where(u => u != m.AuthorUserId))
+    /// <summary>Each mentioned person (not the author).</summary>
+    public Task HandleAsync(CommentAdded m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync(m.Mentioned.Where(u => u != m.AuthorUserId), u => new Notification
         {
-            if (await AddAsync(new Notification
-            {
-                UserId = userId, Kind = NotificationKind.Mention, SourceId = messageId, TicketId = m.TicketId,
-                TicketKey = m.TicketKey, TicketTitle = m.TicketTitle, ActorName = m.AuthorName, Text = m.Excerpt, CreatedAt = m.At,
-            }, ct) && await orgs.GetMemberAsync(userId, ct) is { } member)
-            {
-                var link = $"{AppUrls.Base(config)}/app/tickets/{Uri.EscapeDataString(m.TicketKey)}";
-                await email.SendAsync(member.Email, $"{m.AuthorName} mentioned you on {m.TicketKey}",
-                    $"Hi {member.Name},\n\n{m.AuthorName} mentioned you on {m.TicketKey} {m.TicketTitle}:\n\n“{m.Excerpt}”\n\nOpen the ticket: {link}\n", ct);
-            }
-        }
-    }
+            UserId = u, Kind = NotificationKind.Mention, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.TicketKey, TicketTitle = m.TicketTitle, ActorName = m.AuthorName, Text = m.Excerpt, CreatedAt = m.At,
+        }, ct);
 
-    /// <summary>Notifies the new assignee.</summary>
-    /// <param name="m">The assignment event.</param>
-    /// <param name="messageId">Outbox message id (used to skip replays).</param>
-    /// <param name="ct">Cancels the request.</param>
-    public async Task HandleAsync(TicketAssigned m, Guid messageId, CancellationToken ct) =>
-        await AddAsync(new Notification
+    /// <summary>The new assignee.</summary>
+    public Task HandleAsync(TicketAssigned m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync([m.AssigneeUserId], u => new Notification
         {
-            UserId = m.AssigneeUserId, Kind = NotificationKind.Assigned, SourceId = messageId, TicketId = m.TicketId,
+            UserId = u, Kind = NotificationKind.Assigned, SourceId = messageId, TicketId = m.TicketId,
             TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, CreatedAt = m.At,
         }, ct);
 
-    /// <summary>Notifies the assignee when someone else blocks their ticket.</summary>
-    /// <param name="m">The blocked event.</param>
-    /// <param name="messageId">Outbox message id (used to skip replays).</param>
-    /// <param name="ct">Cancels the request.</param>
-    public async Task HandleAsync(TicketBlocked m, Guid messageId, CancellationToken ct)
-    {
-        if (m.AssigneeUserId is { } assignee && assignee != m.ActorUserId)
+    /// <summary>The assignee, when someone else blocks their ticket.</summary>
+    public Task HandleAsync(TicketBlocked m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync(m.AssigneeUserId is { } a && a != m.ActorUserId ? [a] : [], u => new Notification
         {
-            await AddAsync(new Notification
-            {
-                UserId = assignee, Kind = NotificationKind.Blocked, SourceId = messageId, TicketId = m.TicketId,
-                TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, Text = m.Reason.Length > 140 ? m.Reason[..140] + "…" : m.Reason, CreatedAt = m.At,
-            }, ct);
-        }
-    }
+            UserId = u, Kind = NotificationKind.Blocked, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, Text = Cut(m.Reason), CreatedAt = m.At,
+        }, ct);
 
-    /// <summary>False if this event already made this notification (outbox replay): no second email.</summary>
-    /// <param name="n">The notification to save.</param>
-    /// <param name="ct">Cancels the request.</param>
-    private async Task<bool> AddAsync(Notification n, CancellationToken ct)
-    {
-        if (await db.Notifications.AnyAsync(x => x.SourceId == n.SourceId && x.UserId == n.UserId, ct))
+    /// <summary>Watchers and the assignee (one each).</summary>
+    public Task HandleAsync(TicketStatusChanged m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync(m.Recipients, u => new Notification
         {
-            return false;
-        }
+            UserId = u, Kind = NotificationKind.StatusChanged, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, Text = Cut(m.To), CreatedAt = m.At,
+        }, ct);
 
-        db.Notifications.Add(n);
-        await db.SaveChangesAsync(ct);
-        await db.PingAsync(n.UserId, ct);
-        return true;
-    }
+    /// <summary>Team Leads (level 1) or PMs (level 2).</summary>
+    public Task HandleAsync(TicketEscalated m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync(m.Recipients, u => new Notification
+        {
+            UserId = u, Kind = NotificationKind.Escalated, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.Key, TicketTitle = m.Title, ActorName = $"Escalation level {m.Level}", Text = Cut(m.Reason), CreatedAt = m.At,
+        }, ct);
+
+    /// <summary>The assignee.</summary>
+    public Task HandleAsync(TicketDueReminder m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync([m.AssigneeUserId], u => new Notification
+        {
+            UserId = u, Kind = m.Overdue ? NotificationKind.Overdue : NotificationKind.DueSoon, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.Key, TicketTitle = m.Title, ActorName = "Reminder", Text = $"Due {m.DueDate:ddd d MMM}", CreatedAt = m.At,
+        }, ct);
+
+    /// <summary>The ticket's assignee.</summary>
+    public Task HandleAsync(QaFailed m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync([m.AssigneeUserId], u => new Notification
+        {
+            UserId = u, Kind = NotificationKind.QaFailed, SourceId = messageId, TicketId = m.TicketId,
+            TicketKey = m.Key, TicketTitle = m.Title, ActorName = m.ActorName, Text = Cut(m.Note), CreatedAt = m.At,
+        }, ct);
+
+    /// <summary>The run's assignee.</summary>
+    public Task HandleAsync(TestRunAssigned m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync([m.AssigneeUserId], u => new Notification
+        {
+            UserId = u, Kind = NotificationKind.RunAssigned, SourceId = messageId, TicketId = m.RunId,
+            TicketKey = m.ProjectKey, TicketTitle = Cut(m.Name)!, ActorName = m.ActorName, CreatedAt = m.At, Path = $"/app/projects/{m.ProjectId}/qa/runs/{m.RunId}",
+        }, ct);
+
+    /// <summary>The poster's Team Leads and PMs (digest only).</summary>
+    public Task HandleAsync(StandupPosted m, Guid messageId, CancellationToken ct) =>
+        delivery.DeliverAsync(m.Leads, u => new Notification
+        {
+            UserId = u, Kind = NotificationKind.Standup, SourceId = messageId, TicketId = m.UpdateId,
+            TicketKey = "", TicketTitle = $"{m.Day:ddd d MMM}", ActorName = m.UserName, Text = Cut(m.Summary), CreatedAt = m.At,
+        }, ct);
+
+    /// <summary>Fits text into the 300-character column.</summary>
+    private static string? Cut(string? s) => s is { Length: > 280 } ? s[..280] + "…" : s;
 }
 
 /// <summary>LISTENs on the notify channel and pings the user's tabs. Reconnects after a dropped connection.</summary>

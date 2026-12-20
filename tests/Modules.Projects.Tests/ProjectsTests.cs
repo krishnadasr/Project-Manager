@@ -17,7 +17,7 @@ public sealed class ProjectsTests(TestApp app) : IClassFixture<TestApp>
         var id = await TestApp.CreateProjectAsync(owner, "Mobile app", "MA", people: [new { email = "newbie@proj.dev", role = "Developer" }]);
 
         var project = await owner.GetFromJsonAsync<JsonElement>($"/api/projects/{id}");
-        Assert.Equal(["To do", "In progress", "In review", "Ready for QA", "Done"],
+        Assert.Equal(["To do", "Reopened", "In progress", "In review", "Ready for QA", "In QA", "Verified", "Done"],
             project.GetProperty("statuses").EnumerateArray().Select(s => s.GetProperty("name").GetString()));
         Assert.Equal("ProjectManager", project.GetProperty("myRole").GetString());
 
