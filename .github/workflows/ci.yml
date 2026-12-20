@@ -50,6 +50,11 @@ jobs:
   deploy-preview:
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     needs: [backend, web]
+    # One deploy at a time: back-to-back merges queue instead of failing with ContainerAppOperationInProgress.
+    # A newer queued run replaces an older queued one (it holds all of main); a running deploy is never cancelled.
+    concurrency:
+      group: deploy-preview
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: preview
     permissions:
