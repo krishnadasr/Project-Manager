@@ -34,5 +34,11 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git push origin week-9)",
+      "Bash(git push -u origin week-9)"
+    ]
   }
 }
