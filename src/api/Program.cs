@@ -49,6 +49,7 @@ if (builder.Configuration.GetValue<bool>("Outbox:RunInApi"))
     builder.Services.AddHostedService<FileCleanupWorker>();
     builder.Services.AddHostedService<Tickets.Application.HealthNightlyWorker>();
     builder.Services.AddHostedService<HourlyJobsWorker>();
+    builder.Services.AddEmailQueueSender();
 }
 
 // Cloud: the signing-key ring in PostgreSQL is encrypted with a certificate held as a Container Apps secret (base64 PFX).

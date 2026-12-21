@@ -20,6 +20,8 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     public DbSet<Notification> Notifications => Set<Notification>();
     /// <summary>Per-user notification settings (FR-10.1).</summary>
     public DbSet<NotificationSettings> Settings => Set<NotificationSettings>();
+    /// <summary>Rate-limited email send queue (platform-wide, no OrgId).</summary>
+    public DbSet<QueuedEmail> Emails => Set<QueuedEmail>();
 
     /// <summary>Tells every API instance (LISTEN) to ping this user's open tabs over SignalR. Sent on commit.</summary>
     /// <param name="userId">The user.</param>
@@ -31,6 +33,16 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
     /// <param name="modelBuilder">EF model builder.</param>
     protected override void ConfigureModule(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<QueuedEmail>(e =>
+        {
+            e.ToTable("email_queue");
+            e.Property(x => x.To).HasMaxLength(320);
+            e.Property(x => x.Subject).HasMaxLength(300);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.Priority, x.NotBefore });
+            e.HasIndex(x => x.SentAt);
+        });
         modelBuilder.Entity<NotificationSettings>(e =>
         {
             e.ToTable("settings");

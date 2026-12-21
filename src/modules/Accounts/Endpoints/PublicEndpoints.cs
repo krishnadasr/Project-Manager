@@ -113,7 +113,7 @@ public static partial class PublicEndpoints
         }
 
         await email.SendAsync(address, $"Confirm your place on the {Brand.Name} beta waitlist",
-            $"Confirm your email to join the {Brand.Name} beta waitlist: {AppUrls.Base(config)}/join-beta?confirm={token}\n\nIf you didn't sign up, ignore this email.", ct);
+            $"Confirm your email to join the {Brand.Name} beta waitlist: {AppUrls.Base(config)}/join-beta?confirm={token}\n\nIf you didn't sign up, ignore this email.", EmailPriority.Critical, ct);
         return Results.Accepted();
     }
 
@@ -191,8 +191,9 @@ public static partial class PublicEndpoints
     /// <param name="users">Identity user store.</param>
     /// <param name="db">Accounts database.</param>
     /// <param name="config">App configuration.</param>
+    /// <param name="emailQueue">Email queue numbers (pending, failed, sent last hour).</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Inbox(ICurrentUser me, UserManager<AppUser> users, AccountsDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<IResult> Inbox(ICurrentUser me, UserManager<AppUser> users, AccountsDbContext db, IConfiguration config, IEmailQueueStats emailQueue, CancellationToken ct)
     {
         if (!await IsOperatorAsync(me, users, config))
         {
@@ -205,6 +206,7 @@ public static partial class PublicEndpoints
                 .Select(w => new { w.Email, w.TeamSize, w.Role, w.Plan, confirmed = w.ConfirmedAt != null, w.CreatedAt }).ToListAsync(ct),
             contact = await db.ContactMessages.OrderByDescending(c => c.CreatedAt).Take(200)
                 .Select(c => new { c.Name, c.Email, c.Message, c.CreatedAt }).ToListAsync(ct),
+            emailQueue = await emailQueue.GetAsync(ct),
         });
     }
 

@@ -223,7 +223,7 @@ public static class AuthEndpoints
             var token = await users.GeneratePasswordResetTokenAsync(user);
             var link = $"{AppUrls.Base(config)}/app/reset-password?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
             await email.SendAsync(user.Email!, $"Reset your {Brand.Name} password",
-                $"Reset your password: {link}\n\nThe link works for 30 minutes. If you didn't ask for this, ignore this email.", ct);
+                $"Reset your password: {link}\n\nThe link works for 30 minutes. If you didn't ask for this, ignore this email.", EmailPriority.Critical, ct);
         }
 
         return Results.Accepted();
@@ -376,7 +376,7 @@ public static class AuthEndpoints
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
         var link = $"{AppUrls.Base(config)}/app/verify-email?userId={user.Id}&token={Uri.EscapeDataString(token)}";
         await email.SendAsync(user.Email!, $"Verify your email for {Brand.Name}",
-            $"Hi {user.DisplayName},\n\nConfirm your email to finish creating your workspace: {link}\n\nThe link works for 24 hours.", ct);
+            $"Hi {user.DisplayName},\n\nConfirm your email to finish creating your workspace: {link}\n\nThe link works for 24 hours.", EmailPriority.Critical, ct);
     }
 
     /// <summary>410 problem for an unknown, used or expired invite.</summary>

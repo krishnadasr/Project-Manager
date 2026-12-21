@@ -3,7 +3,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Platform;
 
-/// <summary>Sends one plain-text email.</summary>
+/// <summary>Send order in the email queue: lower goes first.</summary>
+public enum EmailPriority
+{
+    /// <summary>Verify, reset, invite: the user is waiting for it.</summary>
+    Critical = 0,
+    /// <summary>Mentions, assignments and other instant notifications.</summary>
+    Normal = 1,
+    /// <summary>Daily digests, spread across the hour.</summary>
+    Digest = 2,
+}
+
+/// <summary>Sends one plain-text email. In the API and worker this queues it (rate-limited, see Notifications' EmailQueue).</summary>
 public interface IEmailSender
 {
     /// <summary>Sends an email.</summary>
@@ -12,6 +23,33 @@ public interface IEmailSender
     /// <param name="body">Plain-text body (links included as text).</param>
     /// <param name="ct">Cancels the send.</param>
     Task SendAsync(string to, string subject, string body, CancellationToken ct = default);
+
+    /// <summary>Sends an email with a queue priority (senders without a queue ignore it).</summary>
+    /// <param name="to">Recipient address.</param>
+    /// <param name="subject">Subject line.</param>
+    /// <param name="body">Plain-text body.</param>
+    /// <param name="priority">Queue order.</param>
+    /// <param name="ct">Cancels the send.</param>
+    Task SendAsync(string to, string subject, string body, EmailPriority priority, CancellationToken ct = default) => SendAsync(to, subject, body, ct);
+}
+
+/// <summary>The provider refused for now (HTTP 429, SMTP 421/450/451/452): retry later.</summary>
+/// <param name="message">Provider text.</param>
+public sealed class EmailThrottledException(string message) : Exception(message);
+
+/// <summary>Email queue numbers for the product operator.</summary>
+/// <param name="Pending">Waiting to send (incl. retries).</param>
+/// <param name="Failed">Gave up after every retry; kept, never dropped.</param>
+/// <param name="SentLastHour">Sent in the last 60 minutes.</param>
+/// <param name="OldestPendingAt">When the oldest waiting email was queued.</param>
+public sealed record EmailQueueStats(int Pending, int Failed, int SentLastHour, DateTimeOffset? OldestPendingAt);
+
+/// <summary>Reads the email queue (operator view).</summary>
+public interface IEmailQueueStats
+{
+    /// <summary>Current numbers.</summary>
+    /// <param name="ct">Cancels the read.</param>
+    Task<EmailQueueStats> GetAsync(CancellationToken ct);
 }
 
 /// <summary>

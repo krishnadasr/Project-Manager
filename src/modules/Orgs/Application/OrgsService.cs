@@ -210,7 +210,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         var orgName = await GetOrgNameAsync(ct);
         var link = $"{AppUrls.Base(config)}/app/accept-invite?token={Uri.EscapeDataString(token)}";
         await email.SendAsync(address, $"{inviterName} invited you to {orgName} on {Brand.Name}",
-            $"{inviterName} invited you to join {orgName}.\n\nAccept: {link}\n\nThe link works for 7 days.", ct);
+            $"{inviterName} invited you to join {orgName}.\n\nAccept: {link}\n\nThe link works for 7 days.", EmailPriority.Critical, ct);
     }
 
     /// <summary>Gives an invite a new token hash and a fresh 7-day expiry.</summary>
