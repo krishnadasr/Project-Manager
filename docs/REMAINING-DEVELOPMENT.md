@@ -1,5 +1,5 @@
 # Remaining development (all pending features, billing last)
-Updated 21 Dec 2026 · Owner decision: build every remaining feature first, and do billing last.
+Updated 21 Dec 2026 (Week 10) · Owner decision: build every remaining feature first, and do billing last.
 Source: the requirements doc FR list, compared with the Week 1 to 7 reports and DECISIONS. "Missing" means not built. "Partial" means some of it ships. **Claude Code starts each week by checking this list against the code, because I matched it from reports, not from the source.**
 
 ## Gap list by requirement
@@ -13,7 +13,7 @@ Source: the requirements doc FR list, compared with the Week 1 to 7 reports and 
 | Notifications FR-10 | Per-user preferences, daily digest, due soon / overdue / watched status / blocker escalated events | 9 (done 21 Dec) |
 | Blockers FR-7.2 | Auto-escalation rule | 9 (done 21 Dec) |
 | Standup FR-9.4 | End-of-day summary → async standup (canvas Standup screen) | 9 (done 21 Dec) |
-| Git FR-15 | GitHub first (GitLab and Azure DevOps later): connect repo, key in branch/commit/PR, ticket shows Git info, automation rules, Git-based cycle time | 10 |
+| Git FR-15 | GitHub first (GitLab and Azure DevOps later): connect repo, key in branch/commit/PR, ticket shows Git info, automation rules, Git-based cycle time | 10 (GitHub done 21 Dec; GitLab, Azure DevOps later) |
 | Search FR-11, 17.10 | Ctrl+K global search (tickets, projects, people, comments, file names), structured filters, permission-safe | 11 |
 | Views FR-5 | Swimlanes (5.1), table, calendar and timeline views (5.3), saved filters shareable by link (5.4) | 11 |
 | Drive leftovers FR-17 | Attach from Drive (17.5), PDF preview (17.7), file size limit 25 MB vs the doc's proposed 100 MB (decide), malware scan (paid; decide) | 11 |
