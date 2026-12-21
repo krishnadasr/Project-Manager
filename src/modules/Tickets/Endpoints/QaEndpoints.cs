@@ -70,6 +70,7 @@ public static class QaEndpoints
         g.MapPost("/runs", AddRun).RequireProjectPermission(Permissions.QaManage);
         g.MapDelete("/runs/{runId:guid}", DeleteRun).RequireProjectPermission(Permissions.QaManage);
         g.MapPut("/runs/{runId:guid}/results/{resultId:guid}", SetResult).RequireProjectPermission(Permissions.QaManage);
+        g.MapPost("/runs/{runId:guid}/finish", FinishRun).RequireProjectPermission(Permissions.QaManage);
         g.MapPost("/runs/{runId:guid}/results/{resultId:guid}/bug", FileBug).RequireProjectPermission(Permissions.QaManage);
         app.MapGet("/api/projects/{projectId:guid}/milestones/{milestoneId:guid}/readiness", Readiness).RequireProjectPermission(Permissions.ProjectView);
     }
@@ -119,13 +120,22 @@ public static class QaEndpoints
     }
 
     /// <summary>GET …/qa/cases: live cases, optionally in one suite or with one tag.</summary>
-    private static async Task<IResult> ListCases(Guid projectId, Guid? suiteId, string? tag, TicketsDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListCases(Guid projectId, Guid? suiteId, string? tag, HttpContext http, TicketsDbContext db, CancellationToken ct)
     {
         var q = db.TestCases.Where(c => c.ProjectId == projectId && c.ArchivedAt == null);
         q = suiteId is { } s ? q.Where(c => c.SuiteId == s) : q;
         q = tag is { Length: > 0 } t ? q.Where(c => c.Tags.Contains(t.ToLowerInvariant())) : q;
-        return Results.Ok(await q.OrderBy(c => c.Title).Take(1000)
-            .Select(c => new { c.Id, c.Title, c.SuiteId, c.Priority, c.Tags, c.StoryIds, c.Version, Steps = c.Steps.Count, c.UpdatedAt }).ToListAsync(ct));
+        var cases = await q.OrderBy(c => c.Number).Take(1000).ToListAsync(ct);
+        var ids = cases.Select(c => c.Id).ToList();
+        // Last result = the newest result that was actually run (pass, fail, blocked, skipped), across runs.
+        var last = (await db.TestResults.Where(r => ids.Contains(r.CaseId) && r.At != null).GroupBy(r => r.CaseId)
+            .Select(g => g.OrderByDescending(r => r.At).Select(r => new { r.CaseId, r.Status, r.At }).First()).ToListAsync(ct)).ToDictionary(r => r.CaseId);
+        var stories = await StoriesAsync([.. cases.SelectMany(c => c.StoryIds).Distinct()], http.ProjectAccess().Key, db, ct);
+        return Results.Ok(cases.Select(c => new
+        {
+            c.Id, c.Number, c.Title, c.SuiteId, c.Priority, c.Tags, c.StoryIds, c.Version, Steps = c.Steps.Count, c.UpdatedAt,
+            LastResult = last.TryGetValue(c.Id, out var l) ? l.Status : (TestResultStatus?)null, LastRunAt = l?.At, Stories = stories.Where(s => c.StoryIds.Contains(s.Id)),
+        }));
     }
 
     /// <summary>GET …/qa/cases/{caseId}: the case with its linked stories' keys.</summary>
@@ -134,7 +144,7 @@ public static class QaEndpoints
         var c = await db.TestCases.FirstOrDefaultAsync(x => x.Id == caseId && x.ProjectId == projectId, ct);
         return c is null ? PermissionFilters.NotFound() : Results.Ok(new
         {
-            c.Id, c.Title, c.SuiteId, c.Preconditions, c.Steps, c.Expected, c.Priority, c.Tags, c.Version, c.UpdatedAt, c.ArchivedAt,
+            c.Id, c.Number, c.Title, c.SuiteId, c.Preconditions, c.Steps, c.Expected, c.Priority, c.Tags, c.Version, c.UpdatedAt, c.ArchivedAt,
             Stories = await StoriesAsync(c.StoryIds, http.ProjectAccess().Key, db, ct),
         });
     }
@@ -148,9 +158,11 @@ public static class QaEndpoints
             return error;
         }
 
+        c.Number = await db.TestCases.Where(x => x.ProjectId == projectId).MaxAsync(x => (int?)x.Number, ct) ?? 0;
+        c.Number++; // shortcut: two cases created at the same instant hit the unique index (one 500, retry works); fine for QA volumes
         db.TestCases.Add(c);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/projects/{projectId}/qa/cases/{c.Id}", new { c.Id, c.Version });
+        return Results.Created($"/api/projects/{projectId}/qa/cases/{c.Id}", new { c.Id, c.Number, c.Version });
     }
 
     /// <summary>PUT …/qa/cases/{caseId}: a content change bumps the version (past runs keep their copy).</summary>
@@ -192,7 +204,7 @@ public static class QaEndpoints
         var statuses = (await db.TestResults.Where(x => ids.Contains(x.RunId)).Select(x => new { x.RunId, x.Status }).ToListAsync(ct)).ToLookup(x => x.RunId, x => x.Status);
         return Results.Ok(runs.Select(r => new
         {
-            r.Id, r.Name, r.SprintId, r.MilestoneId, r.Environment, r.AssigneeUserId, r.CreatedAt, Progress = QaMath.Progress([.. statuses[r.Id]]),
+            r.Id, r.Name, r.SprintId, r.MilestoneId, r.Environment, r.AssigneeUserId, r.CreatedAt, r.FinishedAt, Progress = QaMath.Progress([.. statuses[r.Id]]),
         }));
     }
 
@@ -212,7 +224,7 @@ public static class QaEndpoints
         var stories = await StoriesAsync([.. results.SelectMany(r => r.StoryIds).Distinct()], key, db, ct);
         return Results.Ok(new
         {
-            run.Id, run.Name, run.SprintId, run.MilestoneId, run.Environment, run.AssigneeUserId, run.CreatedAt,
+            run.Id, run.Name, run.SprintId, run.MilestoneId, run.Environment, run.AssigneeUserId, run.CreatedAt, run.FinishedAt,
             Progress = QaMath.Progress([.. results.Select(r => r.Status)]),
             People = await projects.GetPeopleAsync(projectId, ct),
             Results = results.Select(r => new
@@ -296,6 +308,20 @@ public static class QaEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>POST …/runs/{runId}/finish: closes the run; its results are locked (Not run stays Not run and counts in the pass rate).</summary>
+    private static async Task<IResult> FinishRun(Guid projectId, Guid runId, TicketsDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var run = await db.TestRuns.FirstOrDefaultAsync(r => r.Id == runId && r.ProjectId == projectId, ct);
+        if (run is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        run.FinishedAt ??= time.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
     /// <summary>PUT …/runs/{runId}/results/{resultId}: pass, fail, blocked, skipped or back to not run, with who, when, note and files.</summary>
     private static async Task<IResult> SetResult(Guid projectId, Guid runId, Guid resultId, ResultRequest req, TicketsDbContext db, ICurrentUser me, CancellationToken ct)
     {
@@ -303,6 +329,11 @@ public static class QaEndpoints
         if (r is null)
         {
             return PermissionFilters.NotFound();
+        }
+
+        if (await db.TestRuns.AnyAsync(x => x.Id == runId && x.FinishedAt != null, ct))
+        {
+            return Results.Problem(statusCode: 409, title: "This run is finished. Start a new run to test again.");
         }
 
         if (req.Status is not { } status || !Enum.IsDefined(status))

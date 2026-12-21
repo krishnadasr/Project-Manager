@@ -10,6 +10,7 @@ import { Toasts } from '../../shared/ui/toast';
 import { Project, ProjectsApi } from '../projects/projects.api';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { typeLabel } from '../tickets/tickets.api';
+import { Readiness } from '../qa/qa-run';
 import { MILESTONE_STATUSES, Milestone, MilestoneDetail as Detail, MilestoneForm, MilestoneStatus, MilestonesApi } from './milestones.api';
 
 /**
@@ -42,12 +43,12 @@ const STYLES = `
   @media (max-width: 640px) { .form { grid-template-columns: 1fr; } }
 `;
 
-/** FR-3.4 Milestones and releases of a project. No canvas board yet: follows the Backlog sprint cards. */
+/** FR-3.4 + FR-14.5 Milestones and releases of a project (canvas Releases board: table with tests passed, readiness of a release under it). */
 @Component({
   selector: 'app-milestones',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Badge, Button, Field, Icon],
-  styles: STYLES,
+  imports: [DatePipe, RouterLink, Badge, Button, Field, Icon, Readiness],
+  styles: STYLES + `.prog { display: flex; gap: 8px; align-items: center; min-width: 120px; } .prog .bar { flex: 1; } tr.on td { background: var(--pri-soft); }`,
   template: `
     @if (project(); as p) {
       <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', p.id]">{{ p.name }}</a></div>
@@ -93,43 +94,59 @@ const STYLES = `
         </form>
       }
 
-      <div class="cards">
-        @for (m of milestones(); track m.id) {
-          <div class="box" style="padding:0">
-            <a class="m" [routerLink]="['/app/projects', p.id, 'milestones', m.id]">
-              <div class="row-wrap">
-                <b class="grow">{{ m.name }}</b>
-                @if (m.type === 'Release') {
-                  <app-badge tone="pri">Release{{ m.versionTag ? ' ' + m.versionTag : '' }}</app-badge>
-                }
-                <app-badge [tone]="tone(m.status)">{{ m.status }}</app-badge>
-              </div>
-              <div class="mut small">{{ m.targetDate ? 'Target ' + (m.targetDate | date: 'd MMM yyyy') : 'No target date' }}</div>
-              <div class="bar" role="progressbar" [attr.aria-label]="m.name + ' progress'" [attr.aria-valuenow]="pct(m)" aria-valuemin="0" aria-valuemax="100">
-                <span [style.width.%]="pct(m)"></span>
-              </div>
-              <div class="stats">
-                <span>{{ m.progress.done }}/{{ m.progress.total }} tickets</span>
-                <span>{{ m.progress.donePoints }}/{{ m.progress.totalPoints }} pts</span>
-                @if (m.progress.overdue) {
-                  <span class="late">{{ m.progress.overdue }} overdue</span>
-                }
-                @if (m.progress.openBugs) {
-                  <span>{{ m.progress.openBugs }} open bug{{ m.progress.openBugs === 1 ? '' : 's' }}</span>
-                }
-              </div>
-            </a>
-            @if (canManage()) {
-              <div style="padding:0 16px 12px"><button appButton="flat" type="button" (click)="edit(m)"><app-icon name="edit" [size]="16" />Edit</button></div>
-            }
-          </div>
-        } @empty {
-          <section class="box stack" style="padding:20px">
-            <b>No milestones yet.</b>
-            <div class="mut">A milestone groups tickets toward a date; a release adds a version tag. Pick it on a ticket or with bulk edit.</div>
+      @if (milestones().length) {
+        <section class="box" aria-label="Milestones and releases" style="padding:0;overflow-x:auto">
+          <table class="table">
+            <thead><tr><th scope="col">Release</th><th scope="col">Target date</th><th scope="col">Progress</th><th scope="col">Open bugs</th><th scope="col">Tests passed</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (m of milestones(); track m.id) {
+                <tr [class.on]="m.id === readinessFor()?.id">
+                  <td>
+                    <a [routerLink]="['/app/projects', p.id, 'milestones', m.id]"><b>{{ m.name }}</b></a>
+                    @if (m.type === 'Release') {
+                      <app-badge tone="pri">Release{{ m.versionTag ? ' ' + m.versionTag : '' }}</app-badge>
+                    }
+                  </td>
+                  <td data-label="Target date" class="num">{{ m.targetDate ? (m.targetDate | date: 'd MMM yyyy') : '–' }}</td>
+                  <td data-label="Progress">
+                    <div class="prog">
+                      <div class="bar" role="progressbar" [attr.aria-label]="m.name + ' progress'" [attr.aria-valuenow]="pct(m)" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="pct(m)"></span></div>
+                      <span class="num small">{{ pct(m) }}%</span>
+                    </div>
+                    <span class="mut small">{{ m.progress.done }}/{{ m.progress.total }} tickets</span>
+                    @if (m.progress.overdue) {
+                      <span class="late small">{{ m.progress.overdue }} overdue</span>
+                    }
+                  </td>
+                  <td data-label="Open bugs" class="num">{{ m.progress.openBugs }}</td>
+                  <td data-label="Tests passed" class="num">{{ m.testsPassed === null ? 'not run' : m.testsPassed.toFixed(1) + '%' }}</td>
+                  <td data-label="Status"><app-badge [tone]="tone(m.status)">{{ m.status }}</app-badge></td>
+                  <td>
+                    <div class="row-wrap" style="gap:4px;justify-content:flex-end">
+                      @if (m.type === 'Release') {
+                        <button appButton="flat" type="button" (click)="readinessId.set(m.id)" [attr.aria-pressed]="m.id === readinessFor()?.id">Readiness</button>
+                      }
+                      @if (canManage()) {
+                        <button appButton="flat" type="button" (click)="edit(m)" [attr.aria-label]="'Edit ' + m.name"><app-icon name="edit" [size]="16" /></button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+        @if (readinessFor(); as r) {
+          <section class="box" aria-label="Release readiness" style="padding:16px;margin-top:16px">
+            <app-readiness [id]="p.id" [milestoneId]="r.id" [embedded]="true" />
           </section>
         }
-      </div>
+      } @else {
+        <section class="box stack" style="padding:20px">
+          <b>No milestones yet.</b>
+          <div class="mut">A milestone groups tickets toward a date; a release adds a version tag. Pick it on a ticket or with bulk edit.</div>
+        </section>
+      }
     } @else if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>
     } @else {
@@ -162,6 +179,13 @@ export class Milestones {
   protected readonly pct = percentDone;
   /** True when the user plans sprints here (same rule as the server). */
   protected readonly canManage = computed(() => this.project()?.permissions.includes('sprint.manage') ?? false);
+  /** Release picked for the readiness panel; null = the default. */
+  protected readonly readinessId = signal<string | null>(null);
+  /** Readiness shown under the table: the picked release, else the next open release by date, else the latest one. */
+  protected readonly readinessFor = computed(() => {
+    const releases = this.milestones().filter((m) => m.type === 'Release');
+    return releases.find((m) => m.id === this.readinessId()) ?? releases.find((m) => m.status !== 'Released' && m.status !== 'Done') ?? releases.at(-1) ?? null;
+  });
 
   /** Loads when the project changes. */
   constructor() {

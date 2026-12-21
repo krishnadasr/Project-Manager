@@ -205,7 +205,7 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.Preconditions).HasMaxLength(2000);
             e.Property(x => x.Expected).HasMaxLength(2000);
             e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
-            e.HasIndex(x => x.ProjectId);
+            e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
         });
         modelBuilder.Entity<TestRun>(e =>
         {

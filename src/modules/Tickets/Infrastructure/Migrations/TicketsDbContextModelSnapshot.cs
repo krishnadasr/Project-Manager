@@ -479,6 +479,10 @@ namespace Tickets.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("expected");
 
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid")
                         .HasColumnName("org_id");
@@ -535,7 +539,8 @@ namespace Tickets.Infrastructure.Migrations
 
                     b.HasIndex("OrgId");
 
-                    b.HasIndex("ProjectId");
+                    b.HasIndex("ProjectId", "Number")
+                        .IsUnique();
 
                     b.ToTable("test_cases", "tickets");
                 });
@@ -664,6 +669,10 @@ namespace Tickets.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("environment");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
 
                     b.Property<Guid?>("MilestoneId")
                         .HasColumnType("uuid")

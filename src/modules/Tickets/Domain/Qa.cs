@@ -52,6 +52,8 @@ public sealed class TestCase : IOrgScoped
     public Guid ProjectId { get; init; }
     /// <summary>Its suite (folder); null = no folder.</summary>
     public Guid? SuiteId { get; set; }
+    /// <summary>Per-project number, shown as TC-n.</summary>
+    public int Number { get; set; }
     /// <summary>Starts at 1; +1 on every content edit.</summary>
     public int Version { get; set; } = 1;
     /// <summary>What it checks.</summary>
@@ -97,6 +99,8 @@ public sealed class TestRun : IOrgScoped
     public Guid CreatedBy { get; init; }
     /// <summary>When it was created.</summary>
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    /// <summary>Set by "Finish run": results are locked; Not run stays Not run.</summary>
+    public DateTimeOffset? FinishedAt { get; set; }
 }
 
 /// <summary>One case in a run, with a copy of the case as it was when the run was made.</summary>

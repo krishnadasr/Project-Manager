@@ -20,6 +20,8 @@ export interface StoryRef {
 /** A row of the cases list. */
 export interface CaseRow {
   id: string;
+  /** Per-project number, shown as TC-n. */
+  number: number;
   title: string;
   suiteId: string | null;
   priority: Priority;
@@ -29,11 +31,16 @@ export interface CaseRow {
   /** Number of steps. */
   steps: number;
   updatedAt: string;
+  /** Newest result that was actually run; null = never run. */
+  lastResult: ResultStatus | null;
+  /** Linked stories with keys. */
+  stories: StoryRef[];
 }
 
 /** One case, for the editor. */
 export interface TestCase {
   id: string;
+  number: number;
   title: string;
   suiteId: string | null;
   preconditions: string | null;
@@ -76,6 +83,8 @@ export interface RunRow {
   environment: string | null;
   assigneeUserId: string | null;
   createdAt: string;
+  /** Set by Finish run: results are locked. */
+  finishedAt: string | null;
   progress: RunProgress;
 }
 
@@ -249,6 +258,14 @@ export class QaApi {
    */
   setResult(projectId: string, runId: string, resultId: string, body: { status: ResultStatus; comment: string | null; fileIds: string[] }): Promise<unknown> {
     return firstValueFrom(this.http.put(`${this.base(projectId)}/runs/${runId}/results/${resultId}`, body));
+  }
+  /**
+   * Finishes a run: its results are locked.
+   * @param projectId The project.
+   * @param runId The run.
+   */
+  finishRun(projectId: string, runId: string): Promise<unknown> {
+    return firstValueFrom(this.http.post(`${this.base(projectId)}/runs/${runId}/finish`, {}));
   }
   /**
    * Files a bug from a failed result, prefilled and linked.

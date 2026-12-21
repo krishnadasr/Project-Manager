@@ -41,6 +41,11 @@ import { RESULT_ACTIONS, RESULT_LABEL, Readiness as ReadinessData, ResultStatus,
         @if (r.environment) {
           <app-badge>{{ r.environment }}</app-badge>
         }
+        @if (r.finishedAt) {
+          <app-badge tone="ok">Finished {{ r.finishedAt | date: 'd MMM' }}</app-badge>
+        } @else if (canManage()) {
+          <button appButton="primary" type="button" (click)="finish()">Finish run</button>
+        }
       </div>
       <section class="box sum" aria-label="Progress">
         <div><b class="num">{{ rate() }}</b><span class="mut small">Pass rate</span></div>
@@ -81,7 +86,7 @@ import { RESULT_ACTIONS, RESULT_LABEL, Readiness as ReadinessData, ResultStatus,
                 @if (x.expected) {
                   <div><span class="mut small">Expected</span><br />{{ x.expected }}</div>
                 }
-                @if (canManage()) {
+                @if (canRecord()) {
                   <label class="label"
                     >Note (actual result)
                     <textarea appField rows="2" maxlength="2000" [value]="notes()[x.id] ?? x.comment ?? ''" (input)="note(x.id, $any($event.target).value)"></textarea>
@@ -101,7 +106,7 @@ import { RESULT_ACTIONS, RESULT_LABEL, Readiness as ReadinessData, ResultStatus,
                   @for (f of x.fileIds; track f; let i = $index) {
                     <a [href]="fileUrl(f)" target="_blank" rel="noopener">Attachment {{ i + 1 }}</a>
                   }
-                  @if (canManage()) {
+                  @if (canRecord()) {
                     <label appButton="flat" style="cursor:pointer">Attach file<input type="file" hidden (change)="attach(x, $any($event.target))" /></label>
                   }
                 </div>
@@ -157,6 +162,8 @@ export class QaRun {
   protected readonly tone = resultTone;
   /** True when the user records results (same rule as the server). */
   protected readonly canManage = computed(() => this.project()?.permissions.includes('qa.manage') ?? false);
+  /** Results can change only until the run is finished. */
+  protected readonly canRecord = computed(() => this.canManage() && !this.run()?.finishedAt);
   /** Pass rate text. */
   protected readonly rate = computed(() => (this.run() ? passRateText(this.run()!.progress) : '—'));
   /** Assignee name. */
@@ -177,6 +184,21 @@ export class QaRun {
    */
   protected note(id: string, text: string): void {
     this.notes.update((n) => ({ ...n, [id]: text }));
+  }
+
+  /** Finish run: locks the results; cases still Not run stay so (they count against the pass rate). */
+  protected async finish(): Promise<void> {
+    const left = this.run()?.progress.notRun ?? 0;
+    if (left && !confirm(`${left} case${left === 1 ? '' : 's'} not run yet. Finish anyway? They stay Not run.`)) {
+      return;
+    }
+
+    try {
+      await this.api.finishRun(this.id(), this.runId());
+      await this.load(this.id(), this.runId());
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
   }
 
   /**
@@ -277,8 +299,12 @@ export class QaRun {
   `,
   template: `
     @if (data(); as d) {
-      <div class="mut small"><a [routerLink]="['/app/projects', id(), 'milestones', milestoneId()]">{{ d.milestone.name }}</a> / Release readiness</div>
-      <div class="page-head"><h1>Release readiness</h1></div>
+      @if (embedded()) {
+        <h2 style="margin:0 0 10px">{{ d.milestone.name }} readiness</h2>
+      } @else {
+        <div class="mut small"><a [routerLink]="['/app/projects', id(), 'milestones', milestoneId()]">{{ d.milestone.name }}</a> / Release readiness</div>
+        <div class="page-head"><h1>Release readiness</h1></div>
+      }
       <section class="box verdict" aria-label="Verdict">
         <app-badge [tone]="d.verdict === 'Ready' ? 'ok' : d.verdict === 'AtRisk' ? 'watch' : 'block'">{{ verdictLabel[d.verdict] }}</app-badge>
         <span class="mut small"
@@ -324,6 +350,8 @@ export class Readiness {
   readonly id = input.required<string>();
   /** Milestone id (route param). */
   readonly milestoneId = input.required<string>();
+  /** Inside the Releases list (canvas Releases board): an h2 instead of the page header. */
+  readonly embedded = input(false);
   /** QA API client. */
   private readonly api = inject(QaApi);
   /** The numbers; null while loading. */

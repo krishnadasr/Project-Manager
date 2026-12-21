@@ -67,7 +67,13 @@ public static class MilestoneEndpoints
         var done = await DoneAsync(projectId, projects, ct);
         var milestones = await db.Milestones.Where(m => m.ProjectId == projectId).OrderBy(m => m.TargetDate == null).ThenBy(m => m.TargetDate).ThenBy(m => m.Name).ToListAsync(ct);
         var tickets = (await db.Tickets.Where(t => t.ProjectId == projectId && t.MilestoneId != null).ToListAsync(ct)).ToLookup(t => t.MilestoneId!.Value);
-        return Results.Ok(milestones.Select(m => View(m, ProgressOf([.. tickets[m.Id]], done, day), day)));
+        // "Tests passed" per release = pass rate of its newest run (the Releases table on the canvas).
+        var runs = (await db.TestRuns.Where(r => r.ProjectId == projectId && r.MilestoneId != null).OrderByDescending(r => r.CreatedAt).Select(r => new { r.Id, r.MilestoneId }).ToListAsync(ct))
+            .DistinctBy(r => r.MilestoneId).ToDictionary(r => r.MilestoneId!.Value, r => r.Id);
+        var runIds = runs.Values.ToList();
+        var results = (await db.TestResults.Where(x => runIds.Contains(x.RunId)).Select(x => new { x.RunId, x.Status }).ToListAsync(ct)).ToLookup(x => x.RunId, x => x.Status);
+        return Results.Ok(milestones.Select(m => View(m, ProgressOf([.. tickets[m.Id]], done, day), day,
+            runs.TryGetValue(m.Id, out var run) ? QaMath.Progress([.. results[run]]).PassRate : null)));
     }
 
     /// <summary>GET …/milestones/{milestoneId}: one milestone, its progress and its tickets.</summary>
@@ -193,8 +199,8 @@ public static class MilestoneEndpoints
     /// <param name="m">The milestone.</param>
     /// <param name="progress">Its progress.</param>
     /// <param name="today">Today in the user's time zone.</param>
-    private static object View(Milestone m, Progress progress, DateOnly today) =>
-        new { m.Id, m.Name, m.Description, m.TargetDate, Status = m.ShownStatus(today), SavedStatus = m.Status, m.Type, m.VersionTag, Progress = progress };
+    private static object View(Milestone m, Progress progress, DateOnly today, decimal? testsPassed = null) =>
+        new { m.Id, m.Name, m.Description, m.TargetDate, Status = m.ShownStatus(today), SavedStatus = m.Status, m.Type, m.VersionTag, Progress = progress, TestsPassed = testsPassed };
 
     /// <summary>The project's Done-category status ids.</summary>
     /// <param name="projectId">The project.</param>

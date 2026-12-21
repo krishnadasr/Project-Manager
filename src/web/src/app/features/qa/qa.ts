@@ -10,7 +10,7 @@ import { Milestone, MilestonesApi } from '../milestones/milestones.api';
 import { Project, ProjectMember, ProjectsApi } from '../projects/projects.api';
 import { PRIORITIES } from '../tickets/tickets.api';
 import { TicketsApi } from '../tickets/tickets.api';
-import { CaseForm, CaseRow, QaApi, RunForm, RunRow, Suite, passRateText } from './qa.api';
+import { CaseForm, CaseRow, QaApi, RESULT_LABEL, RunForm, RunRow, Suite, passRateText, resultTone } from './qa.api';
 
 /** Shared QA styles. */
 export const QA_STYLES = `
@@ -29,6 +29,13 @@ export const QA_STYLES = `
   .bar .s { background: var(--mut); opacity: .5; }
   .checks { display: flex; flex-wrap: wrap; gap: 6px; }
   .checks label { display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .split > .main { flex: 2 1 520px; min-width: 0; }
+  .form.side { flex: 1 1 320px; min-width: 0; grid-template-columns: 1fr; }
+  .link { all: unset; cursor: pointer; color: var(--pri); }
+  .link:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; border-radius: 4px; }
+  tr.on td { background: var(--pri-soft); }
+  td .meta { margin-top: 2px; font-size: 12px; }
   @media (max-width: 640px) { .form { grid-template-columns: 1fr; } }
 `;
 
@@ -44,7 +51,7 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
     .filter(Boolean);
 }
 
-/** FR-14 QA home of a project: test cases (list + editor) and test runs. No canvas board for QA yet: follows Milestones. */
+/** FR-14 QA home of a project: test cases (canvas TestCases board: table with TC ids and last result, editor beside it) and test runs. */
 @Component({
   selector: 'app-qa',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,8 +77,62 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
       </div>
 
       @if (tab() === 'cases') {
+        <div class="split">
+          <div class="main">
+        <div class="row-wrap" style="margin-bottom:10px">
+          <label class="label" style="min-width:200px"
+            >Suite
+            <select appField (change)="suiteFilter.set($any($event.target).value)">
+              <option value="">All suites</option>
+              @for (s of suites(); track s.id) {
+                <option [value]="s.id">{{ s.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="label grow">Search <input appField type="search" (input)="search.set($any($event.target).value)" placeholder="Title or tag" /></label>
+        </div>
+        <section class="box" aria-label="Test cases" style="padding:0;overflow-x:auto">
+          @if (shownCases().length) {
+            <table class="table">
+              <thead><tr><th scope="col">ID</th><th scope="col">Title</th><th scope="col">Linked story</th><th scope="col">Priority</th><th scope="col">Last result</th></tr></thead>
+              <tbody>
+                @for (c of shownCases(); track c.id) {
+                  <tr [class.on]="caseForm()?.id === c.id">
+                    <td><button type="button" class="link num" (click)="editCase(c.id)" [attr.aria-label]="'Open TC-' + c.number + ' ' + c.title"><b>TC-{{ c.number }}</b></button></td>
+                    <td data-label="Title">
+                      {{ c.title }}
+                      <span class="meta">
+                        <span>{{ suiteName(c.suiteId) }} · v{{ c.version }} · {{ c.steps }} step{{ c.steps === 1 ? '' : 's' }}</span>
+                        @for (t of c.tags; track t) {
+                          <app-badge>{{ t }}</app-badge>
+                        }
+                      </span>
+                    </td>
+                    <td data-label="Linked story" class="mut">
+                      @for (s of c.stories; track s.id) {
+                        <a [routerLink]="['/app/tickets', s.key]" [title]="s.title">{{ s.key }}</a>{{ $last ? '' : ', ' }}
+                      } @empty {
+                        –
+                      }
+                    </td>
+                    <td data-label="Priority">{{ c.priority }}</td>
+                    <td data-label="Last result">
+                      <app-badge [tone]="c.lastResult ? tone(c.lastResult) : undefined">{{ c.lastResult ? label[c.lastResult] : 'Not run' }}</app-badge>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <div class="stack" style="padding:20px">
+              <b>No test cases yet.</b>
+              <div class="mut">A case lists steps and the expected result. Group cases in suites and tag them to build runs.</div>
+            </div>
+          }
+        </section>
+          </div>
         @if (caseForm(); as e) {
-          <form class="box form" [attr.aria-label]="e.id ? 'Edit test case' : 'New test case'" (submit)="$event.preventDefault(); saveCase()">
+          <form class="box form side" [attr.aria-label]="e.id ? 'Edit test case' : 'New test case'" (submit)="$event.preventDefault(); saveCase()">
             <fieldset class="full form" style="all:unset;display:contents" [disabled]="!canManage()">
             <label class="label full">Title <input appField [value]="e.form.title" (input)="patchCase({ title: $any($event.target).value })" maxlength="200" required /></label>
             <label class="label"
@@ -116,39 +177,7 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
             </div>
           </form>
         }
-        <div class="row-wrap" style="margin-bottom:10px">
-          <label class="label" style="min-width:200px"
-            >Suite
-            <select appField (change)="suiteFilter.set($any($event.target).value)">
-              <option value="">All suites</option>
-              @for (s of suites(); track s.id) {
-                <option [value]="s.id">{{ s.name }}</option>
-              }
-            </select>
-          </label>
-          <label class="label grow">Search <input appField type="search" (input)="search.set($any($event.target).value)" placeholder="Title or tag" /></label>
         </div>
-        <section class="box rows" aria-label="Test cases">
-          @for (c of shownCases(); track c.id) {
-            <button type="button" class="r" (click)="editCase(c.id)">
-              <b>{{ c.title }}</b>
-              <span class="mut small num">v{{ c.version }}</span>
-              <span class="meta">
-                <span>{{ suiteName(c.suiteId) }}</span>
-                <span>{{ c.steps }} step{{ c.steps === 1 ? '' : 's' }}</span>
-                <span>{{ c.priority }}</span>
-                @for (t of c.tags; track t) {
-                  <app-badge>{{ t }}</app-badge>
-                }
-              </span>
-            </button>
-          } @empty {
-            <div class="stack" style="padding:20px">
-              <b>No test cases yet.</b>
-              <div class="mut">A case lists steps and the expected result. Group cases in suites and tag them to build runs.</div>
-            </div>
-          }
-        </section>
       } @else {
         @if (runForm(); as f) {
           <form class="box form" aria-label="New test run" (submit)="$event.preventDefault(); saveRun()">
@@ -260,6 +289,10 @@ export class Qa {
   protected readonly caseForm = signal<{ id: string | null; version: number; form: CaseForm } | null>(null);
   /** Story keys typed in the editor. */
   protected readonly storyKeys = signal('');
+  /** Result labels ("Not run", "Passed" …). */
+  protected readonly label = RESULT_LABEL;
+  /** Badge tone of a result. */
+  protected readonly tone = resultTone;
   /** Open run form. */
   protected readonly runForm = signal<RunForm | null>(null);
   /** Priority options. */
