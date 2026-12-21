@@ -337,6 +337,11 @@ export class QaRun {
           <span class="big num">{{ d.storiesNotVerified }}</span>
           <span class="mut small">of {{ d.stories }} stories</span>
         </section>
+        <section class="box card" aria-label="Open pull requests">
+          <span class="mut small">Open pull requests</span>
+          <span class="big num">{{ d.openPrs }}</span>
+          <span class="mut small">linked to this release's tickets</span>
+        </section>
       </div>
     } @else if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>

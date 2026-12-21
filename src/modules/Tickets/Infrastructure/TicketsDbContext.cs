@@ -56,6 +56,26 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<StandupUpdate> Standups => Set<StandupUpdate>();
     /// <summary>Due reminders already sent (FR-10.2).</summary>
     public DbSet<TicketReminder> Reminders => Set<TicketReminder>();
+    /// <summary>Connected GitHub App installations (FR-15.1).</summary>
+    public DbSet<GitInstallation> GitInstallations => Set<GitInstallation>();
+    /// <summary>Repos used by projects.</summary>
+    public DbSet<GitRepo> GitRepos => Set<GitRepo>();
+    /// <summary>Repo ↔ project.</summary>
+    public DbSet<GitRepoLink> GitRepoLinks => Set<GitRepoLink>();
+    /// <summary>Per-project automation rules (FR-15.4).</summary>
+    public DbSet<GitAutomation> GitAutomations => Set<GitAutomation>();
+    /// <summary>Branches.</summary>
+    public DbSet<GitBranch> GitBranches => Set<GitBranch>();
+    /// <summary>Commits.</summary>
+    public DbSet<GitCommit> GitCommits => Set<GitCommit>();
+    /// <summary>Pull requests.</summary>
+    public DbSet<GitPullRequest> GitPullRequests => Set<GitPullRequest>();
+    /// <summary>CI checks per commit.</summary>
+    public DbSet<GitCheck> GitChecks => Set<GitCheck>();
+    /// <summary>Ticket ↔ branch / PR / commit.</summary>
+    public DbSet<GitLink> GitLinks => Set<GitLink>();
+    /// <summary>Webhook deliveries (idempotency; platform-wide).</summary>
+    public DbSet<GitDelivery> GitDeliveries => Set<GitDelivery>();
 
     /// <summary>Adds the user as a watcher unless they already watch (no-op then). Runs at once, not on SaveChanges.</summary>
     /// <param name="ticketId">The ticket.</param>
@@ -206,6 +226,83 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.Expected).HasMaxLength(2000);
             e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
+        });
+        modelBuilder.Entity<GitInstallation>(e =>
+        {
+            e.ToTable("git_installations");
+            e.HasIndex(x => x.InstallationId).IsUnique(); // one GitHub account → one org
+            e.Property(x => x.Provider).HasMaxLength(20);
+            e.Property(x => x.Account).HasMaxLength(100);
+        });
+        modelBuilder.Entity<GitRepo>(e =>
+        {
+            e.ToTable("git_repos");
+            e.HasIndex(x => x.ExternalId).IsUnique();
+            e.HasIndex(x => x.InstallationId);
+            e.Property(x => x.ExternalId).HasMaxLength(40);
+            e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.Url).HasMaxLength(300);
+        });
+        modelBuilder.Entity<GitRepoLink>(e =>
+        {
+            e.ToTable("git_repo_links");
+            e.HasKey(x => new { x.RepoId, x.ProjectId });
+            e.HasIndex(x => x.ProjectId);
+        });
+        modelBuilder.Entity<GitAutomation>(e =>
+        {
+            e.ToTable("git_automation");
+            e.HasKey(x => x.ProjectId);
+        });
+        modelBuilder.Entity<GitBranch>(e =>
+        {
+            e.ToTable("git_branches");
+            e.HasIndex(x => new { x.RepoId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(250);
+        });
+        modelBuilder.Entity<GitCommit>(e =>
+        {
+            e.ToTable("git_commits");
+            e.HasIndex(x => new { x.RepoId, x.Sha }).IsUnique();
+            e.Property(x => x.Sha).HasMaxLength(64);
+            e.Property(x => x.Message).HasMaxLength(300);
+            e.Property(x => x.Author).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(300);
+        });
+        modelBuilder.Entity<GitPullRequest>(e =>
+        {
+            e.ToTable("git_pull_requests");
+            e.HasIndex(x => new { x.RepoId, x.Number }).IsUnique();
+            e.HasIndex(x => new { x.RepoId, x.HeadSha });
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.State).HasMaxLength(10);
+            e.Property(x => x.Author).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(300);
+            e.Property(x => x.HeadRef).HasMaxLength(250);
+            e.Property(x => x.HeadSha).HasMaxLength(64);
+            e.Property(x => x.Review).HasMaxLength(20);
+        });
+        modelBuilder.Entity<GitCheck>(e =>
+        {
+            e.ToTable("git_checks");
+            e.HasKey(x => new { x.RepoId, x.Sha, x.Name });
+            e.Property(x => x.Sha).HasMaxLength(64);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Status).HasMaxLength(10);
+        });
+        modelBuilder.Entity<GitLink>(e =>
+        {
+            e.ToTable("git_links");
+            e.HasKey(x => new { x.TicketId, x.Kind, x.ItemId });
+            e.HasIndex(x => x.ItemId);
+            e.Property(x => x.Kind).HasMaxLength(10);
+        });
+        modelBuilder.Entity<GitDelivery>(e =>
+        {
+            e.ToTable("git_deliveries");
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.Event).HasMaxLength(50);
+            e.HasIndex(x => x.ReceivedAt);
         });
         modelBuilder.Entity<TestRun>(e =>
         {

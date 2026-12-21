@@ -16,6 +16,7 @@ import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
 import { CustomField, CustomFieldsApi, fieldFilters, matchesFilter } from '../tickets/custom-fields';
 import { Milestone, MilestonesApi } from '../milestones/milestones.api';
+import { GitApi, GitIndicator } from '../projects/git.api';
 import { PRIORITIES } from '../tickets/tickets.api';
 
 /** localStorage key of the last board opened. */
@@ -107,6 +108,18 @@ export class ProjectBoard {
   protected readonly milestones = signal<Milestone[]>([]);
   /** Milestones API client. */
   private readonly milestonesApi = inject(MilestonesApi);
+  /** PR / build hint per ticket (FR-15.3). */
+  protected readonly git = signal<ReadonlyMap<string, GitIndicator>>(new Map());
+  private readonly gitApi = inject(GitApi);
+
+  /**
+   * Screen-reader text of a card's Git hint.
+   * @param g The hint.
+   */
+  protected gitLabel(g: GitIndicator): string {
+    return `Pull request ${g.pr}${g.build ? ', build ' + g.build : ''}`;
+  }
+
   /** List view: ids of the selected rows (bulk edit). */
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
   /** Priority options for bulk edit. */
@@ -426,6 +439,7 @@ export class ProjectBoard {
       this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
       this.activeColumn.update((c) => c ?? p.statuses[0]?.id ?? null);
       void this.milestonesApi.list(id).then((m) => this.milestones.set(m), () => undefined);
+      void this.gitApi.indicators(id).then((g) => this.git.set(new Map(g.map((x) => [x.ticketId, x]))), () => undefined);
       this.customFields.set((await this.fieldsApi.list(id).catch(() => ({ fields: [] as CustomField[] }))).fields.filter((f) => !f.deletedAt));
       localStorage.setItem(LAST_PROJECT_KEY, id);
     } catch (e) {

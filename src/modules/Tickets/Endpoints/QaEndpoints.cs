@@ -438,6 +438,9 @@ public static class QaEndpoints
         var progress = run is null ? null : QaMath.Progress(await db.TestResults.Where(x => x.RunId == run.Id).Select(x => x.Status).ToListAsync(ct));
         var critical = openBugs.Count(b => b.Severity is Severity.Critical or Severity.Blocker);
         var high = openBugs.Count(b => b.Severity == Severity.Major);
+        var ticketIds = db.Tickets.Where(t => t.MilestoneId == milestoneId).Select(t => t.Id);
+        var prIds = db.GitLinks.Where(l => l.Kind == "pr" && ticketIds.Contains(l.TicketId)).Select(l => l.ItemId);
+        var openPrs = await db.GitPullRequests.CountAsync(p => prIds.Contains(p.Id) && p.State == "open", ct); // FR-15.3
         return Results.Ok(new
         {
             Milestone = new { m.Id, m.Name, m.Type, m.VersionTag, m.TargetDate },
@@ -445,6 +448,7 @@ public static class QaEndpoints
             LatestRun = run is null ? null : new { run.Id, run.Name, run.CreatedAt, Progress = progress },
             Stories = stories.Count,
             StoriesNotVerified = stories.Count(s => !verified.Contains(s.StatusId)),
+            OpenPrs = openPrs,
             Verdict = QaMath.Verdict(critical, high, progress?.PassRate, limits.Value),
             Thresholds = limits.Value,
         });

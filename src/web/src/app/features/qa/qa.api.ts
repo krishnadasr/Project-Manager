@@ -129,6 +129,8 @@ export interface Readiness {
   latestRun: { id: string; name: string; createdAt: string; progress: RunProgress } | null;
   stories: number;
   storiesNotVerified: number;
+  /** Open pull requests linked to the release's tickets (FR-15.3). */
+  openPrs: number;
   verdict: Verdict;
   thresholds: { notReadyBelow: number; atRiskBelow: number };
 }

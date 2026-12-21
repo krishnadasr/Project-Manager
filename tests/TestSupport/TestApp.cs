@@ -91,6 +91,7 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimits:Public:PermitPerMinute", "100000");
         builder.UseSetting("Admin:Emails", OperatorEmail);
         builder.UseSetting("Marketing:OwnerEmail", OwnerEmail);
+        builder.UseSetting("GitHub:WebhookSecret", GitHubKit.Secret);
         builder.ConfigureTestServices(s =>
         {
             s.AddSingleton<IEmailSender>(Emails);
