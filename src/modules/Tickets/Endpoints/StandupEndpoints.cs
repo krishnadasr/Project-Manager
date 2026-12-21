@@ -37,9 +37,9 @@ public static class StandupEndpoints
     }
 
     /// <summary>GET /api/standup/draft?today=: my posted update for the day (if any) and a pre-filled draft.</summary>
-    private static async Task<IResult> Draft(DateOnly? today, TicketsDbContext db, WorkQueries work, IUserClock clock, ICurrentUser me, CancellationToken ct)
+    private static async Task<IResult> Draft(DateOnly? today, HttpContext http, TicketsDbContext db, WorkQueries work, IUserClock clock, ICurrentUser me, CancellationToken ct)
     {
-        var day = WorkEndpoints.Today(today);
+        var day = await WorkEndpoints.TodayAsync(today, http, ct);
         var userId = me.UserId;
         var posted = await db.Standups.Where(s => s.UserId == userId && s.Day == day).Select(s => new { s.Done, s.Next, s.Blockers, s.PostedAt }).FirstOrDefaultAsync(ct);
         var scope = await work.ScopeAsync(ct);
@@ -83,7 +83,7 @@ public static class StandupEndpoints
     }
 
     /// <summary>PUT /api/standup?today=: posts (or edits) my update for the day; leads may get it in their digest.</summary>
-    private static async Task<IResult> Post(DateOnly? today, StandupRequest req, TicketsDbContext db, WorkQueries work, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+    private static async Task<IResult> Post(DateOnly? today, StandupRequest req, HttpContext http, TicketsDbContext db, WorkQueries work, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
     {
         var (done, next, blockers) = (TicketEndpoints.Blank(req.Done), TicketEndpoints.Blank(req.Next), TicketEndpoints.Blank(req.Blockers));
         if (done is { Length: > 4000 } || next is { Length: > 4000 } || blockers is { Length: > 2000 })
@@ -96,7 +96,7 @@ public static class StandupEndpoints
             return TicketEndpoints.Invalid("done", "Write something before posting.");
         }
 
-        var day = WorkEndpoints.Today(today);
+        var day = await WorkEndpoints.TodayAsync(today, http, ct);
         var userId = me.UserId;
         var update = await db.Standups.FirstOrDefaultAsync(s => s.UserId == userId && s.Day == day, ct);
         if (update is null)
@@ -126,7 +126,7 @@ public static class StandupEndpoints
     /// <summary>GET /api/projects/{projectId}/standup?day=: members' updates for the day, who is missing, and the project's blocked tickets.</summary>
     private static async Task<IResult> Team(Guid projectId, DateOnly? day, HttpContext http, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
     {
-        var date = day ?? WorkEndpoints.Today(null);
+        var date = day ?? (await projects.GetSprintRulesAsync(projectId, ct)).Today;
         var people = await projects.GetPeopleAsync(projectId, ct);
         var ids = people.Select(p => p.UserId).ToList();
         var updates = await db.Standups.Where(s => s.Day == date && ids.Contains(s.UserId)).OrderBy(s => s.PostedAt)

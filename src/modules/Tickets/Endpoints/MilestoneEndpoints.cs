@@ -61,9 +61,9 @@ public static class MilestoneEndpoints
     /// <param name="db">The module database.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> List(Guid projectId, DateOnly? today, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
+    private static async Task<IResult> List(Guid projectId, DateOnly? today, TicketsDbContext db, IProjectsApi projects, TimeProvider time, CancellationToken ct)
     {
-        var day = WorkEndpoints.Today(today);
+        var day = time.Today(today, (await projects.GetSprintRulesAsync(projectId, ct)).TimeZone);
         var done = await DoneAsync(projectId, projects, ct);
         var milestones = await db.Milestones.Where(m => m.ProjectId == projectId).OrderBy(m => m.TargetDate == null).ThenBy(m => m.TargetDate).ThenBy(m => m.Name).ToListAsync(ct);
         var tickets = (await db.Tickets.Where(t => t.ProjectId == projectId && t.MilestoneId != null).ToListAsync(ct)).ToLookup(t => t.MilestoneId!.Value);
@@ -78,7 +78,7 @@ public static class MilestoneEndpoints
     /// <param name="db">The module database.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Get(Guid projectId, Guid milestoneId, DateOnly? today, HttpContext http, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
+    private static async Task<IResult> Get(Guid projectId, Guid milestoneId, DateOnly? today, HttpContext http, TicketsDbContext db, IProjectsApi projects, TimeProvider time, CancellationToken ct)
     {
         var m = await db.Milestones.FirstOrDefaultAsync(x => x.Id == milestoneId && x.ProjectId == projectId, ct);
         if (m is null)
@@ -86,7 +86,7 @@ public static class MilestoneEndpoints
             return PermissionFilters.NotFound();
         }
 
-        var day = WorkEndpoints.Today(today);
+        var day = time.Today(today, (await projects.GetSprintRulesAsync(projectId, ct)).TimeZone);
         var key = http.ProjectAccess().Key;
         var done = await DoneAsync(projectId, projects, ct);
         var tickets = await db.Tickets.Where(t => t.MilestoneId == m.Id).OrderBy(t => t.Rank).Take(500).ToListAsync(ct);

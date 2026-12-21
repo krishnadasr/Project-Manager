@@ -122,10 +122,7 @@ public sealed class Project : IOrgScoped
     /// <param name="timeZone">Time zone id.</param>
     /// <param name="now">The instant; null = now.</param>
     public static DateOnly TodayIn(string timeZone, DateTimeOffset? now = null)
-    {
-        var at = now ?? DateTimeOffset.UtcNow;
-        return DateOnly.FromDateTime(TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var tz) ? TimeZoneInfo.ConvertTime(at, tz).DateTime : at.UtcDateTime);
-    }
+        => Platform.Dates.DateIn(now ?? DateTimeOffset.UtcNow, timeZone);
 
     /// <summary>Default length of a new sprint in days.</summary>
     public int SprintLengthDays => SprintCustomDays ?? SprintLengthWeeks * 7;

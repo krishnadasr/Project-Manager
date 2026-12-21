@@ -22,7 +22,7 @@ public interface IHourlyJob
 }
 
 /// <summary>Runs every <see cref="IHourlyJob"/> at start and then every hour; one failing job doesn't stop the others.</summary>
-public sealed partial class HourlyJobsWorker(IEnumerable<IHourlyJob> jobs, ILogger<HourlyJobsWorker> log) : BackgroundService
+public sealed partial class HourlyJobsWorker(IEnumerable<IHourlyJob> jobs, TimeProvider time, ILogger<HourlyJobsWorker> log) : BackgroundService
 {
     /// <summary>Loops until the host stops.</summary>
     /// <param name="stoppingToken">Signals host shutdown.</param>
@@ -34,7 +34,7 @@ public sealed partial class HourlyJobsWorker(IEnumerable<IHourlyJob> jobs, ILogg
             {
                 try
                 {
-                    await job.RunAsync(DateTimeOffset.UtcNow, stoppingToken);
+                    await job.RunAsync(time.GetUtcNow(), stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

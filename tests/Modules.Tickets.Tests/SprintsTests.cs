@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Platform;
 using TestSupport;
 
 namespace Modules.Tickets.Tests;
@@ -17,7 +18,7 @@ public sealed class SprintsTests(TestApp app) : IClassFixture<TestApp>
         var b = await CreateAsync(pm, projectId, "Logout", 3);
         await CreateAsync(pm, projectId, "Later", 2);
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = app.Clock.TodayIn("Asia/Kolkata"); // the project's day, not the UTC date
         var created = await pm.PostAsJsonAsync($"/api/projects/{projectId}/sprints", new { startDate = today, endDate = today.AddDays(13) });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var sprint = await created.Content.ReadFromJsonAsync<JsonElement>();

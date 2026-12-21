@@ -11,6 +11,15 @@ using Platform;
 
 namespace TestSupport;
 
+/// <summary>The app clock: real time unless a test pins <see cref="Now"/> (date edges such as 19:00 UTC = next day in IST).</summary>
+public sealed class TestClock : TimeProvider
+{
+    /// <summary>Pinned instant, or null for real time.</summary>
+    public DateTimeOffset? Now { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => Now ?? base.GetUtcNow();
+}
+
 /// <summary>Captures emails instead of sending them.</summary>
 public sealed class CapturedEmails : IEmailSender
 {
@@ -71,6 +80,9 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>In-memory blob storage for Drive and attachments.</summary>
     public MemoryFileStore Blobs { get; } = new();
 
+    /// <summary>The clock every service reads (TimeProvider).</summary>
+    public TestClock Clock { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -83,6 +95,7 @@ public sealed class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         {
             s.AddSingleton<IEmailSender>(Emails);
             s.AddSingleton<Files.Infrastructure.IFileStore>(Blobs);
+            s.AddSingleton<TimeProvider>(Clock);
         });
     }
 

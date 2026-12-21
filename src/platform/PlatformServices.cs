@@ -14,6 +14,7 @@ public static class PlatformServices
         services.AddScoped(sp => new TenantContext(sp.GetService<IHttpContextAccessor>()));
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddSingleton<OutboxDispatcher>();
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IEmailSender>(sp => sp.GetRequiredService<IConfiguration>()["Email:Smtp:Host"] is { Length: > 0 }
             ? ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp)
             : ActivatorUtilities.CreateInstance<LogEmailSender>(sp));

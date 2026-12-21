@@ -16,7 +16,7 @@ public sealed class TimeBacklogTests(TestApp app) : IClassFixture<TestApp>
     public async Task Durations_of_1_minute_and_24_h_are_kept_and_0_or_24_h_plus_1_are_400()
     {
         var (pm, _, ticketId) = await SetupAsync("lim");
-        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        var day = app.Clock.TodayIn("Asia/Kolkata"); // the project's day, not the UTC date
 
         Assert.Equal(HttpStatusCode.Created, (await Log(pm, ticketId, 1, day)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await Log(pm, ticketId, 1440, day)).StatusCode);
@@ -47,7 +47,7 @@ public sealed class TimeBacklogTests(TestApp app) : IClassFixture<TestApp>
         var (pm, projectId, ticketId) = await SetupAsync("own");
         var dev = await app.InviteAndJoinAsync(pm, "Dev Time", "dev@own.tb.dev", OrgRole.Member);
         await pm.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "dev@own.tb.dev", role = "Developer" });
-        var day = DateOnly.FromDateTime(DateTime.UtcNow);
+        var day = app.Clock.TodayIn("Asia/Kolkata"); // the project's day, not the UTC date
         var devEntry = (await (await Log(dev, ticketId, 30, day)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var pmEntry = (await (await Log(pm, ticketId, 30, day)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
@@ -64,7 +64,7 @@ public sealed class TimeBacklogTests(TestApp app) : IClassFixture<TestApp>
         var (pm, projectId, ticketId) = await SetupAsync("wk");
         var dev = await app.InviteAndJoinAsync(pm, "Dev Week", "dev@wk.tb.dev", OrgRole.Member);
         await pm.PostAsJsonAsync($"/api/projects/{projectId}/members", new { email = "dev@wk.tb.dev", role = "Developer" });
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = app.Clock.TodayIn("Asia/Kolkata"); // the project's day, not the UTC date
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         await Log(pm, ticketId, 30, monday);
         await Log(pm, ticketId, 20, monday.AddDays(-1)); // Sunday of the week before
