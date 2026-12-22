@@ -86,6 +86,8 @@ public sealed class Ticket : IOrgScoped
     public List<string> Labels { get; set; } = [];
     /// <summary>Due date.</summary>
     public DateOnly? DueDate { get; set; }
+    /// <summary>Optional start date (timeline bars, FR-5.3); on or before the due date.</summary>
+    public DateOnly? StartDate { get; set; }
 
     // Bug fields
     /// <summary>Bug: steps to reproduce.</summary>

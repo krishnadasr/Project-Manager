@@ -1,14 +1,16 @@
 @if (project(); as p) {
   <div class="mut small"><a routerLink="/app/projects">Projects</a> / {{ p.name }}</div>
   <div class="page-head">
-    <h1>{{ view() === 'list' ? 'List' : 'Board' }} <span class="mut small num">{{ p.key }}</span></h1>
+    <h1>{{ viewLabel() }} <span class="mut small num">{{ p.key }}</span></h1>
     @if (p.archivedAt) {
       <app-badge tone="late">Archived · read-only</app-badge>
     }
-    <div class="seg glass" role="tablist" aria-label="View">
-      <button type="button" role="tab" [attr.aria-selected]="view() === 'board'" (click)="setView('board')"><app-icon name="board" [size]="16" />Board</button>
-      <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" (click)="setView('list')"><app-icon name="backlog" [size]="16" />List</button>
+    <div class="seg glass views" role="tablist" aria-label="View">
+      @for (v of views; track v.kind) {
+        <button type="button" role="tab" [class.wide-only]="v.wide" [attr.aria-selected]="view() === v.kind" (click)="setView(v.kind)"><app-icon [name]="$any(v.icon)" [size]="16" />{{ v.label }}</button>
+      }
     </div>
+    <app-saved-views [projectId]="p.id" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
     <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
     @if (can('ticket.create')) {
       <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
@@ -18,57 +20,94 @@
   <div class="filters">
     <label class="search-box">
       <app-icon name="search" [size]="16" />
-      <input appField class="bare" type="search" aria-label="Search this project" placeholder="Search" [value]="q()" (input)="q.set($any($event.target).value)" />
+      <input appField class="bare" type="search" aria-label="Search this project" placeholder="Search" [value]="f().q" (input)="setFilter({ q: $any($event.target).value })" />
     </label>
     @if (sprints().length) {
-      <select appField aria-label="Sprint" [value]="sprint() ?? ''" (change)="sprint.set($any($event.target).value)">
-        <option value="">All tickets</option>
+      <select appField aria-label="Sprint" (change)="setFilter({ sprint: $any($event.target).value })">
         @for (sp of sprints(); track sp.id) {
-          <option [value]="sp.id" [selected]="sp.id === sprint()">{{ sp.name }}{{ sp.status === 'Active' ? ' (active)' : '' }}</option>
+          <option [value]="sp.status === 'Active' ? '' : sp.id" [selected]="sp.id === (f().sprint || activeSprint())">{{ sp.name }}{{ sp.status === 'Active' ? ' (active)' : '' }}</option>
         }
-        <option value="none">Backlog (no sprint)</option>
+        <option value="all" [selected]="f().sprint === 'all' || (!f().sprint && !activeSprint())">All tickets</option>
+        <option value="none" [selected]="f().sprint === 'none'">Backlog (no sprint)</option>
       </select>
     }
-    <select appField aria-label="Assignee" [value]="assignee()" (change)="assignee.set($any($event.target).value)">
-      <option value="">Assignee: all</option>
-      <option value="none">Unassigned</option>
-      @for (person of people(); track person.userId) {
-        <option [value]="person.userId">{{ person.name }}</option>
+    <select appField aria-label="Status" (change)="setFilter({ status: $any($event.target).value })">
+      <option value="">Status: all</option>
+      @for (s of p.statuses; track s.id) {
+        <option [value]="s.id" [selected]="s.id === f().status">{{ s.name }}</option>
       }
     </select>
-    <select appField aria-label="Type" [value]="type()" (change)="type.set($any($event.target).value)">
+    <select appField aria-label="Assignee" (change)="setFilter({ assignee: $any($event.target).value })">
+      <option value="">Assignee: all</option>
+      <option value="me" [selected]="f().assignee === 'me'">Me</option>
+      <option value="none" [selected]="f().assignee === 'none'">Unassigned</option>
+      @for (person of people(); track person.userId) {
+        <option [value]="person.userId" [selected]="person.userId === f().assignee">{{ person.name }}</option>
+      }
+    </select>
+    <select appField aria-label="Type" (change)="setFilter({ type: $any($event.target).value })">
       <option value="">Type: all</option>
       @for (t of types; track t.value) {
-        <option [value]="t.value">{{ t.label }}</option>
+        <option [value]="t.value" [selected]="t.value === f().type">{{ t.label }}</option>
       }
     </select>
-    <select appField aria-label="Label" [value]="label()" (change)="label.set($any($event.target).value)">
+    <select appField aria-label="Priority" (change)="setFilter({ priority: $any($event.target).value })">
+      <option value="">Priority: all</option>
+      @for (pr of priorities; track pr) {
+        <option [value]="pr" [selected]="pr === f().priority">{{ pr }}</option>
+      }
+    </select>
+    <select appField aria-label="Label" (change)="setFilter({ label: $any($event.target).value })">
       <option value="">Label: all</option>
       @for (l of labels(); track l) {
-        <option [value]="l">{{ l }}</option>
+        <option [value]="l" [selected]="l === f().label">{{ l }}</option>
       }
     </select>
     @if (fieldChoices().length) {
-      <select appField aria-label="Custom field" [value]="fieldFilter()" (change)="fieldFilter.set($any($event.target).value)">
+      <select appField aria-label="Custom field" (change)="setFilter({ field: $any($event.target).value })">
         <option value="">Field: all</option>
         @for (c of fieldChoices(); track c.value) {
-          <option [value]="c.value">{{ c.label }}</option>
+          <option [value]="c.value" [selected]="c.value === f().field">{{ c.label }}</option>
         }
       </select>
     }
     @if (milestones().length) {
-      <select appField aria-label="Milestone" [value]="milestone()" (change)="milestone.set($any($event.target).value)">
+      <select appField aria-label="Milestone" (change)="setFilter({ milestone: $any($event.target).value })">
         <option value="">Milestone: all</option>
-        <option value="none">No milestone</option>
+        <option value="none" [selected]="f().milestone === 'none'">No milestone</option>
         @for (m of milestones(); track m.id) {
-          <option [value]="m.id">{{ m.name }}</option>
+          <option [value]="m.id" [selected]="m.id === f().milestone">{{ m.name }}</option>
         }
       </select>
     }
-    <label class="check"><input type="checkbox" [checked]="blockedOnly()" (change)="blockedOnly.set($any($event.target).checked)" />Blocked only</label>
+    <label class="due"><span class="mut small">Due from</span><input appField type="date" [value]="f().dueFrom" (change)="setFilter({ dueFrom: $any($event.target).value })" /></label>
+    <label class="due"><span class="mut small">to</span><input appField type="date" [value]="f().dueTo" (change)="setFilter({ dueTo: $any($event.target).value })" /></label>
+    <label class="check"><input type="checkbox" [checked]="f().blocked" (change)="setFilter({ blocked: $any($event.target).checked })" />Blocked only</label>
+    <label class="check"><input type="checkbox" [checked]="f().pr" (change)="setFilter({ pr: $any($event.target).checked })" />Has open PR</label>
+    @if (view() === 'board') {
+      <select appField aria-label="Swimlanes" (change)="setParam('lanes', $any($event.target).value === 'none' ? null : $any($event.target).value)">
+        @for (l of [['none', 'No swimlanes'], ['assignee', 'Lanes: assignee'], ['priority', 'Lanes: priority'], ['epic', 'Lanes: epic']]; track l[0]) {
+          <option [value]="l[0]" [selected]="l[0] === lanes()">{{ l[1] }}</option>
+        }
+      </select>
+    }
   </div>
 
-  @if (view() === 'list') {
+  @if (narrow() && (view() === 'table' || view() === 'timeline')) {
+    <section class="box stack" style="padding:20px">
+      <b>Open on a larger screen</b>
+      <div class="mut">The {{ viewLabel().toLowerCase() }} needs a wider screen. On a phone, use the list or the calendar.</div>
+      <div class="row-wrap"><button appButton type="button" (click)="setView('list')">List</button><button appButton type="button" (click)="setView('calendar')">Calendar</button></div>
+    </section>
+  } @else if (view() === 'table') {
+    <app-ticket-table [project]="p" [rows]="filtered()" [people]="people()" [fields]="customFields()" [cols]="cols()" [query]="queryString()"
+      [canMove]="canMoveFn" (changed)="patch($event.ticket, $event.change)" (colsChange)="setParam('cols', $event)" (opened)="open($event)" />
+  } @else if (view() === 'calendar') {
+    <app-ticket-calendar [rows]="filtered()" [milestones]="milestones()" [canEdit]="can('ticket.edit')" [narrow]="narrow()"
+      (moved)="patch($event.ticket, { dueDate: $event.dueDate })" (opened)="open($event)" />
+  } @else if (view() === 'timeline') {
+    <app-ticket-timeline [rows]="filtered()" [all]="tickets()" [milestones]="milestones()" [sprints]="allSprints()" (opened)="open($event)" />
+  } @else if (view() === 'list') {
     @if (selected().size) {
       <form #bulk class="box bulk" aria-label="Bulk edit" (submit)="$event.preventDefault(); bulkApply(bulk)">
         <b>{{ selected().size }} selected</b>
@@ -185,19 +224,28 @@
         }
       </div>
     }
-    <div class="board" cdkDropListGroup>
-      @for (c of columns(); track c.status.id) {
+    <div cdkDropListGroup>
+    @for (lane of swimlanes(); track lane.key) {
+    @if (lane.name) {
+      <button type="button" class="lane-head" [attr.aria-expanded]="!collapsed().has(lane.key)" (click)="toggleLane(lane.key)">
+        <app-icon [name]="collapsed().has(lane.key) ? 'chevronRight' : 'chevronDown'" [size]="16" /><b>{{ lane.name }}</b><span class="mut small num">{{ lane.count }}</span>
+      </button>
+    }
+    @if (!collapsed().has(lane.key)) {
+    <div class="board">
+      @for (c of lane.columns; track c.status.id) {
         <section
-          [id]="'col-' + c.status.id"
+          [attr.id]="lane.name ? null : 'col-' + c.status.id"
           class="box column"
-          [attr.aria-label]="c.status.name"
+          [class.over-limit]="!!c.status.wipLimit && c.total > c.status.wipLimit"
+          [attr.aria-label]="(lane.name ? lane.name + ', ' : '') + c.status.name"
           cdkDropList
-          [cdkDropListData]="c.status"
+          [cdkDropListData]="c"
           [cdkDropListDisabled]="narrow()"
           (cdkDropListDropped)="drop($event)"
         >
           <div class="col-head">
-            <h2>{{ c.status.name }} · <span class="num">{{ c.total }}</span></h2>
+            <h2>{{ c.status.name }} · <span class="num">{{ lane.name ? c.items.length + ' of ' + c.total : c.total }}</span></h2>
             @if (c.status.wipLimit) {
               <span class="small" [class.over]="c.total > c.status.wipLimit" [class.mut]="c.total <= c.status.wipLimit">WIP limit {{ c.status.wipLimit }}</span>
             }
@@ -250,6 +298,9 @@
           }
         </section>
       }
+    </div>
+    }
+    }
     </div>
   }
 } @else if (error()) {

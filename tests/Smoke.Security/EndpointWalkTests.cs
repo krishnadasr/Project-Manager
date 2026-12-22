@@ -26,7 +26,8 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
     ];
 
     /// <summary>Writes a project Viewer may do: their own star, and watching a ticket they can see.</summary>
-    private static readonly string[] ViewerMayWrite = ["/star", "/watch"];
+    // Personal state: a star, a watch, a private saved view (sharing one is still refused: Week11AccessTests).
+    private static readonly string[] ViewerMayWrite = ["/star", "/watch", "/views"];
 
     // Reads only a project manager may make (they ask GitHub for the org installation's repos).
     private static readonly string[] ManagerOnlyReads = ["/integrations/github/available"];

@@ -1,7 +1,8 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Avatar, Badge } from '../../shared/ui/avatar-badge';
@@ -14,10 +15,27 @@ import { Project, ProjectsApi, Status } from '../projects/projects.api';
 import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
-import { CustomField, CustomFieldsApi, fieldFilters, matchesFilter } from '../tickets/custom-fields';
+import { CustomField, CustomFieldsApi, fieldFilters } from '../tickets/custom-fields';
 import { Milestone, MilestonesApi } from '../milestones/milestones.api';
 import { GitApi, GitIndicator } from '../projects/git.api';
 import { PRIORITIES } from '../tickets/tickets.api';
+import { SavedViews } from './saved-views';
+import { TicketCalendar } from './ticket-calendar';
+import { TicketFilter, filterParams, matches, readFilter } from './ticket-filter';
+import { TicketTable } from './ticket-table';
+import { TicketTimeline } from './ticket-timeline';
+
+/** The views of a project's tickets (FR-5.3). */
+export type ViewKind = 'board' | 'list' | 'table' | 'calendar' | 'timeline';
+/** Board swimlanes (FR-5.1). */
+export type Lanes = 'none' | 'assignee' | 'priority' | 'epic';
+const VIEWS: { kind: ViewKind; label: string; icon: string; wide?: boolean }[] = [
+  { kind: 'board', label: 'Board', icon: 'board' },
+  { kind: 'list', label: 'List', icon: 'backlog' },
+  { kind: 'table', label: 'Table', icon: 'list', wide: true },
+  { kind: 'calendar', label: 'Calendar', icon: 'calendar' },
+  { kind: 'timeline', label: 'Timeline', icon: 'releases', wide: true },
+];
 
 /** localStorage key of the last board opened. */
 export const LAST_PROJECT_KEY = 'pm.board.lastProject';
@@ -40,17 +58,19 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
 @Component({
   selector: 'app-project-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon],
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
   styleUrl: './project-board.scss',
   templateUrl: './project-board.html',
 })
 export class ProjectBoard {
   /** Project id (route param). */
   readonly id = input.required<string>();
-  /** Board or list (query param). */
-  readonly view = input<'board' | 'list'>('board');
-  /** "1" = start with blocked only (links from the health card). */
-  readonly blocked = input<string>();
+  /** Which view (query param). */
+  readonly view = input<ViewKind>('board');
+  /** Board swimlanes (query param). */
+  readonly lanes = input<Lanes>('none');
+  /** The views, for the switcher. */
+  protected readonly views = VIEWS;
 
   /** Projects API client. */
   private readonly projectsApi = inject(ProjectsApi);
@@ -80,30 +100,23 @@ export class ProjectBoard {
   /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
-  // Filters
-  protected readonly assignee = signal('');
-  /** Type filter; empty = all. */
-  protected readonly type = signal('');
-  /** Label filter; empty = all. */
-  protected readonly label = signal('');
-  /** Show only blocked tickets. */
-  protected readonly blockedOnly = linkedSignal(() => this.blocked() === '1');
-  /** Sprint filter: '' = all tickets, 'none' = backlog, else a sprint id. Set to the active sprint on first load. */
-  protected readonly sprint = signal<string | null>(null);
+  /** The filter, read from the URL (every view is a link). */
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
+  protected readonly f = computed(() => readFilter(this.query()));
   /** Open (planned or active) sprints, for the filter. */
   protected readonly sprints = signal<SprintSummary[]>([]);
-  /** Search text (title or key). */
-  protected readonly q = signal('');
-  /** Custom field filter, "fieldId|option"; empty = all. */
-  protected readonly fieldFilter = signal('');
+  /** The active sprint: the board's default sprint filter. */
+  protected readonly activeSprint = computed(() => this.sprints().find((x) => x.status === 'Active')?.id);
+  /** Every sprint incl. completed (timeline start dates). */
+  protected readonly allSprints = signal<SprintSummary[]>([]);
   /** The project's live custom fields. */
   protected readonly customFields = signal<CustomField[]>([]);
   /** Custom field filter choices. */
   protected readonly fieldChoices = computed(() => fieldFilters(this.customFields(), this.people()));
   /** Custom fields API client. */
   private readonly fieldsApi = inject(CustomFieldsApi);
-  /** Milestone filter: '' = all, 'none' = no milestone, else a milestone id. */
-  protected readonly milestone = signal('');
+  /** Collapsed swimlanes (lane keys). */
+  protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
   /** The project's milestones and releases. */
   protected readonly milestones = signal<Milestone[]>([]);
   /** Milestones API client. */
@@ -137,22 +150,65 @@ export class ProjectBoard {
   /** Every label used in the project, sorted (filter options). */
   protected readonly labels = computed(() => [...new Set(this.tickets().flatMap((t) => t.labels))].sort());
 
+  /** Tickets with an open (or draft) pull request. */
+  private readonly openPr = computed(() => new Set([...this.git().values()].filter((g) => g.pr === 'open' || g.pr === 'draft').map((g) => g.ticketId)));
+
   /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
-    const q = this.q().trim().toLowerCase();
-    const [assignee, type, label, blocked, sprint, field, milestone] = [this.assignee(), this.type(), this.label(), this.blockedOnly(), this.sprint(), this.fieldFilter(), this.milestone()];
-    return this.tickets().filter(
-      (t) =>
-        (!assignee || (assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
-        (!type || t.type === type) &&
-        (!label || t.labels.includes(label)) &&
-        (!blocked || !!t.blockedReason) &&
-        (!sprint || (sprint === 'none' ? !t.sprintId : t.sprintId === sprint)) &&
-        (!milestone || (milestone === 'none' ? !t.milestoneId : t.milestoneId === milestone)) &&
-        matchesFilter(t.fields, field) &&
-        (!q || t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q)),
-    );
+    const [f, c] = [this.f(), { me: this.auth.me()?.userId, activeSprint: this.activeSprint(), openPr: this.openPr() }];
+    return this.tickets().filter((t) => matches(t, f, c));
   });
+
+  /** Swimlanes: one row of columns per lane; a single unnamed lane when off. */
+  protected readonly swimlanes = computed(() => {
+    const lanes = this.lanes();
+    const cols = this.columns();
+    if (lanes === 'none') return [{ key: '', name: '', count: 0, columns: cols }];
+    const epics = new Map(this.tickets().filter((t) => t.type === 'Epic').map((t) => [t.id, t.title]));
+    const laneOf = (t: TicketRow): [string, string] =>
+      lanes === 'assignee' ? (t.assigneeUserId ? [t.assigneeUserId, this.person(t.assigneeUserId)!] : ['', 'Unassigned'])
+        : lanes === 'priority' ? [t.priority, t.priority]
+          : t.parentId && epics.has(t.parentId) ? [t.parentId, epics.get(t.parentId)!] : ['', 'No epic'];
+    const keys = new Map<string, string>();
+    for (const t of this.filtered()) keys.set(...laneOf(t));
+    const order = lanes === 'priority' ? [...PRIORITIES].reverse() : [...keys.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : keys.get(a)!.localeCompare(keys.get(b)!)));
+    return order.filter((k) => keys.has(k)).map((k) => {
+      const columns = cols.map((c) => ({ ...c, items: c.items.filter((t) => laneOf(t)[0] === k) }));
+      return { key: k || '-', name: keys.get(k)!, count: columns.reduce((n, c) => n + c.items.length, 0), columns };
+    });
+  });
+
+  /**
+   * Sets part of the filter (in the URL).
+   * @param change The changed keys.
+   */
+  protected setFilter(change: Partial<TicketFilter>): void {
+    void this.router.navigate([], { queryParams: filterParams(change), queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /**
+   * Sets a view option (view, lanes, cols) in the URL.
+   * @param key The param.
+   * @param value Its value; null removes it.
+   */
+  protected setParam(key: string, value: string | null): void {
+    void this.router.navigate([], { queryParams: { [key]: value }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /**
+   * Folds or opens a swimlane.
+   * @param key The lane.
+   */
+  protected toggleLane(key: string): void {
+    this.collapsed.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  /** The current URL query (saved views store it). */
+  protected readonly queryString = computed(() => new URLSearchParams(this.query().keys.flatMap((k) => this.query().getAll(k).map((v) => [k, v]))).toString());
 
   /** Board columns: status, total count (for WIP) and filtered cards in rank order. */
   protected readonly columns = computed(() =>
@@ -187,6 +243,29 @@ export class ProjectBoard {
     };
     return [...this.filtered()].sort((a, b) => (value(a) < value(b) ? -dir : value(a) > value(b) ? dir : 0));
   });
+
+  /** Heading of the current view. */
+  protected readonly viewLabel = computed(() => VIEWS.find((v) => v.kind === this.view())?.label ?? 'Board');
+  /** Table columns (query param "cols"). */
+  readonly cols = input<string>();
+  /** canMove for child views. */
+  protected readonly canMoveFn = (t: TicketRow) => this.canMove(t);
+
+  /**
+   * Saves an inline change (table, calendar). Optimistic; on failure the row goes back and a toast says why (e.g. 403 for a Viewer).
+   * @param t The ticket.
+   * @param change The fields to change.
+   */
+  async patch(t: TicketRow, change: Partial<TicketRow>): Promise<void> {
+    const before = this.tickets();
+    this.tickets.update((list) => list.map((x) => (x.id === t.id ? { ...x, ...change } : x)));
+    try {
+      await this.api.update(t.id, change);
+    } catch (e) {
+      this.tickets.set(before);
+      this.toasts.show(problem(e).title);
+    }
+  }
 
   /** Loads the board when the project changes and tracks the phone layout. */
   constructor() {
@@ -257,11 +336,11 @@ export class ProjectBoard {
   }
 
   /**
-   * Switches board/list (kept in the URL).
-   * @param view Board or list.
+   * Switches the view (kept in the URL, filters stay).
+   * @param view The view.
    */
-  protected setView(view: 'board' | 'list'): void {
-    void this.router.navigate([], { queryParams: { view: view === 'board' ? null : view }, replaceUrl: true });
+  protected setView(view: ViewKind): void {
+    this.setParam('view', view === 'board' ? null : view);
   }
 
   /**
@@ -294,13 +373,11 @@ export class ProjectBoard {
    * Drag-drop end: places the card between its new neighbours.
    * @param event The CDK drop event.
    */
-  protected drop(event: CdkDragDrop<Status, Status, TicketRow>): void {
+  protected drop(event: CdkDragDrop<{ status: Status; total: number; items: TicketRow[] }, { status: Status; total: number; items: TicketRow[] }, TicketRow>): void {
     const t = event.item.data;
-    const status = event.container.data;
+    const { status, items } = event.container.data; // the lane's cells when swimlanes are on (moving across lanes changes only the status)
     if (event.previousContainer === event.container && event.previousIndex === event.currentIndex) return;
-    const others = this.columns()
-      .find((c) => c.status.id === status.id)!
-      .items.filter((x) => x.id !== t.id);
+    const others = items.filter((x) => x.id !== t.id);
     const i = event.currentIndex;
     void this.move(t, status.id, rankBetween(others[i - 1]?.rank, others[i]?.rank));
   }
@@ -431,9 +508,9 @@ export class ProjectBoard {
   private async load(id: string): Promise<void> {
     try {
       const [p, tickets, members, sprints] = await Promise.all([this.projectsApi.get(id), this.api.list(id), this.projectsApi.members(id), this.sprintsApi.list(id)]);
+      // Once sprints exist the board shows the active sprint by default (no sprint in the URL); ?sprint=all shows everything.
       this.sprints.set(sprints.filter((x) => x.status !== 'Completed'));
-      // Once sprints exist the board shows the active sprint by default (plan Task 3); the user's choice then sticks.
-      this.sprint.update((v) => v ?? sprints.find((x) => x.status === 'Active')?.id ?? '');
+      this.allSprints.set(sprints);
       this.project.set(p);
       this.tickets.set(tickets);
       this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));

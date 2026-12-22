@@ -178,7 +178,7 @@ public static class TicketEndpoints
         var query = db.Tickets.Where(t => t.ProjectId == projectId);
         query = parentId is { } p ? query.Where(t => t.ParentId == p) : query;
         var rows = await query.OrderByDescending(t => t.Number).Take(500)
-            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.EscalationLevel, t.Fields })
+            .Select(t => new { t.Id, t.Number, t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.StartDate, t.ParentId, t.BlockedReason, t.BlockedAt, t.BlockedByTicketId, t.EscalationLevel, t.Fields })
             .ToListAsync(ct);
         // Checklist progress for board cards (FR-4.4).
         var ids = rows.Select(t => t.Id).ToList();
@@ -186,8 +186,8 @@ public static class TicketEndpoints
             .Select(g => new { g.Key, Done = g.Count(c => c.Done), Total = g.Count() }).ToDictionaryAsync(g => g.Key, ct);
         return Results.Ok(rows.Select(t => new
         {
-            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.ParentId,
-            t.BlockedReason, t.BlockedAt, t.EscalationLevel, Fields = CustomValues.Read(t.Fields),
+            t.Id, Key = $"{key}-{t.Number}", t.Type, t.Title, t.StatusId, t.SprintId, t.MilestoneId, t.Rank, t.AssigneeUserId, t.Priority, t.Points, t.Hours, t.Labels, t.DueDate, t.StartDate, t.ParentId,
+            t.BlockedReason, t.BlockedAt, t.BlockedByTicketId, t.EscalationLevel, Fields = CustomValues.Read(t.Fields),
             Checklist = checklists.TryGetValue(t.Id, out var c) ? new { c.Done, c.Total } : null,
         }));
     }
@@ -241,6 +241,7 @@ public static class TicketEndpoints
             t.Hours,
             t.Labels,
             t.DueDate,
+            t.StartDate,
             t.Steps,
             t.Expected,
             t.Actual,
@@ -561,6 +562,18 @@ public static class TicketEndpoints
                 var due = Read<DateOnly?>("dueDate");
                 Track("Due date", t.DueDate, due);
                 t.DueDate = due;
+            }
+
+            if (body.ContainsKey("startDate"))
+            {
+                var start = Read<DateOnly?>("startDate");
+                Track("Start date", t.StartDate, start);
+                t.StartDate = start;
+            }
+
+            if (t.StartDate > t.DueDate)
+            {
+                return Invalid("startDate", "The start date must be on or before the due date.");
             }
 
             if (t.Type == TicketType.Bug)
