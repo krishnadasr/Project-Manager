@@ -19,12 +19,13 @@ export class Overlays {
    * @param component Component to show.
    * @param data Data passed to it.
    * @param ariaLabel Accessible name of the dialog.
+   * @param wide Wide variant (file preview).
    */
-  openDialog<R, D, C>(component: ComponentType<C>, data?: D, ariaLabel?: string): DialogRef<R, C> {
+  openDialog<R, D, C>(component: ComponentType<C>, data?: D, ariaLabel?: string, wide = false): DialogRef<R, C> {
     return this.dialog.open<R, D, C>(component, {
       data,
       ariaLabel,
-      panelClass: 'ui-dialog',
+      panelClass: wide ? ['ui-dialog', 'wide'] : 'ui-dialog',
       backdropClass: 'scrim',
     });
   }

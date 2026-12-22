@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { problem } from '../../core/api/api';
-import { Button } from '../../shared/ui/button';
+import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
+import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { Attachment, DriveApi, DriveFile, MAX_FILE_BYTES, UploadTarget, fileSize } from './drive.api';
+import { openPreview } from './file-preview';
 
 interface Upload {
   id: number;
@@ -33,7 +35,7 @@ export function uploadError(e: unknown): string {
 @Component({
   selector: 'app-attachments',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Icon],
+  imports: [Button, Field, Icon],
   styles: `
     :host { display: grid; gap: 8px; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -44,6 +46,10 @@ export function uploadError(e: unknown): string {
     .drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--pri-soft); }
     .drop.over, .drop:focus-visible { border-color: var(--pri); }
     @media (pointer: fine) { .cam { display: none; } }
+    .picker { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
+    .picker ul { max-height: 260px; overflow: auto; }
+    .picker li button { all: unset; flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+    .picker li:has(button:focus-visible) { outline: 2px solid var(--pri); }
   `,
   template: `
     @if (files().length || uploads().length || staged().length) {
@@ -55,7 +61,7 @@ export function uploadError(e: unknown): string {
             } @else {
               <span class="thumb"><app-icon name="file" /></span>
             }
-            <a class="name" [href]="url(a.file)" target="_blank" rel="noopener">{{ a.file.name }}</a>
+            <a class="name" [href]="url(a.file)" target="_blank" rel="noopener" (click)="preview($event, a.file)">{{ a.file.name }}</a>
             <span class="mut small num">{{ size(a.file.size) }}</span>
             <a appButton="icon" class="flat" [href]="url(a.file, true)" [attr.aria-label]="'Download ' + a.file.name"><app-icon name="download" [size]="16" /></a>
             @if (canRemove()) {
@@ -103,9 +109,31 @@ export function uploadError(e: unknown): string {
         <span class="grow mut small">Drop files or paste an image · up to 25 MB</span>
         <button appButton type="button" (click)="pick.click()"><app-icon name="upload" [size]="16" />Files</button>
         <button appButton type="button" class="cam" (click)="cam.click()"><app-icon name="camera" [size]="16" />Camera</button>
+        @if (ticketId() && folder() === undefined) {
+          <button appButton type="button" [attr.aria-expanded]="drive() !== null" (click)="toggleDrive()"><app-icon name="drive" [size]="16" />From Drive</button>
+        }
         <input #pick type="file" multiple hidden (change)="chosen(pick)" />
         <input #cam type="file" accept="image/*" capture="environment" hidden (change)="chosen(cam)" />
       </div>
+      @if (drive() !== null) {
+        <div class="picker" role="group" aria-label="Attach from Drive">
+          <input appField type="search" placeholder="Search Drive files" aria-label="Search Drive files" [value]="driveQuery()" (input)="driveQuery.set($any($event.target).value)" />
+          <ul aria-label="Drive files">
+            @for (f of driveHits(); track f.id) {
+              <li>
+                <button type="button" (click)="linkFile(f)">
+                  <span class="thumb"><app-icon [name]="f.image ? 'image' : 'file'" /></span>
+                  <span class="name" style="color:inherit">{{ f.name }}</span>
+                  <span class="mut small">{{ folderName(f.folderId) }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="mut small">{{ drive()!.length ? 'No file matches.' : 'Loading…' }}</li>
+            }
+          </ul>
+          <span class="mut small">Attaching links the file; it is not copied.</span>
+        </div>
+      }
     }
   `,
 })
@@ -141,6 +169,66 @@ export class Attachments {
   private seq = 0;
   /** Bytes as text, for the template. */
   protected readonly size = fileSize;
+  private readonly overlays = inject(Overlays);
+  /** Live Drive files for the picker; null while it is closed. */
+  protected readonly drive = signal<DriveFile[] | null>(null);
+  /** Folder names by id, for the picker rows. */
+  private folders = new Map<string, string>();
+  protected readonly driveQuery = signal('');
+  /** Picker rows: name match, files already here left out. */
+  protected readonly driveHits = computed(() => {
+    const q = this.driveQuery().trim().toLowerCase();
+    const here = new Set(this.files().map((a) => a.file.id));
+    return (this.drive() ?? []).filter((f) => !here.has(f.id) && f.name.toLowerCase().includes(q)).slice(0, 50);
+  });
+
+  /**
+   * Image or PDF opens in the preview dialog on wide screens; else the link does its default.
+   * @param e The click.
+   * @param f The file.
+   */
+  protected preview(e: MouseEvent, f: DriveFile): void {
+    if (!e.ctrlKey && !e.metaKey && openPreview(this.overlays, this.projectId(), f)) e.preventDefault();
+  }
+
+  /** Opens or closes the Drive picker (loads the project's live files on open). */
+  protected async toggleDrive(): Promise<void> {
+    if (this.drive() !== null) {
+      this.drive.set(null);
+      return;
+    }
+    this.drive.set([]);
+    try {
+      const d = await this.api.list(this.projectId());
+      this.folders = new Map(d.folders.map((x) => [x.id, x.name]));
+      this.drive.set(d.files.filter((f) => !f.deletedAt));
+    } catch (e) {
+      this.drive.set(null);
+      this.toasts.show(problem(e).title);
+    }
+  }
+
+  /** @param id Folder id (null = top level). */
+  protected folderName(id: string | null): string {
+    return id ? (this.folders.get(id) ?? '') : 'Drive';
+  }
+
+  /**
+   * Links a Drive file to this ticket.
+   * @param f The file.
+   */
+  protected async linkFile(f: DriveFile): Promise<void> {
+    const ticketId = this.ticketId();
+    if (!ticketId) return;
+    try {
+      await this.api.linkFromDrive(this.projectId(), ticketId, f.id);
+      this.toasts.show(`${f.name} attached from Drive.`);
+      this.drive.set(null);
+      this.changed.emit();
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+  }
 
   /**
    * Same-origin link to the file (redirects to a 5-minute storage link).

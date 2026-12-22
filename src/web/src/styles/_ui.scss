@@ -439,6 +439,9 @@ textarea.field {
   backdrop-filter: blur(var(--card-blur));
   -webkit-backdrop-filter: blur(var(--card-blur));
 }
+.ui-dialog.wide {
+  width: min(1040px, calc(100vw - 24px));
+}
 .ui-side-panel {
   width: min(480px, 100vw);
   height: 100dvh;
