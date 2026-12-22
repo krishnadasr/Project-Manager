@@ -7,6 +7,7 @@ import { problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
+import { MultiSelect } from '../../shared/ui/multi-select';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
@@ -58,7 +59,7 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
 @Component({
   selector: 'app-project-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, MultiSelect, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
   styleUrl: './project-board.scss',
   templateUrl: './project-board.html',
 })
@@ -149,6 +150,13 @@ export class ProjectBoard {
   private readonly names = computed(() => new Map(this.people().map((p) => [p.userId, p.name])));
   /** Every label used in the project, sorted (filter options). */
   protected readonly labels = computed(() => [...new Set(this.tickets().flatMap((t) => t.labels))].sort());
+
+  /** Status filter choices. */
+  protected readonly statusOptions = computed(() => (this.project()?.statuses ?? []).map((s) => ({ value: s.id, label: s.name })));
+  /** Assignee filter choices. */
+  protected readonly assigneeOptions = computed(() => [{ value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned' }, ...this.people().map((p) => ({ value: p.userId, label: p.name }))]);
+  /** Label filter choices. */
+  protected readonly labelOptions = computed(() => this.labels().map((l) => ({ value: l, label: l })));
 
   /** Tickets with an open (or draft) pull request. */
   private readonly openPr = computed(() => new Set([...this.git().values()].filter((g) => g.pr === 'open' || g.pr === 'draft').map((g) => g.ticketId)));

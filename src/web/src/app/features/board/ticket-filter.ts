@@ -8,12 +8,13 @@ import { TicketRow } from '../tickets/tickets.api';
  */
 export interface TicketFilter {
   q: string;
-  status: string;
-  /** User id, "none" or "me". */
-  assignee: string;
-  type: string;
+  /** Status ids; empty = all. status, assignee, type and label match any of their values and repeat in the URL (label=a&label=b). */
+  status: string[];
+  /** User ids, "none" or "me". */
+  assignee: string[];
+  type: string[];
   priority: string;
-  label: string;
+  label: string[];
   /** Sprint id, "none" (backlog), "all"; "" = the active sprint (board default). */
   sprint: string;
   /** Milestone id or "none". */
@@ -37,17 +38,17 @@ export const FILTER_KEYS = ['q', 'status', 'assignee', 'type', 'priority', 'labe
 export function readFilter(p: ParamMap): TicketFilter {
   const s = (k: string) => p.get(k) ?? '';
   return {
-    q: s('q'), status: s('status'), assignee: s('assignee'), type: s('type'), priority: s('priority'), label: s('label'), sprint: s('sprint'),
+    q: s('q'), status: p.getAll('status'), assignee: p.getAll('assignee'), type: p.getAll('type'), priority: s('priority'), label: p.getAll('label'), sprint: s('sprint'),
     milestone: s('milestone'), field: s('field'), dueFrom: s('dueFrom'), dueTo: s('dueTo'), blocked: p.get('blocked') === '1', pr: p.get('pr') === '1',
   };
 }
 
 /**
- * Query params for one filter change ("" / false removes the key).
+ * Query params for one filter change ("", [] and false remove the key).
  * @param change The changed keys.
  */
-export function filterParams(change: Partial<TicketFilter>): Record<string, string | null> {
-  return Object.fromEntries(Object.entries(change).map(([k, v]) => [k, v === true ? '1' : v ? String(v) : null]));
+export function filterParams(change: Partial<TicketFilter>): Record<string, string | string[] | null> {
+  return Object.fromEntries(Object.entries(change).map(([k, v]) => [k, Array.isArray(v) ? (v.length ? v : null) : v === true ? '1' : v ? String(v) : null]));
 }
 
 /** Context the filter needs from the page. */
@@ -68,13 +69,12 @@ export interface FilterContext {
 export function matches(t: TicketRow, f: TicketFilter, c: FilterContext): boolean {
   const q = f.q.trim().toLowerCase();
   const sprint = f.sprint || c.activeSprint || 'all';
-  const assignee = f.assignee === 'me' ? c.me : f.assignee;
   return (
-    (!f.status || t.statusId === f.status) &&
-    (!f.assignee || (f.assignee === 'none' ? !t.assigneeUserId : t.assigneeUserId === assignee)) &&
-    (!f.type || t.type === f.type) &&
+    (!f.status.length || f.status.includes(t.statusId)) &&
+    (!f.assignee.length || f.assignee.some((a) => (a === 'none' ? !t.assigneeUserId : t.assigneeUserId === (a === 'me' ? c.me : a)))) &&
+    (!f.type.length || f.type.includes(t.type)) &&
     (!f.priority || t.priority === f.priority) &&
-    (!f.label || t.labels.includes(f.label)) &&
+    (!f.label.length || t.labels.some((l) => f.label.includes(l))) &&
     (sprint === 'all' || (sprint === 'none' ? !t.sprintId : t.sprintId === sprint)) &&
     (!f.milestone || (f.milestone === 'none' ? !t.milestoneId : t.milestoneId === f.milestone)) &&
     (!f.dueFrom || (!!t.dueDate && t.dueDate >= f.dueFrom)) &&

@@ -163,7 +163,8 @@
   .desk {
     display: none;
   }
-  .filters select {
+  .filters select,
+  .filters app-multi-select {
     min-width: 0;
     flex: 1 1 40%;
   }

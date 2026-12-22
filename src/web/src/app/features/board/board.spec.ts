@@ -95,6 +95,14 @@ describe('Board', () => {
     expect(iso(new Date(2027, 0, 5))).toBe('2027-01-05');
   });
 
+  it('Week 12: several values of one filter mean any of them, and old single-value links still work', () => {
+    const ctx = { me: 'u1', activeSprint: undefined, openPr: new Set<string>() };
+    const rows = [row('a', 's1', 1), row('b', 's2', 2), row('c', 's3', 3)] as TicketRow[];
+    const shown = (q: Record<string, string | string[]>) => rows.filter((t) => matches(t, readFilter(convertToParamMap({ sprint: 'all', ...q })), ctx)).map((t) => t.statusId);
+    expect(shown({ status: ['s1', 's3'] })).toEqual(['s1', 's3']);
+    expect(shown({ status: 's2' })).toEqual(['s2']);
+  });
+
   it('ranks between neighbours', () => {
     expect([rankBetween(), rankBetween(undefined, 2), rankBetween(2), rankBetween(1, 2)]).toEqual([1, 1, 3, 1.5]);
   });

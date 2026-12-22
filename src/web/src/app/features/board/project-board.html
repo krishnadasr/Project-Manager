@@ -31,38 +31,16 @@
         <option value="none" [selected]="f().sprint === 'none'">Backlog (no sprint)</option>
       </select>
     }
-    <select appField aria-label="Status" (change)="setFilter({ status: $any($event.target).value })">
-      <option value="">Status: all</option>
-      @for (s of p.statuses; track s.id) {
-        <option [value]="s.id" [selected]="s.id === f().status">{{ s.name }}</option>
-      }
-    </select>
-    <select appField aria-label="Assignee" (change)="setFilter({ assignee: $any($event.target).value })">
-      <option value="">Assignee: all</option>
-      <option value="me" [selected]="f().assignee === 'me'">Me</option>
-      <option value="none" [selected]="f().assignee === 'none'">Unassigned</option>
-      @for (person of people(); track person.userId) {
-        <option [value]="person.userId" [selected]="person.userId === f().assignee">{{ person.name }}</option>
-      }
-    </select>
-    <select appField aria-label="Type" (change)="setFilter({ type: $any($event.target).value })">
-      <option value="">Type: all</option>
-      @for (t of types; track t.value) {
-        <option [value]="t.value" [selected]="t.value === f().type">{{ t.label }}</option>
-      }
-    </select>
+    <app-multi-select label="Status" [options]="statusOptions()" [value]="f().status" (valueChange)="setFilter({ status: $event })" />
+    <app-multi-select label="Assignee" [options]="assigneeOptions()" [value]="f().assignee" (valueChange)="setFilter({ assignee: $event })" />
+    <app-multi-select label="Type" [options]="types" [value]="f().type" (valueChange)="setFilter({ type: $event })" />
     <select appField aria-label="Priority" (change)="setFilter({ priority: $any($event.target).value })">
       <option value="">Priority: all</option>
       @for (pr of priorities; track pr) {
         <option [value]="pr" [selected]="pr === f().priority">{{ pr }}</option>
       }
     </select>
-    <select appField aria-label="Label" (change)="setFilter({ label: $any($event.target).value })">
-      <option value="">Label: all</option>
-      @for (l of labels(); track l) {
-        <option [value]="l" [selected]="l === f().label">{{ l }}</option>
-      }
-    </select>
+    <app-multi-select label="Label" [options]="labelOptions()" [value]="f().label" (valueChange)="setFilter({ label: $event })" />
     @if (fieldChoices().length) {
       <select appField aria-label="Custom field" (change)="setFilter({ field: $any($event.target).value })">
         <option value="">Field: all</option>

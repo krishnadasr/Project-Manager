@@ -45,10 +45,10 @@ export interface SearchOptions {
 export const KIND_LABEL: Record<HitKind, string> = { ticket: 'Tickets', project: 'Projects', person: 'People', comment: 'Comments', file: 'Files' };
 
 /**
- * Where a hit opens; null = nowhere to go (people have no page yet).
+ * Where a hit opens.
  * @param h The hit.
  */
-export function hitUrl(h: SearchHit): string | null {
+export function hitUrl(h: SearchHit): string {
   switch (h.kind) {
     case 'ticket':
     case 'comment':
@@ -57,8 +57,8 @@ export function hitUrl(h: SearchHit): string | null {
       return `/app/projects/${h.id}`;
     case 'file':
       return `/app/projects/${h.projectId}/drive`;
-    default:
-      return null;
+    case 'person':
+      return `/app/people/${h.ref}`;
   }
 }
 
