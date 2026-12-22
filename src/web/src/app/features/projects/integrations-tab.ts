@@ -30,6 +30,10 @@ const LATER = ['GitLab', 'Azure DevOps'];
     .repo:last-child { border-bottom: 0; }
     .rule { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 6px 0; }
     .rule input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--pri); }
+    .rule-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+    .rule-row:last-of-type { border-bottom: 0; }
+    .rule-row .rule { flex: 1 1 260px; }
+    .rule-row select { flex: 0 1 200px; min-width: 0; }
     .pick { display: flex; gap: 8px; flex-wrap: wrap; }
     .pick select { flex: 1 1 220px; min-width: 0; }
   `,
@@ -94,10 +98,19 @@ const LATER = ['GitLab', 'Azure DevOps'];
           <h2>Automation</h2>
           <div class="mut small">Moves tickets forward only, as “GitHub”, following the workflow. Shown in History.</div>
           @for (r of rules; track r.key) {
-            <label class="rule">
-              <input type="checkbox" [checked]="st.automation[r.key]" [disabled]="!st.canManage || busy()" (change)="toggle(r.key, $any($event.target).checked)" />
-              <span><b>{{ r.label }}</b><br /><span class="mut small">{{ r.hint }}</span></span>
-            </label>
+            <div class="rule-row">
+              <label class="rule">
+                <input type="checkbox" [checked]="st.automation[r.key]" [disabled]="!st.canManage || busy()" (change)="save(r.key, $any($event.target).checked)" />
+                <span><b>{{ r.label }} →</b><br /><span class="mut small">{{ r.hint }}</span></span>
+              </label>
+              <label class="sr-only" [for]="'git-target-' + r.key">{{ r.label }}: target status</label>
+              <select appField [id]="'git-target-' + r.key" [value]="st.automation[r.target] ?? ''" [disabled]="!st.canManage || busy()"
+                (change)="save(r.target, $any($event.target).value || null)">
+                <option value="">Not set</option>
+                @for (s of st.statuses; track s.id) { <option [value]="s.id" [selected]="s.id === st.automation[r.target]">{{ s.name }}</option> }
+              </select>
+              @if (st.automation[r.key] && !st.automation[r.target]) { <app-badge tone="risk">Not set: this rule does nothing</app-badge> }
+            </div>
           }
           @if (!st.canManage) { <div class="mut small">A Project Manager or Org Admin can change these.</div> }
         </section>
@@ -122,10 +135,10 @@ export class IntegrationsTab {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly later = LATER;
-  protected readonly rules: { key: keyof GitAutomation; label: string; hint: string }[] = [
-    { key: 'prOpened', label: 'Pull request opened → In review', hint: 'Not for draft pull requests.' },
-    { key: 'prMerged', label: 'Pull request merged → Ready for QA', hint: 'When all its open pull requests are merged.' },
-    { key: 'branchCreated', label: 'First branch → In progress', hint: 'Optional.' },
+  protected readonly rules: { key: 'prOpened' | 'prMerged' | 'branchCreated'; target: 'prOpenedStatusId' | 'prMergedStatusId' | 'branchStatusId'; label: string; hint: string }[] = [
+    { key: 'prOpened', target: 'prOpenedStatusId', label: 'Pull request opened', hint: 'Not for draft pull requests. Default: In review.' },
+    { key: 'prMerged', target: 'prMergedStatusId', label: 'Pull request merged', hint: 'When all its open pull requests are merged. Default: Ready for QA.' },
+    { key: 'branchCreated', target: 'branchStatusId', label: 'First branch', hint: 'Optional. Default: In progress.' },
   ];
 
   constructor() {
@@ -179,15 +192,16 @@ export class IntegrationsTab {
   }
 
   /**
-   * Saves one rule.
-   * @param key The rule.
-   * @param on New value.
+   * Saves one change to the rules (on/off or a target status).
+   * @param key The rule or its target.
+   * @param value New value.
    */
-  protected async toggle(key: keyof GitAutomation, on: boolean): Promise<void> {
+  protected async save<K extends keyof GitAutomation>(key: K, value: GitAutomation[K]): Promise<void> {
+    const change = { [key]: value } as Partial<GitAutomation>;
     const st = this.s();
     if (st) {
       await this.run(async () => {
-        const automation = await this.api.setAutomation(this.projectId(), { ...st.automation, [key]: on });
+        const automation = await this.api.setAutomation(this.projectId(), { ...st.automation, ...change });
         this.s.set({ ...st, automation });
       });
     }

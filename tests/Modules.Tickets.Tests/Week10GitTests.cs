@@ -100,6 +100,23 @@ public sealed class Week10GitTests(TestApp app) : IClassFixture<TestApp>
         Assert.Equal("Done", await StatusAsync(s, s.Prj12));
     }
 
+    [Fact]
+    public async Task Week11_automation_follows_the_target_status_the_PM_picked()
+    {
+        var s = await SetUpAsync("g11a", 1101, "5101");
+        await MoveAsync(s, s.Prj12, "In progress");
+        var qa = await StatusIdAsync(s, "Ready for QA");
+        var git = $"/api/projects/{s.Prj}/integrations/github";
+        var put = await s.Pm.PutAsJsonAsync($"{git}/automation", new { prOpened = true, prMerged = true, branchCreated = false, prOpenedStatusId = qa });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        Assert.Equal(qa, (await s.Pm.GetFromJsonAsync<JsonElement>(git)).GetProperty("automation").GetProperty("prOpenedStatusId").GetGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Pm.PutAsJsonAsync($"{git}/automation", new { prOpened = true, prMerged = true, branchCreated = false, prOpenedStatusId = Guid.NewGuid() })).StatusCode);
+
+        await GitHubKit.SendAsync(app, "pull_request", GitHubKit.Pr(1101, "5101", 6, "PRJ-12: login", "feature/PRJ-12"));
+
+        Assert.Equal("Ready for QA", await StatusAsync(s, s.Prj12));
+    }
+
     private sealed record Setup(HttpClient Pm, Guid Prj, Guid Prj12, Guid Web3);
 
     /// <summary>Org with PRJ (12 tickets) and WEB (3 tickets), both linked to one repo of the org's installation.</summary>

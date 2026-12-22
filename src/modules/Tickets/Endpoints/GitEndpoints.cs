@@ -21,7 +21,10 @@ public sealed record GitRepoRequest(long InstallationId, string? ExternalId);
 /// <param name="PrOpened">PR opened (not draft) → In review.</param>
 /// <param name="PrMerged">PR merged → Ready for QA.</param>
 /// <param name="BranchCreated">First branch → In progress.</param>
-public sealed record GitAutomationRequest(bool PrOpened, bool PrMerged, bool BranchCreated);
+/// <param name="PrOpenedStatusId">Target status of "PR opened" (null = default by name; in a reply, null = "Not set").</param>
+/// <param name="PrMergedStatusId">Target status of "PR merged".</param>
+/// <param name="BranchStatusId">Target status of "first branch".</param>
+public sealed record GitAutomationRequest(bool PrOpened, bool PrMerged, bool BranchCreated, Guid? PrOpenedStatusId = null, Guid? PrMergedStatusId = null, Guid? BranchStatusId = null);
 
 /// <summary>
 /// FR-15: GitHub App install, repo links and automation per project (connect/disconnect = project.settings.edit: PM, Org Owner, Org Admin),
@@ -207,9 +210,10 @@ public static class GitEndpoints
     }
 
     /// <summary>GET …/integrations/github: setup state, linked repos and rules (no tokens, ever).</summary>
-    private static async Task<IResult> Status(Guid projectId, HttpContext http, IGitProvider provider, TicketsDbContext db, CancellationToken ct)
+    private static async Task<IResult> Status(Guid projectId, HttpContext http, IGitProvider provider, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
     {
         var rules = await db.GitAutomations.FirstOrDefaultAsync(r => r.ProjectId == projectId, ct);
+        var statuses = await projects.GetStatusesAsync(projectId, ct);
         var repoIds = db.GitRepoLinks.Where(l => l.ProjectId == projectId).Select(l => l.RepoId);
         return Results.Ok(new
         {
@@ -218,7 +222,8 @@ public static class GitEndpoints
             CanManage = http.ProjectAccess().Can(Permissions.ProjectSettingsEdit),
             Installations = await db.GitInstallations.OrderBy(i => i.Account).Select(i => new { i.InstallationId, i.Account }).ToListAsync(ct),
             Repos = await db.GitRepos.Where(r => repoIds.Contains(r.Id)).OrderBy(r => r.FullName).Select(r => new { r.Id, r.FullName, r.Url }).ToListAsync(ct),
-            Automation = new GitAutomationRequest(rules?.PrOpened ?? false, rules?.PrMerged ?? false, rules?.BranchCreated ?? false),
+            Automation = Reply(rules ?? new GitAutomation { ProjectId = projectId }, statuses),
+            Statuses = statuses.Select(s => new { s.Id, s.Name }),
         });
     }
 
@@ -274,8 +279,14 @@ public static class GitEndpoints
     }
 
     /// <summary>PUT …/automation: the project's FR-15.4 rules.</summary>
-    private static async Task<IResult> SetAutomation(Guid projectId, GitAutomationRequest req, TicketsDbContext db, CancellationToken ct)
+    private static async Task<IResult> SetAutomation(Guid projectId, GitAutomationRequest req, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
     {
+        var statuses = await projects.GetStatusesAsync(projectId, ct);
+        if (new[] { req.PrOpenedStatusId, req.PrMergedStatusId, req.BranchStatusId }.Any(id => id is { } x && statuses.All(s => s.Id != x)))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Pick a status of this project's workflow."] });
+        }
+
         var rules = await db.GitAutomations.FirstOrDefaultAsync(r => r.ProjectId == projectId, ct);
         if (rules is null)
         {
@@ -284,8 +295,16 @@ public static class GitEndpoints
         }
 
         (rules.PrOpened, rules.PrMerged, rules.BranchCreated) = (req.PrOpened, req.PrMerged, req.BranchCreated);
+        (rules.PrOpenedStatusId, rules.PrMergedStatusId, rules.BranchStatusId) = (req.PrOpenedStatusId, req.PrMergedStatusId, req.BranchStatusId);
         await db.SaveChangesAsync(ct);
-        return Results.Ok(req);
+        return Results.Ok(Reply(rules, statuses));
+    }
+
+    /// <summary>The rules with each effective target (null = "Not set": nothing picked and no status matches by name).</summary>
+    private static GitAutomationRequest Reply(GitAutomation r, IReadOnlyList<StatusInfo> statuses)
+    {
+        var (opened, merged, branch) = r.Targets(statuses);
+        return new(r.PrOpened, r.PrMerged, r.BranchCreated, opened?.Id, merged?.Id, branch?.Id);
     }
 
     /// <summary>GET /api/tickets/{id}/development: branches, PRs, last 10 commits, build status and cycle stamps (FR-15.3, FR-15.5).</summary>
