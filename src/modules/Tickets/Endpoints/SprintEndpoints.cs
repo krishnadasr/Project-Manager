@@ -58,7 +58,7 @@ public static class SprintEndpoints
     /// <param name="db">The module database.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Backlog(Guid projectId, HttpContext http, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
+    private static async Task<IResult> Backlog(Guid projectId, HttpContext http, TicketsDbContext db, IProjectsApi projects, WorkloadQueries workload, CancellationToken ct)
     {
         var access = http.ProjectAccess();
         var rules = await projects.GetSprintRulesAsync(projectId, ct);
@@ -71,9 +71,16 @@ public static class SprintEndpoints
         var inSprints = await db.Tickets.Where(t => t.SprintId != null && openIds.Contains(t.SprintId.Value)).OrderBy(t => t.Rank).ToListAsync(ct);
         var backlog = await db.Tickets.Where(t => t.ProjectId == projectId && t.SprintId == null && !done.Contains(t.StatusId))
             .OrderBy(t => t.Rank).Take(500).ToListAsync(ct);
-        // Capacity: average points done in the last 3 completed sprints (member capacity arrives with Profile, January).
+        // Velocity: average points done in the last 3 completed sprints.
         var velocity = await db.Sprints.Where(s => s.ProjectId == projectId && s.Status == SprintStatus.Completed && s.DonePoints != null)
             .OrderByDescending(s => s.CompletedAt).Take(3).Select(s => s.DonePoints!.Value).ToListAsync(ct);
+
+        // FR-5.2: hours committed vs what each person has.
+        var load = new Dictionary<Guid, IReadOnlyList<PersonWeeks>>();
+        foreach (var s in open)
+        {
+            load[s.Id] = await workload.SprintAsync(projectId, s, rules, people, ct);
+        }
 
         // Row(t): one ticket as the backlog shows it.
         object Row(Ticket t) => new
@@ -102,6 +109,7 @@ public static class SprintEndpoints
                     Points = tickets.Sum(t => t.Points ?? 0),
                     Hours = tickets.Sum(t => t.Hours ?? 0),
                     DonePoints = tickets.Where(t => done.Contains(t.StatusId)).Sum(t => t.Points ?? 0),
+                    Load = load[s.Id].Select(p => new { p.UserId, p.Name, p.Cells[0].Planned, p.Cells[0].Available, p.Cells[0].Percent, p.Cells[0].LeaveDays }),
                     Tickets = tickets.Select(Row),
                 };
             }),
@@ -178,7 +186,7 @@ public static class SprintEndpoints
     /// <param name="db">The module database.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Start(Guid projectId, Guid sprintId, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
+    private static async Task<IResult> Start(Guid projectId, Guid sprintId, HttpContext http, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
     {
         var sprint = await db.Sprints.FirstOrDefaultAsync(s => s.Id == sprintId && s.ProjectId == projectId, ct);
         if (sprint is null)
@@ -196,13 +204,20 @@ public static class SprintEndpoints
             return OneActive(running);
         }
 
-        var tickets = await db.Tickets.Where(t => t.SprintId == sprintId).Select(t => new { t.Points, t.Hours }).ToListAsync(ct);
+        var rules = await projects.GetSprintRulesAsync(projectId, ct);
+        var tickets = await db.Tickets.Where(t => t.SprintId == sprintId).OrderBy(t => t.Number).Select(t => new { t.Number, t.Type, t.Points, t.Hours }).ToListAsync(ct);
+        // FR-3.8. Sub-tasks are covered by their parent's points.
+        if (rules.RequirePoints && tickets.Where(t => t.Points is null && t.Type is not (TicketType.SubTask or TicketType.Epic)).Select(t => $"{http.ProjectAccess().Key}-{t.Number}").ToList() is { Count: > 0 } missing)
+        {
+            return Results.Problem(statusCode: 409, type: "points-required", title: $"Every ticket needs points before the sprint starts. Missing: {string.Join(", ", missing.Take(10))}{(missing.Count > 10 ? $" and {missing.Count - 10} more" : "")}.");
+        }
+
         sprint.Status = SprintStatus.Active;
         sprint.StartedAt = DateTimeOffset.UtcNow;
         sprint.CommittedPoints = tickets.Sum(t => t.Points ?? 0);
         sprint.CommittedHours = tickets.Sum(t => t.Hours ?? 0);
         await SprintProgress.SnapshotAsync(db, sprint, SprintProgress.DoneIds(await projects.GetStatusesAsync(projectId, ct)),
-            (await projects.GetSprintRulesAsync(projectId, ct)).Today, ct);
+            rules.Today, ct);
         db.Outbox.Add(new SprintChanged(projectId));
         try
         {
@@ -267,7 +282,7 @@ public static class SprintEndpoints
         {
             t.SprintId = next?.Id;
             t.UpdatedAt = now;
-            db.Outbox.Add(new TicketChanged(t.Id, me.Name, now, [new FieldChange("Sprint", sprint.Name, next?.Name ?? "Backlog")]));
+            db.Outbox.Add(new TicketChanged(t.Id, me.Name, now, [new FieldChange("Sprint", sprint.Name, next?.Name ?? "Backlog")], me.UserId));
         }
 
         sprint.Status = SprintStatus.Completed;

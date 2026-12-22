@@ -133,6 +133,48 @@ namespace Projects.Infrastructure.Migrations
                     b.ToTable("custom_fields", "projects");
                 });
 
+            modelBuilder.Entity("Projects.Domain.OrgTemplateStatus", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("template");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("OrgId", "Template");
+
+                    b.ToTable("template_statuses", "projects");
+                });
+
             modelBuilder.Entity("Projects.Domain.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -173,10 +215,19 @@ namespace Projects.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estimates");
 
+                    b.Property<decimal>("FocusFactor")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("numeric(3,2)")
+                        .HasColumnName("focus_factor");
+
                     b.PrimitiveCollection<List<DateOnly>>("Holidays")
                         .IsRequired()
                         .HasColumnType("date[]")
                         .HasColumnName("holidays");
+
+                    b.Property<bool>("InheritCalendar")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inherit_calendar");
 
                     b.Property<string>("Key")
                         .IsRequired()
@@ -203,6 +254,10 @@ namespace Projects.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("point_scale");
+
+                    b.Property<bool>("RequirePoints")
+                        .HasColumnType("boolean")
+                        .HasColumnName("require_points");
 
                     b.Property<int?>("SprintCustomDays")
                         .HasColumnType("integer")
@@ -306,6 +361,10 @@ namespace Projects.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("AddedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("added_at");
+
+                    b.Property<bool>("Deactivated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("deactivated");
 
                     b.Property<string>("Email")
                         .IsRequired()

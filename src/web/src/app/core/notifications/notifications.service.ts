@@ -102,8 +102,8 @@ export class NotificationsService {
   async start(): Promise<void> {
     await this.refreshCount();
     if (this.hub) return;
-    // Digest, reminders and standup run in the user's time zone: send the browser's once per session.
-    void firstValueFrom(this.http.put('/api/me/time-zone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })).catch(() => undefined);
+    // Digest, reminders and standup run in the user's time zone: the browser's, until they pick one in their profile.
+    void firstValueFrom(this.http.put('/api/me/time-zone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, auto: true })).catch(() => undefined);
     const signalR = await import('@microsoft/signalr');
     const hub = new signalR.HubConnectionBuilder()
       // Negotiate is a POST, so it needs the CSRF header like every other write.

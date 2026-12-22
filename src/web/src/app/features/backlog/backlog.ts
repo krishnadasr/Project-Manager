@@ -40,6 +40,9 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
     .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
     .pts { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .who { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cap { margin: 0 0 10px; }
+    .cap summary { cursor: pointer; padding: 4px 0; }
+    .cp { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 28px; }
     .stats { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 8px; }
     .stats b { font-size: 18px; font-variant-numeric: tabular-nums; display: block; }
     .cdk-drag-preview { box-shadow: var(--shadow); }
@@ -104,6 +107,18 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
                   </div>
                 }
               }
+              @if (capacity(s); as c) {
+                <details class="cap" [open]="c.over.length > 0">
+                  <summary><span [style.color]="c.planned > c.available ? 'var(--block)' : null">{{ c.planned }} of {{ c.available }} h committed</span>@if (c.over.length) { <app-badge tone="block">{{ c.over.length }} over capacity</app-badge>}</summary>
+                  @for (p of s.load; track p.userId) {
+                    <div class="cp">
+                      <span class="t">{{ p.name }}{{ p.leaveDays ? ' · ' + p.leaveDays + ' days off' : '' }}</span>
+                      <div class="meter" [class.over]="p.planned > p.available" style="margin:0"><span [style.width.%]="p.planned > p.available ? 100 : (p.percent ?? 0)"></span></div>
+                      <span class="num small" [style.color]="p.planned > p.available ? 'var(--block)' : null">{{ p.planned }} / {{ p.available }} h{{ p.planned > p.available ? ' (over)' : '' }}</span>
+                    </div>
+                  }
+                </details>
+              }
               <div class="list" [class.empty]="!s.tickets.length" cdkDropList [cdkDropListData]="s.id" [cdkDropListDisabled]="!b.canPlan || narrow()" (cdkDropListDropped)="drop($any($event))" [attr.aria-label]="'Tickets in ' + s.name">
                 @for (t of s.tickets; track t.id) {
                   <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: t, sprintId: s.id }" />
@@ -137,9 +152,10 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
             @if (b.capacity !== null) {
               Average done in the last completed sprints: <b>{{ b.capacity }} points</b>. A warning shows above 100%.
             } @else {
-              Capacity appears after the first completed sprint (average points done). Member hours come later.
+              Capacity appears after the first completed sprint (average points done).
             }
           </div>
+          <div class="mut small">Hours: weekly capacity of each person in the sprint, less holidays, leave and focus time. Only tickets with hours count.</div>
           <b>Settings</b>
           <div class="mut small">New sprints are {{ b.lengthDays }} days. Unfinished tickets: {{ carryLabel(b.carryOver) }}.</div>
           <a appButton [routerLink]="['/app/projects', id(), 'settings', 'sprints']" style="align-self:start"><app-icon name="settings" [size]="16" />Sprint settings</a>
@@ -243,6 +259,15 @@ export class Backlog {
   protected totalLabel(b: BacklogData, s: PlannedSprint): string {
     const parts = [b.estimates !== 'HoursOnly' ? `${s.points} points` : '', b.estimates !== 'PointsOnly' ? `${s.hours} h` : ''].filter(Boolean);
     return `${s.tickets.length} ticket${s.tickets.length === 1 ? '' : 's'} · planned ${parts.join(' · ')}`;
+  }
+
+  /**
+   * Hours of a sprint against everyone's capacity; null while nobody has time or work in it.
+   * @param s The sprint.
+   */
+  protected capacity(s: PlannedSprint): { planned: number; available: number; over: string[] } | null {
+    const sum = (pick: (p: PlannedSprint['load'][number]) => number) => Math.round(s.load.reduce((t, p) => t + pick(p), 0) * 10) / 10;
+    return s.load.length ? { planned: sum((p) => p.planned), available: sum((p) => p.available), over: s.load.filter((p) => p.planned > p.available).map((p) => p.name) } : null;
   }
 
   /**

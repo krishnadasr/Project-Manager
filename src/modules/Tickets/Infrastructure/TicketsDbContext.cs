@@ -42,6 +42,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<Milestone> Milestones => Set<Milestone>();
     /// <summary>Private to-dos (always filter by user).</summary>
     public DbSet<Todo> Todos => Set<Todo>();
+    /// <summary>CSV imports (FR-12.3).</summary>
+    public DbSet<ImportJob> Imports => Set<ImportJob>();
     /// <summary>Saved views (FR-5.4).</summary>
     public DbSet<SavedView> SavedViews => Set<SavedView>();
     /// <summary>My Day pins, order and buckets per user.</summary>
@@ -91,14 +93,33 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     /// <summary>Next number for the project. Row lock on the counter serialises concurrent creates; call inside the create transaction.</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
-    public async Task<int> NextNumberAsync(Guid projectId, CancellationToken ct)
+    /// <param name="count">Reserves this many numbers at once; the last one is returned.</param>
+    public async Task<int> NextNumberAsync(Guid projectId, CancellationToken ct, int count = 1)
     {
         const string sql = """
-            INSERT INTO tickets.ticket_counters (project_id, org_id, last) VALUES ({0}, {1}, 1)
-            ON CONFLICT (project_id) DO UPDATE SET last = ticket_counters.last + 1
+            INSERT INTO tickets.ticket_counters (project_id, org_id, last) VALUES ({0}, {1}, {2})
+            ON CONFLICT (project_id) DO UPDATE SET last = ticket_counters.last + {2}
             RETURNING last AS "Value"
             """;
-        return (await Database.SqlQueryRaw<int>(sql, projectId, CurrentOrgId).ToListAsync(ct)).Single();
+        return (await Database.SqlQueryRaw<int>(sql, projectId, CurrentOrgId, count).ToListAsync(ct)).Single();
+    }
+
+    /// <summary>Deletes tickets with everything this module hangs on them (project delete, import undo). Runs at once, not on SaveChanges.</summary>
+    /// <param name="ids">Query for the ticket ids.</param>
+    /// <param name="ct">Cancels the delete.</param>
+    public async Task DeleteTicketsAsync(IQueryable<Guid> ids, CancellationToken ct)
+    {
+        await Activity.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
+        await Links.Where(l => ids.Contains(l.TicketId) || ids.Contains(l.OtherTicketId)).ExecuteDeleteAsync(ct);
+        await Checklist.Where(c => ids.Contains(c.TicketId)).ExecuteDeleteAsync(ct);
+        await Watchers.Where(w => ids.Contains(w.TicketId)).ExecuteDeleteAsync(ct);
+        await KeyAliases.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
+        await MyDayPlans.Where(p => ids.Contains(p.ItemId)).ExecuteDeleteAsync(ct);
+        await Reminders.Where(r => ids.Contains(r.TicketId)).ExecuteDeleteAsync(ct);
+        await TimeEntries.Where(e => ids.Contains(e.TicketId)).ExecuteDeleteAsync(ct);
+        await Timers.Where(x => ids.Contains(x.TicketId)).ExecuteDeleteAsync(ct);
+        await GitLinks.Where(l => ids.Contains(l.TicketId)).ExecuteDeleteAsync(ct);
+        await Tickets.Where(t => ids.Contains(t.Id)).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>Maps tickets, per-project number counters and activity.</summary>
@@ -127,8 +148,16 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.HasIndex(x => x.AssigneeUserId);
             e.HasIndex(x => new { x.ProjectId, x.SprintId });
             e.HasIndex(x => x.MilestoneId);
+            e.HasIndex(x => x.ImportId);
             e.Property(x => x.Fields).HasColumnType("jsonb");
             e.HasIndex(x => x.Fields).HasMethod("gin");
+        });
+        modelBuilder.Entity<ImportJob>(e =>
+        {
+            e.ToTable("imports");
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.Mapping).HasColumnType("jsonb");
+            e.HasIndex(x => x.ProjectId);
         });
         modelBuilder.Entity<Sprint>(e =>
         {
@@ -364,6 +393,7 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.ToTable("activity");
             e.Property(x => x.Kind).HasMaxLength(20);
             e.Property(x => x.ActorName).HasMaxLength(100);
+            e.HasIndex(x => new { x.ActorUserId, x.At });
             // Insert-only, so a plain JSON conversion is enough (no change tracking needed).
             e.Property(x => x.Changes).HasColumnType("jsonb").HasConversion(
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),

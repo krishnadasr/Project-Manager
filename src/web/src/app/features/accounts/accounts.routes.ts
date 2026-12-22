@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { guestGuard } from '../../core/auth/auth.service';
+import { authGuard, guestGuard } from '../../core/auth/auth.service';
 
 /** Public account pages (outside the app shell). */
 export const ACCOUNT_ROUTES: Routes = [
@@ -8,5 +8,6 @@ export const ACCOUNT_ROUTES: Routes = [
   { path: 'verify-email', title: 'Verify your email', loadComponent: () => import('./verify-email').then((m) => m.VerifyEmail) },
   { path: 'forgot-password', title: 'Reset your password', loadComponent: () => import('./password').then((m) => m.ForgotPassword) },
   { path: 'reset-password', title: 'Choose a new password', loadComponent: () => import('./password').then((m) => m.ResetPassword) },
+  { path: 'two-factor', title: 'Set up two-factor', canActivate: [authGuard], loadComponent: () => import('./two-factor-page').then((m) => m.TwoFactorPage) },
   { path: 'accept-invite', title: 'Join a workspace', loadComponent: () => import('./accept-invite').then((m) => m.AcceptInvite) },
 ];

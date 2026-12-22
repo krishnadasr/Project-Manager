@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { DatePipe } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -36,7 +37,7 @@ const NAV: NavItem[] = [
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Icon, ToastHost],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, DatePipe, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Icon, ToastHost],
   host: { '(document:keydown)': 'onKey($event)' },
   styleUrl: './shell.scss',
   templateUrl: './shell.html',

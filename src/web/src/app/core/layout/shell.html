@@ -7,14 +7,25 @@
   <nav class="side glass" aria-label="Main">
     <div class="brand"><span class="logo" aria-hidden="true"></span><b>{{ brand.name }}</b></div>
     <button appButton type="button" class="org">
-      <span><span class="mut small">Org</span> {{ auth.me()?.orgName }}</span>
+      <span class="org-name">
+        @if (auth.me()?.orgLogo) {
+          <img src="/api/org/logo" alt="" width="20" height="20" />
+        } @else {
+          <span class="mut small">Org</span>
+        }
+        {{ auth.me()?.orgName }}</span>
       <app-icon name="chevronDown" [size]="16" />
     </button>
     @for (n of nav; track n.path) {
       <a class="nav-link" [routerLink]="n.path" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon [name]="n.icon" />{{ n.label }}</a>
     }
     <div class="grow"></div>
-    <a class="nav-link" routerLink="/app/settings" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="settings" />Settings</a>
+    @if (auth.can('org.members.view')) {
+      <a class="nav-link" routerLink="/app/people" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="people" />People</a>
+    }
+    @if (auth.can('org.admin')) {
+      <a class="nav-link" routerLink="/app/admin" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="settings" />Admin console</a>
+    }
   </nav>
 
   <div class="main-col">
@@ -45,9 +56,6 @@
           <div cdkMenu class="menu">
             <div class="menu-head"><b>{{ auth.me()?.name }}</b><span class="mut small">{{ auth.me()?.orgName }} · {{ auth.me()?.orgRole }}</span></div>
             <a cdkMenuItem class="menu-item" routerLink="/app/profile"><app-icon name="sliders" [size]="16" />Profile and appearance</a>
-            @if (auth.can('org.members.view')) {
-              <a cdkMenuItem class="menu-item" routerLink="/app/admin/members"><app-icon name="workload" [size]="16" />Members</a>
-            }
             <button cdkMenuItem class="menu-item" type="button" (click)="signOut()"><app-icon name="close" [size]="16" />Sign out</button>
           </div>
         </ng-template>
@@ -56,6 +64,12 @@
     </div>
 
     <main id="main" tabindex="-1">
+      @if (auth.me()?.twoFactorDeadline; as at) {
+        <div class="notice row-wrap" role="status" style="margin-bottom:14px">
+          <span class="grow">{{ auth.me()?.orgName }} requires two-factor sign-in from {{ at | date: 'd MMM' }}. Set it up before then to keep your access.</span>
+          <a appButton="primary" routerLink="/app/two-factor">Set it up</a>
+        </div>
+      }
       <router-outlet />
     </main>
   </div>

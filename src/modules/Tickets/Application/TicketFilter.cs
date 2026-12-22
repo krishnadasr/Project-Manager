@@ -10,7 +10,7 @@ namespace Tickets.Application;
 /// <summary>
 /// The one filter model of board, list, table, calendar and timeline (FR-5.4, FR-11.2), read from the URL query the web app writes
 /// (<c>features/board/ticket-filter.ts</c>). The project scope is always applied first, in SQL, by the caller.
-/// Keys: status, assignee (id | none | me), type, priority, label, sprint (id | none | all), milestone (id | none), field (fieldId|value),
+/// status, assignee, type and label may repeat (status=a&amp;status=b): any of them matches. Keys: status, assignee (id | none | me), type, priority, label, sprint (id | none | all), milestone (id | none), field (fieldId|value),
 /// dueFrom, dueTo (yyyy-MM-dd), blocked=1, pr=1 (has an open pull request), q (title or key).
 /// </summary>
 public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Values)
@@ -21,6 +21,9 @@ public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Valu
 
     private string? Get(string key) => Values.TryGetValue(key, out var v) && !StringValues.IsNullOrEmpty(v) ? v.ToString() : null;
 
+    /// <summary>Every value of a repeatable key.</summary>
+    private List<string> All(string key) => Values.TryGetValue(key, out var v) ? v.OfType<string>().Where(s => s.Length > 0).ToList() : [];
+
     /// <summary>Applies the SQL-able parts. A bad value matches nothing (never an error, never a wider result).</summary>
     /// <param name="q">Tickets already limited to the projects the user can see.</param>
     /// <param name="db">Module database (open pull requests).</param>
@@ -29,21 +32,23 @@ public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Valu
     public IQueryable<Ticket> Apply(IQueryable<Ticket> q, TicketsDbContext db, Guid me, Guid? activeSprint)
     {
         static Guid Id(string s) => Guid.TryParse(s, out var g) ? g : Guid.Empty;
-        if (Get("status") is { } status)
+        if (All("status") is { Count: > 0 } statuses)
         {
-            var id = Id(status);
-            q = q.Where(t => t.StatusId == id);
+            var ids = statuses.Select(Id).ToList();
+            q = q.Where(t => ids.Contains(t.StatusId));
         }
 
-        if (Get("assignee") is { } a)
+        if (All("assignee") is { Count: > 0 } assignees)
         {
-            var id = a == "me" ? me : Id(a);
-            q = a == "none" ? q.Where(t => t.AssigneeUserId == null) : q.Where(t => t.AssigneeUserId == id);
+            var ids = assignees.Select(a => a == "me" ? me : Id(a)).ToList();
+            var none = assignees.Contains("none");
+            q = q.Where(t => t.AssigneeUserId == null ? none : ids.Contains(t.AssigneeUserId.Value));
         }
 
-        if (Get("type") is { } type)
+        if (All("type") is { Count: > 0 } types)
         {
-            q = Enum.TryParse<TicketType>(type, out var tt) ? q.Where(t => t.Type == tt) : q.Where(t => false);
+            var wanted = types.Where(t => Enum.TryParse<TicketType>(t, out _)).Select(Enum.Parse<TicketType>).ToList();
+            q = q.Where(t => wanted.Contains(t.Type));
         }
 
         if (Get("priority") is { } priority)
@@ -51,9 +56,9 @@ public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Valu
             q = Enum.TryParse<Priority>(priority, out var p) ? q.Where(t => t.Priority == p) : q.Where(t => false);
         }
 
-        if (Get("label") is { } label)
+        if (All("label") is { Count: > 0 } labels)
         {
-            q = q.Where(t => t.Labels.Contains(label));
+            q = q.Where(t => t.Labels.Any(l => labels.Contains(l)));
         }
 
         var sprint = Get("sprint") ?? activeSprint?.ToString() ?? "all";

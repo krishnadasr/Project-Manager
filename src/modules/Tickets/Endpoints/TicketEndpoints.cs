@@ -66,7 +66,7 @@ public static class TicketEndpoints
     /// <param name="me">The signed-in user.</param>
     /// <param name="ct">Cancels the request.</param>
     internal static async Task<IResult> Create(
-        Guid projectId, CreateTicketRequest req, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+        Guid projectId, CreateTicketRequest req, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, WorkloadQueries workload, CancellationToken ct)
     {
         var access = http.ProjectAccess();
         var statuses = await projects.GetStatusesAsync(projectId, ct);
@@ -156,7 +156,13 @@ public static class TicketEndpoints
             await db.WatchAsync(ticket.Id, watcher, ct);
         }
 
-        db.Outbox.Add(new TicketCreated(ticket.Id, projectId, me.Name, ticket.CreatedAt));
+        if (ticket.AssigneeUserId is { } taker && ticket.DueDate is not null
+            && await workload.WarningAsync(projectId, Subject(ticket), taker, ct) is { } over)
+        {
+            db.Outbox.Add(new TicketChanged(ticket.Id, me.Name, ticket.CreatedAt, [new FieldChange("Over capacity", null, over)], me.UserId));
+        }
+
+        db.Outbox.Add(new TicketCreated(ticket.Id, projectId, me.Name, ticket.CreatedAt, me.UserId));
         if (ticket.AssigneeUserId is { } assigned && assigned != me.UserId)
         {
             db.Outbox.Add(new TicketAssigned(ticket.Id, $"{access.Key}-{ticket.Number}", title, assigned, me.UserId, me.Name, ticket.CreatedAt));
@@ -288,9 +294,10 @@ public static class TicketEndpoints
     /// <param name="projects">Projects module API.</param>
     /// <param name="me">The signed-in user.</param>
     /// <param name="json">App JSON settings for reading the body.</param>
+    /// <param name="workload">Capacity check for a new assignee.</param>
     /// <param name="ct">Cancels the request.</param>
     internal static async Task<IResult> Update(
-        Guid id, JsonObject body, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, CancellationToken ct)
+        Guid id, JsonObject body, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, WorkloadQueries workload, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
         {
@@ -325,6 +332,7 @@ public static class TicketEndpoints
 
         var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
         var people = await projects.GetPeopleAsync(t.ProjectId, ct);
+        Guid? newTaker = null;
         var saveQuietly = false; // changes that save without an activity entry (board order, blocked-by link)
         try
         {
@@ -423,6 +431,7 @@ public static class TicketEndpoints
 
                     Track("Assignee", NameOf(people, t.AssigneeUserId), NameOf(people, assignee));
                     t.AssigneeUserId = assignee;
+                    newTaker = assignee;
                     if (assignee is { } watcher)
                     {
                         await db.WatchAsync(t.Id, watcher, ct);
@@ -624,10 +633,16 @@ public static class TicketEndpoints
             return Results.Problem(statusCode: 400, title: "Some values are not in the right format.");
         }
 
+        // FR-6.4: over capacity is only a warning; the picker shows it, and taking the ticket anyway is logged here.
+        if (newTaker is { } person && await workload.WarningAsync(t.ProjectId, Subject(t), person, ct) is { } over)
+        {
+            changes.Add(new FieldChange("Over capacity", null, over));
+        }
+
         if (changes.Count > 0)
         {
             t.UpdatedAt = DateTimeOffset.UtcNow;
-            db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt, changes));
+            db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt, changes, me.UserId));
             if (changes.LastOrDefault(c => c.Field == "Status") is { } moved)
             {
                 await StatusChangedAsync(t, access.Key, changes.First(c => c.Field == "Status").From ?? "", moved.To ?? "", db, me, ct);
@@ -786,7 +801,7 @@ public static class TicketEndpoints
         t.StatusId = target.Id;
         t.UpdatedAt = DateTimeOffset.UtcNow;
         db.Outbox.Add(new TicketChanged(t.Id, me.Name, t.UpdatedAt,
-            [new FieldChange("Status", current.Name, target.Name), new FieldChange("QA", null, pass ? "Passed" : $"Failed: {note}")]));
+            [new FieldChange("Status", current.Name, target.Name), new FieldChange("QA", null, pass ? "Passed" : $"Failed: {note}")], me.UserId));
         await StatusChangedAsync(t, access.Key, current.Name, target.Name, db, me, ct);
         if (!pass && t.AssigneeUserId is { } assignee && assignee != me.UserId)
         {
@@ -804,13 +819,17 @@ public static class TicketEndpoints
     /// <param name="assignee">The proposed assignee.</param>
     private static IResult? CheckAssignee(ProjectAccess access, ICurrentUser me, IReadOnlyList<PersonInfo> people, Guid assignee)
     {
-        if (people.All(p => p.UserId != assignee))
+        if (people.All(p => p.UserId != assignee || !p.Active))
         {
             return Invalid("assigneeUserId", "The assignee must be a member of this project.");
         }
 
         return access.Can(Permissions.TicketAssignAny) || (assignee == me.UserId && access.Can(Permissions.TicketAssignSelf)) ? null : Forbidden();
     }
+
+    /// <summary>The ticket as the capacity check sees it.</summary>
+    /// <param name="t">The ticket.</param>
+    private static AssignSubject Subject(Ticket t) => new(t.Id, t.Title, t.Labels, t.Hours, t.SprintId, t.DueDate);
 
     /// <summary>403 problem: the user may only assign themselves.</summary>
     private static IResult Forbidden() => Results.Problem(statusCode: 403, title: "You can assign tickets only to yourself.");

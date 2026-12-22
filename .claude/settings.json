@@ -37,8 +37,8 @@
   },
   "permissions": {
     "allow": [
-      "Bash(git push origin week-11)",
-      "Bash(git push -u origin week-11)"
+      "Bash(git push origin week-12)",
+      "Bash(git push -u origin week-12)"
     ]
   }
 }

@@ -80,8 +80,8 @@ public static class WorkEndpoints
         group.MapDelete("/todos/{todoId:guid}", async (Guid todoId, TicketsDbContext db, ICurrentUser me, CancellationToken ct) =>
             await db.Todos.Where(x => x.Id == todoId && x.UserId == me.UserId).ExecuteDeleteAsync(ct) == 0 ? PermissionFilters.NotFound() : Results.NoContent());
         group.MapGet("/pulse", async (DateOnly? today, HttpContext http, WorkQueries q, CancellationToken ct) => Results.Ok(await q.PulseAsync(await TodayAsync(today, http, ct), ct)));
-        group.MapGet("/dashboard", async (DashboardScope? scope, Guid? projectId, DateOnly? today, HttpContext http, DashboardQueries q, CancellationToken ct) =>
-            await q.GetAsync(scope ?? DashboardScope.Portfolio, projectId, await TodayAsync(today, http, ct), ct) is { } d ? Results.Ok(d) : PermissionFilters.NotFound());
+        group.MapGet("/dashboard", async (DashboardScope? scope, Guid? projectId, Guid? teamId, DateOnly? today, HttpContext http, DashboardQueries q, CancellationToken ct) =>
+            await q.GetAsync(scope ?? DashboardScope.Portfolio, projectId, await TodayAsync(today, http, ct), ct, teamId) is { } d ? Results.Ok(d) : PermissionFilters.NotFound());
     }
 
     /// <summary>Applies the fields present in the body (title, dueDate, done) to a to-do; returns the problem, or null.</summary>

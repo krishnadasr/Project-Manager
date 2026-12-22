@@ -14,7 +14,7 @@ internal sealed class PeopleSearch(OrgsDbContext db) : ISearchSource
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchRequest r, CancellationToken ct)
     {
         var (text, start, word) = (r.Text, r.Like + "%", "% " + r.Like + "%");
-        var rows = db.Members.AsNoTracking();
+        var rows = db.Members.AsNoTracking().Where(m => m.DeactivatedAt == null);
         if (r.People is { } only)
         {
             var ids = only.ToArray();

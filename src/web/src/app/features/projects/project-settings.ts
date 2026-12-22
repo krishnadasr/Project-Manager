@@ -11,7 +11,10 @@ import { Icon, IconName } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { ArchiveDialog } from './archive-dialog';
+import { CalendarFields, WEEKDAYS } from './calendar-fields';
+import { DataTab } from './data-tab';
 import { FieldsTab } from './fields-tab';
+import { PeopleApi, Team } from '../people/people.api';
 import { IntegrationsTab } from './integrations-tab';
 import { ESTIMATES } from './create-project';
 import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
@@ -26,18 +29,8 @@ const TABS: { id: string; label: string; icon: IconName; soon?: boolean }[] = [
   { id: 'fields', label: 'Fields', icon: 'sliders' },
   { id: 'estimation', label: 'Estimation', icon: 'flag' },
   { id: 'integrations', label: 'Integrations', icon: 'git' },
+  { id: 'data', label: 'Data', icon: 'download' },
   { id: 'archive', label: 'Archive', icon: 'archive' },
-];
-
-/** Weekdays Monday first, with short labels. */
-const WEEKDAYS: { value: Weekday; short: string }[] = [
-  { value: 'Monday', short: 'Mon' },
-  { value: 'Tuesday', short: 'Tue' },
-  { value: 'Wednesday', short: 'Wed' },
-  { value: 'Thursday', short: 'Thu' },
-  { value: 'Friday', short: 'Fri' },
-  { value: 'Saturday', short: 'Sat' },
-  { value: 'Sunday', short: 'Sun' },
 ];
 
 /** Point scales with their values (same as the server's PointScales). */
@@ -63,6 +56,9 @@ interface SprintDraft {
   holidays: string[];
   pattern: string;
   carryOver: CarryOver;
+  inheritCalendar: boolean;
+  /** Percent. */
+  focus: number;
 }
 
 interface StatusDraft {
@@ -77,7 +73,7 @@ interface StatusDraft {
 @Component({
   selector: 'app-project-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, FieldsTab, IntegrationsTab],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, CalendarFields, DataTab, FieldsTab, IntegrationsTab],
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
     section.box { padding: 18px; margin-bottom: 16px; }
@@ -89,6 +85,7 @@ interface StatusDraft {
     .cdk-drag-preview { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; }
     .cdk-drag-placeholder { opacity: 0.4; }
     .preview { display: flex; gap: 8px; overflow-x: auto; }
+    @media (min-width: 768px) { .tabs { flex-wrap: wrap; } }
     .col { flex: 0 0 120px; min-height: 80px; padding: 8px; border-radius: 10px; background: var(--pri-soft); font-size: 12px; font-weight: 600; }
     .deleted { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--block) 8%, transparent); margin-top: 10px; }
     .person { display: flex; align-items: center; gap: 10px; }
@@ -232,6 +229,17 @@ interface StatusDraft {
                   </select>
                   <button appButton="primary" type="button" (click)="addMember()"><app-icon name="plus" [size]="16" />Add</button>
                 </div>
+                @if (teams().length) {
+                  <div class="row-wrap" style="margin-bottom:12px">
+                    <select appField #tm aria-label="Team" style="width:auto">
+                      @for (t of teams(); track t.id) {
+                        <option [value]="t.id">{{ t.name }} ({{ t.memberIds.length }})</option>
+                      }
+                    </select>
+                    <button appButton type="button" [disabled]="busy()" (click)="addTeam(tm.value)">Add the whole team</button>
+                    <span class="mut small">New people get the role picked above.</span>
+                  </div>
+                }
               }
               <section class="box" style="padding:0;overflow:hidden">
                 <table class="table">
@@ -251,7 +259,7 @@ interface StatusDraft {
                             {{ roleLabel(m.role) }}
                           }
                         </td>
-                        <td data-label="Status"><app-badge [tone]="m.pending ? 'watch' : 'ok'">{{ m.pending ? 'Invite pending' : 'Active' }}</app-badge></td>
+                        <td data-label="Status"><app-badge [tone]="m.pending ? 'watch' : m.deactivated ? undefined : 'ok'">{{ m.pending ? 'Invite pending' : m.deactivated ? 'Deactivated' : 'Active' }}</app-badge></td>
                         <td>
                           @if (canManage()) {
                             <span class="row-wrap" style="justify-content:flex-end">
@@ -371,34 +379,12 @@ interface StatusDraft {
                     }
                   </div>
                 </div>
-                <div class="field-row">
-                  <span class="mut small" id="work-label">Working days</span>
-                  <div class="chips" role="group" aria-labelledby="work-label">
-                    @for (d of weekdays; track d.value) {
-                      <button type="button" class="chip" [attr.aria-pressed]="sprintForm().workingDays.includes(d.value)" [attr.title]="d.value" [disabled]="!canEdit()" (click)="toggleDay(d.value)">{{ d.short }}</button>
-                    }
-                  </div>
-                </div>
-                <div class="field-row">
-                  <span class="mut small" id="hol-label">Holidays · skipped in working days and the burndown</span>
-                  <div class="chips" aria-labelledby="hol-label">
-                    @for (h of sprintForm().holidays; track h) {
-                      <span class="chip">{{ h | date: 'EEE d MMM y' }}
-                        @if (canEdit()) {
-                          <button appButton="icon" type="button" style="width:22px;height:22px" [attr.aria-label]="'Remove holiday ' + h" (click)="removeHoliday(h)"><app-icon name="close" [size]="12" /></button>
-                        }
-                      </span>
-                    } @empty {
-                      <span class="mut small">No holidays.</span>
-                    }
-                  </div>
-                  @if (canEdit()) {
-                    <div class="row-wrap">
-                      <input appField type="date" aria-label="Holiday date" #hol />
-                      <button appButton type="button" (click)="addHoliday(hol.value); hol.value = ''"><app-icon name="plus" [size]="16" />Add holiday</button>
-                    </div>
-                  }
-                </div>
+                <label class="radio" style="margin-top:14px"><input type="checkbox" [checked]="sprintForm().inheritCalendar" [disabled]="!canEdit()" (change)="setSprint({ inheritCalendar: $any($event.target).checked })" />Use the organization’s working days and holidays</label>
+                <app-calendar-fields style="margin-top:10px" [workingDays]="sprintForm().workingDays" (workingDaysChange)="setSprint({ workingDays: $event })" [holidays]="sprintForm().holidays" (holidaysChange)="setSprint({ holidays: $event })" [disabled]="!canEdit() || sprintForm().inheritCalendar" />
+                <label class="label field-row" style="max-width:260px">Focus factor (%)
+                  <input appField type="number" min="10" max="100" step="5" [value]="sprintForm().focus" [disabled]="!canEdit()" (input)="setSprint({ focus: +$any($event.target).value })" />
+                  <span class="small">Share of the working time that goes to tickets. The rest is meetings and support.</span>
+                </label>
               </section>
               <section class="box">
                 <h2><span class="num-h">2</span>Naming</h2>
@@ -446,6 +432,14 @@ interface StatusDraft {
           <app-fields-tab [projectId]="p.id" [canEdit]="p.permissions.includes('project.settings.edit')" />
         }
 
+        @case ('data') {
+          @if (canEdit()) {
+            <app-data-tab [projectId]="p.id" />
+          } @else {
+            <div class="box mut" style="padding:16px">A Project Manager can import and export this project{{ p.archivedAt ? ' once it is restored' : '' }}.</div>
+          }
+        }
+
         @case ('integrations') {
           <app-integrations-tab [projectId]="p.id" />
         }
@@ -457,7 +451,7 @@ interface StatusDraft {
                 <h2><span class="num-h">1</span>What to estimate</h2>
                 <div class="seg glass" role="radiogroup" aria-label="Estimates">
                   @for (e of estimates; track e.value) {
-                    <button type="button" role="radio" [attr.aria-checked]="estForm().estimates === e.value" [disabled]="!canEdit()" (click)="estForm.set({ estimates: e.value, pointScale: estForm().pointScale })">{{ e.label }}</button>
+                    <button type="button" role="radio" [attr.aria-checked]="estForm().estimates === e.value" [disabled]="!canEdit()" (click)="estForm.set({ ...estForm(), estimates: e.value })">{{ e.label }}</button>
                   }
                 </div>
                 <div class="mut small" style="margin-top:6px">Changing this hides the other field; values already entered are kept.</div>
@@ -466,7 +460,7 @@ interface StatusDraft {
                 <h2><span class="num-h">2</span>Story points</h2>
                 <div class="seg glass" role="radiogroup" aria-label="Point scale">
                   @for (sc of scales; track sc.value) {
-                    <button type="button" role="radio" [attr.aria-checked]="estForm().pointScale === sc.value" [disabled]="!canEdit()" (click)="estForm.set({ estimates: estForm().estimates, pointScale: sc.value })">{{ sc.label }}</button>
+                    <button type="button" role="radio" [attr.aria-checked]="estForm().pointScale === sc.value" [disabled]="!canEdit()" (click)="estForm.set({ ...estForm(), pointScale: sc.value })">{{ sc.label }}</button>
                   }
                 </div>
                 <div class="chips" style="margin-top:10px" aria-label="Values on this scale">
@@ -475,10 +469,13 @@ interface StatusDraft {
                   }
                 </div>
                 <div class="mut small" style="margin-top:8px">Changing the scale keeps every ticket's points. Values that aren't on the new scale are flagged on the Backlog.</div>
+                @if (estForm().estimates !== 'HoursOnly') {
+                  <label class="radio" style="margin-top:8px"><input type="checkbox" [checked]="estForm().requirePoints" [disabled]="!canEdit()" (change)="estForm.set({ ...estForm(), requirePoints: $any($event.target).checked })" />A sprint starts only when all its tickets have points</label>
+                }
               </section>
               <section class="box">
                 <h2><span class="num-h">3</span>Hours and capacity</h2>
-                <div class="later">Working hours per day, focus factor, member capacity and time logging come later.</div>
+                <div class="mut">Each person’s weekly hours are in their profile. The focus factor and the calendar are under <a [routerLink]="['/app/projects', p.id, 'settings', 'sprints']">Sprints</a>.</div>
               </section>
               @if (error()) {
                 <div class="alert" role="alert">{{ error() }}</div>
@@ -573,6 +570,8 @@ export class ProjectSettings {
   protected readonly members = signal<ProjectMember[]>([]);
   /** Org members who can be added. */
   protected readonly orgPeople = signal<OrgPerson[]>([]);
+  /** Active teams, to add a whole one. */
+  protected readonly teams = signal<Team[]>([]);
   /** True while a request is running (disables buttons). */
   protected readonly busy = signal(false);
   /** Error text to show; null when none. */
@@ -584,13 +583,13 @@ export class ProjectSettings {
   /** Workflow statuses being edited. */
   protected readonly drafts = signal<StatusDraft[]>([]);
   /** Sprints tab draft. */
-  protected readonly sprintForm = signal<SprintDraft>({ lengthMode: 'w2', customDays: 14, startDay: 'Monday', workingDays: [], holidays: [], pattern: 'Sprint {n}', carryOver: 'Ask' });
+  protected readonly sprintForm = signal<SprintDraft>({ lengthMode: 'w2', customDays: 14, startDay: 'Monday', workingDays: [], holidays: [], pattern: 'Sprint {n}', carryOver: 'Ask', inheritCalendar: false, focus: 80 });
   /** Number the next sprint gets (sprints so far + 1). */
   private readonly nextNumber = signal(1);
   /** The running sprint, for the Current sprint card. */
   protected readonly active = signal<ActiveSprint | null>(null);
   /** Estimation tab draft. */
-  protected readonly estForm = signal<{ estimates: Estimates; pointScale: PointScale }>({ estimates: 'PointsAndHours', pointScale: 'Fibonacci' });
+  protected readonly estForm = signal<{ estimates: Estimates; pointScale: PointScale; requirePoints: boolean }>({ estimates: 'PointsAndHours', pointScale: 'Fibonacci', requirePoints: false });
   /** Values of the selected point scale. */
   protected readonly scaleValues = computed(() => SCALES.find((x) => x.value === this.estForm().pointScale)?.values ?? []);
   /** Name the next sprint gets with the drafted pattern. */
@@ -632,6 +631,7 @@ export class ProjectSettings {
 
   /** Loads the project whenever the route id changes. */
   constructor() {
+    inject(PeopleApi).teams().then((t) => this.teams.set(t.filter((x) => !x.archived && x.memberIds.length)), () => undefined);
     effect(() => {
       const id = this.id();
       void this.load(id);
@@ -675,6 +675,23 @@ export class ProjectSettings {
         }),
       'Settings saved.',
     );
+  }
+
+  /**
+   * Adds everyone of a team who is not here yet.
+   * @param teamId The team.
+   */
+  protected async addTeam(teamId: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      const { added } = await this.api.addTeam(this.id(), teamId, this.newRole());
+      this.toasts.show(added ? `${added} ${added === 1 ? 'person' : 'people'} added.` : 'Everyone in this team is already here.');
+      await this.load(this.id());
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /** Adds the typed org member, or invites the email. */
@@ -798,31 +815,6 @@ export class ProjectSettings {
     this.sprintForm.update((f) => ({ ...f, ...change }));
   }
 
-  /**
-   * Turns a working day on or off.
-   * @param d The weekday.
-   */
-  protected toggleDay(d: Weekday): void {
-    const days = this.sprintForm().workingDays;
-    this.setSprint({ workingDays: days.includes(d) ? days.filter((x) => x !== d) : [...days, d] });
-  }
-
-  /**
-   * Adds a holiday (ignored when empty or already listed).
-   * @param date ISO date from the date input.
-   */
-  protected addHoliday(date: string): void {
-    if (date && !this.sprintForm().holidays.includes(date)) this.setSprint({ holidays: [...this.sprintForm().holidays, date].sort() });
-  }
-
-  /**
-   * Removes a holiday.
-   * @param date ISO date.
-   */
-  protected removeHoliday(date: string): void {
-    this.setSprint({ holidays: this.sprintForm().holidays.filter((h) => h !== date) });
-  }
-
   /** Puts the Sprints tab back to the saved values. */
   protected resetSprints(): void {
     const p = this.project();
@@ -835,6 +827,8 @@ export class ProjectSettings {
       holidays: p.holidays,
       pattern: p.sprintNamePattern,
       carryOver: p.carryOver,
+      inheritCalendar: p.inheritCalendar,
+      focus: Math.round(p.focusFactor * 100),
     });
     this.error.set(null);
   }
@@ -853,6 +847,8 @@ export class ProjectSettings {
           holidays: f.holidays,
           sprintNamePattern: f.pattern,
           carryOver: f.carryOver,
+          inheritCalendar: f.inheritCalendar,
+          focusFactor: f.focus / 100,
         }),
       'Sprint settings saved.',
     );
@@ -861,7 +857,7 @@ export class ProjectSettings {
   /** Puts the Estimation tab back to the saved values. */
   protected resetEstimation(): void {
     const p = this.project();
-    if (p) this.estForm.set({ estimates: p.estimates, pointScale: p.pointScale });
+    if (p) this.estForm.set({ estimates: p.estimates, pointScale: p.pointScale, requirePoints: p.requirePoints });
     this.error.set(null);
   }
 

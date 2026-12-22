@@ -118,11 +118,18 @@ public static class CustomFieldEndpoints
     /// <param name="fieldId">The field.</param>
     /// <param name="db">The module database.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Delete(Guid projectId, Guid fieldId, ProjectsDbContext db, CancellationToken ct)
+    private static async Task<IResult> Delete(Guid projectId, Guid fieldId, ProjectsDbContext db, IAuditLog audit, CancellationToken ct)
     {
+        var name = await db.CustomFields.Where(f => f.Id == fieldId && f.ProjectId == projectId).Select(f => f.Name).FirstOrDefaultAsync(ct);
         var n = await db.CustomFields.Where(f => f.Id == fieldId && f.ProjectId == projectId && f.DeletedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, DateTimeOffset.UtcNow), ct);
-        return n == 0 ? PermissionFilters.NotFound() : Results.NoContent();
+        if (n == 0)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        await audit.WriteAsync(AuditActions.FieldDeleted, name, ct: ct);
+        return Results.NoContent();
     }
 
     /// <summary>POST …/restore: brings a field deleted in the last 30 days back, if the plan has room.</summary>

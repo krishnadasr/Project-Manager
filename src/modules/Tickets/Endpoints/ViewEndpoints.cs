@@ -113,7 +113,7 @@ public static class ViewEndpoints
     }
 
     /// <summary>GET …/tickets/export.csv?{filter}: the current filter as CSV, only this project's tickets (permission-checked route).</summary>
-    private static async Task<IResult> Export(Guid projectId, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+    private static async Task<IResult> Export(Guid projectId, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, IAuditLog audit, CancellationToken ct)
     {
         var key = http.ProjectAccess().Key;
         var rows = await FilteredAsync(projectId, http.Request.QueryString.Value, db, me.UserId, ct);
@@ -124,18 +124,11 @@ public static class ViewEndpoints
         {
             string[] cells = [$"{key}-{t.Number}", t.Title, t.Type.ToString(), statuses.GetValueOrDefault(t.StatusId) ?? "", t.AssigneeUserId is { } u ? people.GetValueOrDefault(u) ?? "Former member" : "",
                 t.Priority.ToString(), t.Points?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", t.StartDate?.ToString("yyyy-MM-dd") ?? "", t.DueDate?.ToString("yyyy-MM-dd") ?? "", string.Join("; ", t.Labels)];
-            csv.Append(string.Join(',', cells.Select(Cell))).Append("\r\n");
+            csv.Append(string.Join(',', cells.Select(Csv.Cell))).Append("\r\n");
         }
 
+        await audit.WriteAsync(AuditActions.Exported, http.ProjectAccess().Name, $"{rows.Count} tickets as CSV", ct: ct);
         return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", $"{key}-tickets.csv");
-    }
-
-    /// <summary>A CSV cell: quoted, and a leading = + - @ is defused so a spreadsheet never runs it as a formula.</summary>
-    /// <param name="value">The value.</param>
-    public static string Cell(string value)
-    {
-        var v = value.Length > 0 && "=+-@\t\r".Contains(value[0]) ? "'" + value : value;
-        return "\"" + v.Replace("\"", "\"\"") + "\"";
     }
 
     private static async Task<List<Ticket>> FilteredAsync(Guid projectId, string? query, TicketsDbContext db, Guid me, CancellationToken ct)

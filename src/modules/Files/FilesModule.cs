@@ -23,6 +23,9 @@ public static class FilesModule
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectFiles>();
         services.AddScoped<ISearchSource, FileSearch>();
         services.AddOutboxHandler<Tickets.Domain.TicketCloned, CopyClonedLinks>();
+        services.AddOutboxHandler<Tickets.Domain.TicketsDeleted, UnlinkDeletedTickets>();
+        services.AddOutboxHandler<Domain.ExportRequested, Application.ExportBuilder>();
+        services.AddScoped<IProjectExportPart, Application.FilesExport>();
         return services;
     }
 
@@ -53,6 +56,16 @@ internal sealed class CopyClonedLinks(FilesDbContext db) : IOutboxHandler<Ticket
     }
 }
 
+internal sealed class UnlinkDeletedTickets(FilesDbContext db) : IOutboxHandler<Tickets.Domain.TicketsDeleted>
+{
+    /// <summary>Unlinks files from deleted tickets (import undo); the files stay in the Drive.</summary>
+    /// <param name="message">The event.</param>
+    /// <param name="messageId">Outbox message id.</param>
+    /// <param name="ct">Cancels the handler.</param>
+    public Task HandleAsync(Tickets.Domain.TicketsDeleted message, Guid messageId, CancellationToken ct) =>
+        db.Links.Where(l => message.TicketIds.Contains(l.TicketId)).ExecuteDeleteAsync(ct);
+}
+
 internal sealed class DeleteProjectFiles(FilesDbContext db, IFileStore store) : IOutboxHandler<ProjectDeleted>
 {
     /// <summary>Deletes every blob, file, link and folder of a deleted project.</summary>
@@ -66,6 +79,12 @@ internal sealed class DeleteProjectFiles(FilesDbContext db, IFileStore store) : 
             await store.DeleteAsync(f.BlobPath, ct);
         }
 
+        foreach (var e in await db.Exports.Where(e => e.ProjectId == message.ProjectId).ToListAsync(ct))
+        {
+            await store.DeleteAsync(e.BlobPath, ct);
+        }
+
+        await db.Exports.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Links.Where(l => l.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Files.Where(f => f.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Folders.Where(f => f.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);

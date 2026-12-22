@@ -162,7 +162,12 @@ public static class AuthEndpoints
             return Results.Problem(statusCode: 400, title: "This link is invalid or has expired. Ask for a new one.");
         }
 
-        await signIn.SignInAsync(user, isPersistent: true);
+        // With two-factor on, a link from an email is not enough to sign in.
+        if (!user.TwoFactorEnabled)
+        {
+            await signIn.SignInAsync(user, isPersistent: true);
+        }
+
         return Results.NoContent();
     }
 
@@ -186,7 +191,10 @@ public static class AuthEndpoints
     /// <param name="req">Email, password, remember me.</param>
     /// <param name="users">Identity user store.</param>
     /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
-    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="audit">Audit log.</param>
+    /// <param name="ct">Cancels the request.</param>
+    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, IOrgsApi orgs, IAuditLog audit, CancellationToken ct)
     {
         var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
         if (user is null)
@@ -195,6 +203,18 @@ public static class AuthEndpoints
         }
 
         var result = await signIn.PasswordSignInAsync(user, req.Password, req.Remember, lockoutOnFailure: true);
+        if ((result.Succeeded || result.RequiresTwoFactor) && await orgs.IsDeactivatedAsync(user.Id, ct))
+        {
+            await signIn.SignOutAsync();
+            return Results.Problem(statusCode: 403, type: "deactivated", title: "Your account was deactivated. Ask an admin of your organization.");
+        }
+
+        if (result.RequiresTwoFactor)
+        {
+            return Results.Ok(new { twoFactor = true }); // no session yet: only the short-lived second-step cookie
+        }
+
+        await AuditAsync(orgs, audit, user, result.Succeeded ? AuditActions.SignIn : AuditActions.SignInFailed, result.IsLockedOut ? "Locked out" : null, ct);
         if (result.Succeeded)
         {
             return Results.NoContent();
@@ -208,6 +228,21 @@ public static class AuthEndpoints
         return result.IsNotAllowed
             ? Results.Problem(statusCode: 403, type: "email-not-verified", title: "Verify your email first. We can send the link again.")
             : WrongCredentials();
+    }
+
+    /// <summary>Records a sign-in event in the user's org (there is no session yet, so the org comes from their memberships).</summary>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="audit">Audit log.</param>
+    /// <param name="user">The user.</param>
+    /// <param name="action">What happened.</param>
+    /// <param name="detail">More.</param>
+    /// <param name="ct">Cancels the write.</param>
+    internal static async Task AuditAsync(IOrgsApi orgs, IAuditLog audit, AppUser user, string action, string? detail, CancellationToken ct)
+    {
+        if (await orgs.GetDefaultOrgIdAsync(user.Id, user.LastOrgId, ct) is { } orgId)
+        {
+            await audit.WriteAsAsync(orgId, user.Id, action, detail, ct);
+        }
     }
 
     /// <summary>POST /api/auth/forgot-password: emails a reset link if the account exists (always 202).</summary>
@@ -257,8 +292,9 @@ public static class AuthEndpoints
     /// <param name="me">The current user.</param>
     /// <param name="users">Identity user store.</param>
     /// <param name="orgs">Orgs module API.</param>
+    /// <param name="session">The org's two-factor rule for this user.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Me(ICurrentUser me, UserManager<AppUser> users, IOrgsApi orgs, CancellationToken ct)
+    private static async Task<IResult> Me(ICurrentUser me, UserManager<AppUser> users, IOrgsApi orgs, ISessionState session, CancellationToken ct)
     {
         if (!me.IsAuthenticated || await users.FindByIdAsync(me.UserId.ToString()) is not { } user)
         {
@@ -275,6 +311,8 @@ public static class AuthEndpoints
             orgName = role is null ? null : await orgs.GetOrgNameAsync(ct),
             orgRole = role,
             permissions = role is { } r ? Permissions.Org[r] : [],
+            orgLogo = role is not null && await orgs.HasLogoAsync(ct),
+            twoFactorDeadline = user.TwoFactorEnabled ? null : (await session.GetSessionAsync(ct))?.TwoFactorDeadline,
         });
     }
 
@@ -361,6 +399,13 @@ public static class AuthEndpoints
 
         user.LastOrgId = orgId;
         await users.UpdateAsync(user);
+        if (user.TwoFactorEnabled)
+        {
+            // Joined, but the password alone must not open the account: the second step still has to happen.
+            var step = await signIn.PasswordSignInAsync(user, req.Password, isPersistent: true, lockoutOnFailure: true);
+            return step.RequiresTwoFactor ? Results.Ok(new { twoFactor = true }) : Results.NoContent(); // remembered device: signed in
+        }
+
         await signIn.SignInAsync(user, isPersistent: true);
         return Results.NoContent();
     }

@@ -13,6 +13,17 @@ public sealed class Org
     public string Plan { get; set; } = Plans.Free;
     /// <summary>When it was created.</summary>
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    /// <summary>Default time zone (IANA id).</summary>
+    public string TimeZone { get; set; } = "Asia/Kolkata";
+    /// <summary>Working weekdays (0 = Sunday).</summary>
+    public List<int> WorkingDays { get; set; } = [1, 2, 3, 4, 5];
+    /// <summary>Holiday calendar.</summary>
+    public List<DateOnly> Holidays { get; set; } = [];
+    /// <summary>When two-factor became mandatory; null = optional.</summary>
+    public DateTimeOffset? TwoFactorRequiredAt { get; set; }
+
+    /// <summary>Days people get to set up two-factor before they are blocked.</summary>
+    public const int TwoFactorGraceDays = 7;
 }
 
 public sealed class OrgMember : IOrgScoped
@@ -33,6 +44,14 @@ public sealed class OrgMember : IOrgScoped
     public Guid? ReportsToUserId { get; set; }
     /// <summary>When they joined.</summary>
     public DateTimeOffset JoinedAt { get; init; } = DateTimeOffset.UtcNow;
+    /// <summary>Job title.</summary>
+    public string? Title { get; set; }
+    /// <summary>Skills (tags).</summary>
+    public List<string> Skills { get; set; } = [];
+    /// <summary>Hours they can work in a normal week.</summary>
+    public decimal WeeklyHours { get; set; } = 40;
+    /// <summary>When they were deactivated; null while active.</summary>
+    public DateTimeOffset? DeactivatedAt { get; set; }
 }
 
 public sealed class Invite : IOrgScoped

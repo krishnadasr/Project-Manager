@@ -20,6 +20,8 @@ public static class CommentsModule
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectComments>();
         services.AddScoped<ISearchSource, Comments.Application.CommentSearch>();
         services.AddOutboxHandler<Tickets.Domain.TicketsMoved, MoveTicketComments>();
+        services.AddOutboxHandler<Tickets.Domain.TicketsDeleted, DeleteTicketComments>();
+        services.AddScoped<IProjectExportPart, CommentsExport>();
         return services;
     }
 }
@@ -32,6 +34,27 @@ internal sealed class MoveTicketComments(CommentsDbContext db) : IOutboxHandler<
     /// <param name="ct">Cancels the request.</param>
     public Task HandleAsync(Tickets.Domain.TicketsMoved message, Guid messageId, CancellationToken ct) =>
         db.Comments.Where(c => message.TicketIds.Contains(c.TicketId)).ExecuteUpdateAsync(s => s.SetProperty(c => c.ProjectId, message.ToProjectId), ct);
+}
+
+internal sealed class DeleteTicketComments(CommentsDbContext db) : IOutboxHandler<Tickets.Domain.TicketsDeleted>
+{
+    /// <summary>Deletes the comments of deleted tickets (import undo).</summary>
+    /// <param name="message">The event.</param>
+    /// <param name="messageId">Outbox message id.</param>
+    /// <param name="ct">Cancels the handler.</param>
+    public Task HandleAsync(Tickets.Domain.TicketsDeleted message, Guid messageId, CancellationToken ct) =>
+        db.Comments.Where(c => message.TicketIds.Contains(c.TicketId)).ExecuteDeleteAsync(ct);
+}
+
+/// <summary>Comments' part of the JSON export.</summary>
+internal sealed class CommentsExport(CommentsDbContext db) : IProjectExportPart
+{
+    /// <inheritdoc />
+    public string Section => "comments";
+
+    /// <inheritdoc />
+    public async Task<object> ExportAsync(Guid projectId, CancellationToken ct) =>
+        await db.Comments.AsNoTracking().Where(c => c.ProjectId == projectId && c.DeletedAt == null).OrderBy(c => c.CreatedAt).ToListAsync(ct);
 }
 
 internal sealed class DeleteProjectComments(CommentsDbContext db) : IOutboxHandler<ProjectDeleted>

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Accounts;
+using Accounts.Application;
 using Accounts.Endpoints;
 using Accounts.Infrastructure;
 using Comments;
@@ -155,6 +156,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthentication();
+app.UseSessionGate();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -169,11 +171,15 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok", brand = Brand.Na
 app.MapGet("/api/health/ready", async (AccountsDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) : Results.Problem(statusCode: 503, title: "Database unavailable."));
 app.MapAuthEndpoints();
+app.MapAccountSecurityEndpoints();
 app.MapPublicEndpoints();
 app.MapOrgEndpoints();
+app.MapPeopleEndpoints();
+app.MapOrgAdminEndpoints();
 app.MapProjectEndpoints();
 app.MapSearchEndpoints();
 app.MapCustomFieldEndpoints();
+app.MapWorkflowTemplateEndpoints();
 app.MapTicketEndpoints();
 app.MapTicketWorkEndpoints();
 app.MapMilestoneEndpoints();
@@ -187,6 +193,9 @@ app.MapNotificationEndpoints();
 app.MapDriveEndpoints();
 app.MapGitEndpoints();
 app.MapViewEndpoints();
+app.MapWorkloadEndpoints();
+app.MapImportEndpoints();
+app.MapExportEndpoints();
 
 // Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
 // Public paths serve their prerendered page (wwwroot/<path>/index.html) or the prerendered 404 with status 404;

@@ -72,6 +72,12 @@ export interface Project {
   holidays: string[];
   sprintNamePattern: string;
   carryOver: CarryOver;
+  /** Working days and holidays follow the organization. */
+  inheritCalendar: boolean;
+  /** Share of the working time that goes to tickets, 0.1 to 1. */
+  focusFactor: number;
+  /** A sprint starts only when its tickets have points. */
+  requirePoints: boolean;
   estimates: Estimates;
   pointScale: PointScale;
   /** Point values the scale allows. */
@@ -97,6 +103,8 @@ export interface ProjectMember {
   email: string;
   role: ProjectRole;
   pending: boolean;
+  /** Deactivated in the org; the seat stays for the history. */
+  deactivated?: boolean;
 }
 
 export interface OrgPerson {
@@ -179,6 +187,15 @@ export class ProjectsApi {
     return firstValueFrom(this.http.post(`${this.base}/${id}/members`, person));
   }
   /**
+   * Adds everyone of a team who is not in the project yet.
+   * @param id The project id.
+   * @param teamId The team.
+   * @param role Role for the new people.
+   */
+  addTeam(id: string, teamId: string, role: ProjectRole): Promise<{ added: number }> {
+    return firstValueFrom(this.http.post<{ added: number }>(`${this.base}/${id}/members/team`, { teamId, role }));
+  }
+  /**
    * Changes a seat's role.
    * @param id The project id.
    * @param memberId The seat id.
@@ -216,7 +233,7 @@ export class ProjectsApi {
    * @param id The project id.
    * @param body Estimate mode and point scale.
    */
-  saveEstimation(id: string, body: { estimates: Estimates; pointScale: PointScale }): Promise<unknown> {
+  saveEstimation(id: string, body: { estimates: Estimates; pointScale: PointScale; requirePoints: boolean }): Promise<unknown> {
     return firstValueFrom(this.http.put(`${this.base}/${id}/estimation`, body));
   }
   /**

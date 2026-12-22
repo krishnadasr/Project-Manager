@@ -22,6 +22,8 @@ internal sealed class TicketsPersonalData(TicketsDbContext db) : IPersonalData
     public async Task EraseAsync(Guid userId, CancellationToken ct)
     {
         await db.Tickets.IgnoreQueryFilters().Where(t => t.AssigneeUserId == userId).ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeUserId, (Guid?)null), ct);
+        await db.Activity.IgnoreQueryFilters().Where(a => a.ActorUserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ActorName, PersonalData.DeletedName).SetProperty(a => a.ActorUserId, (Guid?)null), ct);
         await db.TimeEntries.IgnoreQueryFilters().Where(e => e.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(e => e.UserName, PersonalData.DeletedName), ct);
         await db.Timers.IgnoreQueryFilters().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Todos.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

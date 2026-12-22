@@ -23,6 +23,9 @@ public static class TicketsModule
         services.AddScoped<ISearchSource, TicketSearch>();
         services.AddScoped<WorkQueries>();
         services.AddScoped<DashboardQueries>();
+        services.AddScoped<WorkloadQueries>();
+        services.AddOptions<SuggestionWeights>().BindConfiguration("Suggestions");
+        services.AddScoped<IProjectExportPart, TicketsExport>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, ActivityWriter>();
         services.AddOutboxHandler<TicketChanged, BurndownRecorder>();
@@ -56,7 +59,7 @@ internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<Ticke
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
     public Task HandleAsync(TicketCreated message, Guid messageId, CancellationToken ct) =>
-        WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Created", At = message.At }, ct);
+        WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Created", At = message.At }, ct);
 
     /// <summary>Logs a "Changed" activity entry with the field changes.</summary>
     /// <param name="message">The event payload.</param>
@@ -70,7 +73,7 @@ internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<Ticke
             await db.Tickets.Where(t => t.Id == message.TicketId && t.VerifiedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.VerifiedAt, message.At), ct);
         }
 
-        await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
+        await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
     }
 
     /// <summary>Adds the entry unless it was already written (replayed message).</summary>
@@ -109,23 +112,19 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         var sprintIds = db.Sprints.Where(s => s.ProjectId == message.ProjectId).Select(s => s.Id);
         await db.SprintDays.Where(d => sprintIds.Contains(d.SprintId)).ExecuteDeleteAsync(ct);
         await db.Sprints.Where(s => s.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
-        await db.Activity.Where(a => ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
-        await db.Links.Where(l => ids.Contains(l.TicketId) || ids.Contains(l.OtherTicketId)).ExecuteDeleteAsync(ct);
-        await db.Checklist.Where(c => ids.Contains(c.TicketId)).ExecuteDeleteAsync(ct);
-        await db.Watchers.Where(w => ids.Contains(w.TicketId)).ExecuteDeleteAsync(ct);
-        await db.KeyAliases.Where(a => a.ProjectId == message.ProjectId || ids.Contains(a.TicketId)).ExecuteDeleteAsync(ct);
-        await db.MyDayPlans.Where(p => ids.Contains(p.ItemId)).ExecuteDeleteAsync(ct);
+        await db.KeyAliases.Where(a => a.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Milestones.Where(m => m.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         var runIds = db.TestRuns.Where(r => r.ProjectId == message.ProjectId).Select(r => r.Id);
         await db.TestResults.Where(r => runIds.Contains(r.RunId)).ExecuteDeleteAsync(ct);
         await db.TestRuns.Where(r => r.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.TestCases.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.TestSuites.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
-        await db.Reminders.Where(r => ids.Contains(r.TicketId)).ExecuteDeleteAsync(ct);
         await db.TimeEntries.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Timers.Where(x => x.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
-        await db.Tickets.Where(t => t.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.Imports.Where(i => i.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.SavedViews.Where(v => v.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.DeleteTicketsAsync(ids, ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
     }
 }

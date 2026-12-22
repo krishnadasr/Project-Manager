@@ -81,12 +81,18 @@ public sealed record RoleRequest(ProjectRole Role);
 /// <param name="CarryOver">Where unfinished tickets go on complete.</param>
 public sealed record SprintSettingsRequest(
     int SprintLengthWeeks, int? SprintCustomDays, DayOfWeek SprintStartDay, DayOfWeek[]? WorkingDays, DateOnly[]? Holidays,
-    string? SprintNamePattern, CarryOverRule CarryOver);
+    string? SprintNamePattern, CarryOverRule CarryOver, bool InheritCalendar = false, decimal? FocusFactor = null);
+
+/// <summary>Add everyone of a team to a project (FR-2.2).</summary>
+/// <param name="TeamId">The team.</param>
+/// <param name="Role">Role for people who aren't in the project yet.</param>
+public sealed record AddTeamRequest(Guid TeamId, ProjectRole Role);
 
 /// <summary>Estimation tab (FR-3.8).</summary>
 /// <param name="Estimates">Points, hours or both.</param>
 /// <param name="PointScale">Allowed point values.</param>
-public sealed record EstimationRequest(Estimates Estimates, PointScale PointScale);
+/// <param name="RequirePoints">A sprint can't start while a ticket in it has no points.</param>
+public sealed record EstimationRequest(Estimates Estimates, PointScale PointScale, bool RequirePoints = false);
 
 public static class ProjectEndpoints
 {
@@ -111,6 +117,7 @@ public static class ProjectEndpoints
 
         one.MapGet("/members", ListMembers).RequireProjectPermission(Permissions.ProjectView);
         one.MapPost("/members", AddMember).RequireProjectPermission(Permissions.ProjectMembersManage);
+        one.MapPost("/members/team", AddTeam).RequireProjectPermission(Permissions.ProjectMembersManage);
         one.MapPatch("/members/{memberId:guid}", ChangeRole).RequireProjectPermission(Permissions.ProjectMembersManage);
         one.MapDelete("/members/{memberId:guid}", RemoveMember).RequireProjectPermission(Permissions.ProjectMembersManage);
         one.MapPost("/members/{memberId:guid}/resend", async (Guid projectId, Guid memberId, ProjectsDbContext db, IOrgsApi orgs, CancellationToken ct) =>
@@ -130,7 +137,7 @@ public static class ProjectEndpoints
 
             // Ticket points are never rewritten: values off the new scale are flagged where they show.
             await db.Projects.Where(p => p.Id == projectId).ExecuteUpdateAsync(
-                u => u.SetProperty(p => p.Estimates, req.Estimates).SetProperty(p => p.PointScale, req.PointScale), ct);
+                u => u.SetProperty(p => p.Estimates, req.Estimates).SetProperty(p => p.PointScale, req.PointScale).SetProperty(p => p.RequirePoints, req.RequirePoints), ct);
             return Results.NoContent();
         }).RequireProjectPermission(Permissions.ProjectSettingsEdit);
         one.MapPost("/archive", Archive).RequireProjectPermission(Permissions.ProjectArchive);
@@ -163,7 +170,7 @@ public static class ProjectEndpoints
         var counts = await db.Members.Where(m => ids.Contains(m.ProjectId)).GroupBy(m => m.ProjectId)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         var names = await db.Members.Where(m => ids.Contains(m.ProjectId) && m.UserId != null)
-            .Select(m => new { m.UserId, m.Name }).Distinct().ToListAsync(ct);
+            .Select(m => new { m.UserId, Name = m.Deactivated ? m.Name + " (deactivated)" : m.Name }).Distinct().ToListAsync(ct);
         var stars = (await db.Stars.Where(s => s.UserId == userId).Select(s => s.ProjectId).ToListAsync(ct)).ToHashSet();
 
         var rows = projects
@@ -210,6 +217,7 @@ public static class ProjectEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["leadUserId"] = ["Pick a lead from your organization."] });
         }
 
+        var calendar = await orgs.GetCalendarAsync(ct);
         var project = new Project
         {
             Key = key,
@@ -221,13 +229,16 @@ public static class ProjectEndpoints
             SprintLengthWeeks = req.SprintLengthWeeks,
             Estimates = req.Estimates,
             Visibility = req.Visibility,
-            TimeZone = Project.IsValidTimeZone(req.TimeZone) ? req.TimeZone! : Project.DefaultTimeZone,
+            TimeZone = Project.IsValidTimeZone(req.TimeZone) ? req.TimeZone! : calendar.TimeZone,
+            WorkingDays = [.. calendar.WorkingDays],
+            Holidays = [.. calendar.Holidays],
             CreatedBy = me.UserId,
         };
         db.Projects.Add(project);
         db.Keys.Add(new ProjectKey { ProjectId = project.Id, Key = key });
         var position = 0;
-        foreach (var (name, category) in WorkflowStatus.For(req.Template))
+        var own = await db.TemplateStatuses.Where(x => x.Template == req.Template).OrderBy(x => x.Position).ToListAsync(ct);
+        foreach (var (name, category) in own.Count > 0 ? own.Select(x => (x.Name, x.Category)) : WorkflowStatus.For(req.Template))
         {
             db.Statuses.Add(new WorkflowStatus { ProjectId = project.Id, Name = name, Category = category, Position = position++ });
         }
@@ -288,6 +299,9 @@ public static class ProjectEndpoints
             p.SprintStartDay,
             WorkingDays = p.WorkingDays.Select(d => (DayOfWeek)d),
             p.Holidays,
+            p.InheritCalendar,
+            p.FocusFactor,
+            p.RequirePoints,
             p.SprintNamePattern,
             p.CarryOver,
             p.Estimates,
@@ -409,7 +423,7 @@ public static class ProjectEndpoints
     /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> ListMembers(Guid projectId, ProjectsDbContext db, CancellationToken ct) =>
         Results.Ok(await db.Members.Where(m => m.ProjectId == projectId).OrderBy(m => m.UserId == null).ThenBy(m => m.Name)
-            .Select(m => new { m.Id, m.UserId, m.Name, m.Email, m.Role, Pending = m.UserId == null, m.AddedAt }).ToListAsync(ct));
+            .Select(m => new { m.Id, m.UserId, Name = m.Deactivated ? m.Name + " (deactivated)" : m.Name, m.Email, m.Role, Pending = m.UserId == null, m.AddedAt, m.Deactivated }).ToListAsync(ct));
 
     /// <summary>POST …/members: adds an org member or invites an email.</summary>
     /// <param name="projectId">The project.</param>
@@ -429,13 +443,46 @@ public static class ProjectEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>POST …/members/team: adds everyone of a team who isn't in the project yet, in one step.</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="req">Team and role.</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="orgs">Orgs module API.</param>
+    /// <param name="me">The signed-in user.</param>
+    /// <param name="audit">Audit log.</param>
+    /// <param name="ct">Cancels the request.</param>
+    private static async Task<IResult> AddTeam(Guid projectId, AddTeamRequest req, ProjectsDbContext db, IOrgsApi orgs, ICurrentUser me, IAuditLog audit, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(req.Role) || await orgs.GetTeamAsync(req.TeamId, ct) is not { } team)
+        {
+            return Invalid("teamId", "Pick a team of your organization.");
+        }
+
+        foreach (var userId in team)
+        {
+            if (await AddPersonAsync(db, orgs, me, projectId, new PersonRequest(userId, null, req.Role), ct) is { } problem)
+            {
+                return problem;
+            }
+        }
+
+        var added = db.ChangeTracker.Entries<ProjectMember>().Count(e => e.State == EntityState.Added);
+        await db.SaveChangesAsync(ct);
+        if (added > 0)
+        {
+            await audit.WriteAsync(AuditActions.ProjectRoleChanged, (await db.Projects.Where(p => p.Id == projectId).Select(p => p.Name).FirstAsync(ct)), $"Added a team: {added} people as {req.Role}", ct: ct);
+        }
+
+        return Results.Ok(new { Added = added });
+    }
+
     /// <summary>PATCH …/members/{memberId}: changes a seat's role (a project keeps at least one manager).</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="memberId">The project seat (member row) id.</param>
     /// <param name="req">The new role.</param>
     /// <param name="db">The module database.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> ChangeRole(Guid projectId, Guid memberId, RoleRequest req, ProjectsDbContext db, CancellationToken ct)
+    private static async Task<IResult> ChangeRole(Guid projectId, Guid memberId, RoleRequest req, HttpContext http, ProjectsDbContext db, IAuditLog audit, CancellationToken ct)
     {
         var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
         if (m is null)
@@ -448,8 +495,10 @@ public static class ProjectEndpoints
             return LastManager();
         }
 
+        var before = m.Role;
         m.Role = req.Role;
         await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(AuditActions.ProjectRoleChanged, m.UserId is null ? m.Email : null, $"{before} to {req.Role} in {http.ProjectAccess().Name}", m.UserId, ct);
         return Results.NoContent();
     }
 
@@ -458,7 +507,7 @@ public static class ProjectEndpoints
     /// <param name="memberId">The project seat (member row) id.</param>
     /// <param name="db">The module database.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> RemoveMember(Guid projectId, Guid memberId, ProjectsDbContext db, CancellationToken ct)
+    private static async Task<IResult> RemoveMember(Guid projectId, Guid memberId, HttpContext http, ProjectsDbContext db, IAuditLog audit, CancellationToken ct)
     {
         var m = await db.Members.FirstOrDefaultAsync(x => x.Id == memberId && x.ProjectId == projectId, ct);
         if (m is null)
@@ -473,6 +522,7 @@ public static class ProjectEndpoints
 
         db.Members.Remove(m);
         await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(AuditActions.ProjectRoleChanged, m.UserId is null ? m.Email : null, $"Removed from {http.ProjectAccess().Name} (was {m.Role})", m.UserId, ct);
         return Results.NoContent();
     }
 
@@ -528,7 +578,7 @@ public static class ProjectEndpoints
     /// <param name="req">The Sprints tab form.</param>
     /// <param name="db">The module database.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> SaveSprintSettings(Guid projectId, SprintSettingsRequest req, ProjectsDbContext db, CancellationToken ct)
+    private static async Task<IResult> SaveSprintSettings(Guid projectId, SprintSettingsRequest req, ProjectsDbContext db, IOrgsApi orgs, CancellationToken ct)
     {
         var pattern = req.SprintNamePattern?.Trim() ?? "";
         var days = (req.WorkingDays ?? []).Where(Enum.IsDefined).Distinct().Order().ToList();
@@ -536,7 +586,8 @@ public static class ProjectEndpoints
             req.SprintCustomDays is { } custom && !SprintCalendar.IsValidLength(custom) ? "A custom sprint is 3 to 42 days." :
             req.SprintLengthWeeks is < 1 or > 4 ? "Sprint length is 1 to 4 weeks." :
             !Enum.IsDefined(req.SprintStartDay) ? "Pick the day sprints start on." :
-            days.Count == 0 ? "Pick at least one working day." :
+            !req.InheritCalendar && days.Count == 0 ? "Pick at least one working day." :
+            req.FocusFactor is < 0.1m or > 1 ? "The focus factor is 10% to 100%." :
             req.Holidays?.Length > 100 ? "Keep the holiday list under 100 days." :
             pattern.Length is 0 or > 40 || !pattern.Contains("{n}", StringComparison.Ordinal) ? "The name pattern needs {n} for the number (up to 40 characters)." :
             !Enum.IsDefined(req.CarryOver) ? "Pick what happens to unfinished tickets." : null;
@@ -549,8 +600,11 @@ public static class ProjectEndpoints
         p.SprintLengthWeeks = req.SprintLengthWeeks;
         p.SprintCustomDays = req.SprintCustomDays;
         p.SprintStartDay = req.SprintStartDay;
-        p.WorkingDays = days.Select(d => (int)d).ToList();
-        p.Holidays = (req.Holidays ?? []).Distinct().Order().ToList();
+        p.InheritCalendar = req.InheritCalendar;
+        p.FocusFactor = req.FocusFactor ?? p.FocusFactor;
+        var calendar = req.InheritCalendar ? await orgs.GetCalendarAsync(ct) : null;
+        p.WorkingDays = calendar?.WorkingDays.ToList() ?? days.Select(d => (int)d).ToList();
+        p.Holidays = calendar?.Holidays.ToList() ?? (req.Holidays ?? []).Distinct().Order().ToList();
         p.SprintNamePattern = pattern;
         p.CarryOver = req.CarryOver;
         await db.SaveChangesAsync(ct);
@@ -580,7 +634,7 @@ public static class ProjectEndpoints
     /// <param name="http">The current HTTP request.</param>
     /// <param name="db">The module database.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> DeleteForGood(Guid projectId, HttpContext http, ProjectsDbContext db, CancellationToken ct)
+    private static async Task<IResult> DeleteForGood(Guid projectId, HttpContext http, ProjectsDbContext db, IAuditLog audit, CancellationToken ct)
     {
         if (!Permissions.OrgHas(http.ProjectAccess().OrgRole, Permissions.ProjectDeleteForGood))
         {
@@ -603,6 +657,7 @@ public static class ProjectEndpoints
         db.Outbox.Add(new ProjectDeleted(projectId));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await audit.WriteAsync(AuditActions.ProjectDeleted, $"{p.Key} · {p.Name}", ct: ct);
         return Results.NoContent();
     }
 
@@ -653,6 +708,11 @@ public static class ProjectEndpoints
             {
                 return Results.Problem(statusCode: 409, type: "plan-limit", title: "The Free plan allows up to 10 users. Upgrade to add more people.");
             }
+
+            if (invited == InviteOutcome.AlreadyMember)
+            {
+                return Invalid("people", "This person is deactivated. An admin can reactivate them first.");
+            }
         }
 
         db.Members.Add(new ProjectMember { ProjectId = projectId, UserId = member?.UserId, Email = email, Name = member?.Name ?? email, Role = req.Role });
@@ -691,7 +751,7 @@ public static class ProjectEndpoints
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
     private static async Task<bool> IsLastManagerAsync(ProjectsDbContext db, Guid projectId, CancellationToken ct) =>
-        await db.Members.CountAsync(m => m.ProjectId == projectId && m.Role == ProjectRole.ProjectManager, ct) <= 1;
+        await db.Members.CountAsync(m => m.ProjectId == projectId && m.Role == ProjectRole.ProjectManager && !m.Deactivated, ct) <= 1;
 
     /// <summary>Trimmed text, or null when empty.</summary>
     /// <param name="s">Text from the form.</param>

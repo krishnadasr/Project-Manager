@@ -125,9 +125,11 @@ public sealed class Ticket : IOrgScoped
     public string? Fields { get; set; }
 
     /// <summary>Who created it.</summary>
-    public Guid ReporterUserId { get; init; }
+    public Guid ReporterUserId { get; set; }
     /// <summary>When it was created.</summary>
-    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>The CSV import that created it (FR-12.3); undo deletes by this.</summary>
+    public Guid? ImportId { get; set; }
     /// <summary>When it last changed.</summary>
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -154,6 +156,8 @@ public sealed class TicketActivity : IOrgScoped
     public Guid TicketId { get; init; }
     /// <summary>Who made the change.</summary>
     public required string ActorName { get; init; }
+    /// <summary>Their user id; null for automation and entries from before week 12.</summary>
+    public Guid? ActorUserId { get; init; }
     /// <summary>"Created" or "Changed".</summary>
     public required string Kind { get; init; }
     /// <summary>Field changes (empty for Created).</summary>
@@ -173,7 +177,8 @@ public sealed record FieldChange(string Field, string? From, string? To);
 /// <param name="ProjectId">The project.</param>
 /// <param name="ActorName">Who did it.</param>
 /// <param name="At">When it happened.</param>
-public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorName, DateTimeOffset At);
+/// <param name="ActorUserId">Their user id; null for automation.</param>
+public sealed record TicketCreated(Guid TicketId, Guid ProjectId, string ActorName, DateTimeOffset At, Guid? ActorUserId = null);
 
 /// <summary>Someone else assigned the ticket to <paramref name="AssigneeUserId"/> (Notifications listens).</summary>
 /// <param name="TicketId">The ticket.</param>
@@ -201,7 +206,8 @@ public sealed record TicketBlocked(Guid TicketId, string Key, string Title, Guid
 /// <param name="ActorName">Who did it.</param>
 /// <param name="At">When it happened.</param>
 /// <param name="Changes">Field changes.</param>
-public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes);
+/// <param name="ActorUserId">Their user id; null for automation.</param>
+public sealed record TicketChanged(Guid TicketId, string ActorName, DateTimeOffset At, List<FieldChange> Changes, Guid? ActorUserId = null);
 
 /// <summary>QA states live in the project's workflow by name (FR-7). shortcut: matched by status name; a "QA" status category when workflows get custom types.</summary>
 public static class QaStates

@@ -102,7 +102,7 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
     /// <param name="projectId">The project, for the Project scope.</param>
     /// <param name="today">Today's date in the user's time zone.</param>
     /// <param name="ct">Cancels the request.</param>
-    public async Task<Dashboard?> GetAsync(DashboardScope scope, Guid? projectId, DateOnly today, CancellationToken ct)
+    public async Task<Dashboard?> GetAsync(DashboardScope scope, Guid? projectId, DateOnly today, CancellationToken ct, Guid? teamId = null)
     {
         if (scope == DashboardScope.Project && projectId is null) return null;
         var s = await work.ScopeAsync(ct, scope == DashboardScope.Project ? projectId : null);
@@ -120,6 +120,13 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
         {
             var ids2 = people.Select(p => (Guid?)p).ToList();
             all = all.Where(t => ids2.Contains(t.AssigneeUserId));
+        }
+
+        if (teamId is { } tid)
+        {
+            if (await orgs.GetTeamAsync(tid, ct) is not { } team) return null;
+            var teamIds = team.Select(p => (Guid?)p).ToList();
+            all = all.Where(t => teamIds.Contains(t.AssigneeUserId));
         }
 
         // shortcut: one slim row per ticket, counted in memory; move to SQL GROUP BY when an org passes ~20k tickets.

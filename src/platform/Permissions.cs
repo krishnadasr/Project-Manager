@@ -39,6 +39,8 @@ public static class Permissions
     public const string OrgMembersInvite = "org.members.invite";
     /// <summary>Change members' roles and manager lines.</summary>
     public const string OrgMembersManage = "org.members.manage";
+    /// <summary>Open the Admin console: org settings, teams, security, audit log, import and export (FR-12).</summary>
+    public const string OrgAdmin = "org.admin";
     /// <summary>Create projects.</summary>
     public const string ProjectCreate = "project.create";
     /// <summary>See every project, even private ones.</summary>
@@ -85,8 +87,8 @@ public static class Permissions
     /// <summary>Permissions each org role has.</summary>
     public static readonly IReadOnlyDictionary<OrgRole, string[]> Org = new Dictionary<OrgRole, string[]>
     {
-        [OrgRole.Owner] = [OrgMembersView, OrgMembersInvite, OrgMembersManage, ProjectCreate, ProjectViewAll, ProjectDeleteForGood],
-        [OrgRole.Admin] = [OrgMembersView, OrgMembersInvite, OrgMembersManage, ProjectCreate, ProjectViewAll],
+        [OrgRole.Owner] = [OrgMembersView, OrgMembersInvite, OrgMembersManage, OrgAdmin, ProjectCreate, ProjectViewAll, ProjectDeleteForGood],
+        [OrgRole.Admin] = [OrgMembersView, OrgMembersInvite, OrgMembersManage, OrgAdmin, ProjectCreate, ProjectViewAll],
         // shortcut: "if the org allows it" has no org setting yet; Members may create projects (DECISIONS #28).
         [OrgRole.Member] = [OrgMembersView, ProjectCreate],
         [OrgRole.Guest] = [],

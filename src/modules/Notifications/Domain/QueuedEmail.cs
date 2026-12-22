@@ -22,6 +22,8 @@ public sealed class QueuedEmail
     public Guid Id { get; init; } = Guid.CreateVersion7();
     /// <summary>Recipient.</summary>
     public required string To { get; init; }
+    /// <summary>Org it was sent for (its admins see it in the Admin console); null for account mail such as sign-up and password reset.</summary>
+    public Guid? OrgId { get; init; }
     /// <summary>Subject line.</summary>
     public required string Subject { get; init; }
     /// <summary>Plain-text body; empty once sent.</summary>

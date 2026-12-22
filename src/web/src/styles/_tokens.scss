@@ -36,6 +36,8 @@
   --pcbg: rgba(255, 255, 255, 0.55);
   --sand: #c9a36b; /* decoration only */
   --sand-ink: #7a5c2e;
+  --qr-ink: #0f1b33; /* QR codes stay dark on light in the dark theme too, or scanners fail */
+  --qr-paper: #ffffff;
   --track: rgba(15, 27, 51, 0.08);
   --scrim: rgba(15, 27, 51, 0.28);
 
