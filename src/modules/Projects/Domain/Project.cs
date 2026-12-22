@@ -126,6 +126,12 @@ public sealed class Project : IOrgScoped
 
     /// <summary>Default length of a new sprint in days.</summary>
     public int SprintLengthDays => SprintCustomDays ?? SprintLengthWeeks * 7;
+    /// <summary>Working days and holidays follow the org's calendar (FR-2.1); false once the Sprints tab overrides them.</summary>
+    public bool InheritCalendar { get; set; } = true;
+    /// <summary>Share of the working time that goes to tickets (FR-6.2): the rest is meetings, reviews and support.</summary>
+    public decimal FocusFactor { get; set; } = 0.8m;
+    /// <summary>A sprint can only start when each of its tickets has points (FR-3.8).</summary>
+    public bool RequirePoints { get; set; }
     /// <summary>How tickets are estimated (points or hours).</summary>
     public Estimates Estimates { get; set; }
     /// <summary>Who can see it.</summary>
@@ -157,6 +163,28 @@ public sealed class ProjectMember : IOrgScoped
     public ProjectRole Role { get; set; }
     /// <summary>When they were added.</summary>
     public DateTimeOffset AddedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Deactivated in the org: keeps the seat (history shows the name) but can't be picked.</summary>
+    public bool Deactivated { get; set; }
+
+    /// <summary>Name as shown: "Ravi N. (deactivated)" once deactivated.</summary>
+    public string ShownName => Deactivated ? $"{Name} (deactivated)" : Name;
+}
+
+/// <summary>One status of the org's own version of a project template (FR-3.5).</summary>
+public sealed class OrgTemplateStatus : IOrgScoped
+{
+    /// <summary>Row id.</summary>
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    /// <summary>Org (tenant) that owns this row.</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>The template it belongs to.</summary>
+    public ProjectTemplate Template { get; init; }
+    /// <summary>Status name.</summary>
+    public required string Name { get; init; }
+    /// <summary>To do, in progress or done.</summary>
+    public StatusCategory Category { get; init; }
+    /// <summary>Order.</summary>
+    public int Position { get; init; }
 }
 
 public sealed class WorkflowStatus : IOrgScoped

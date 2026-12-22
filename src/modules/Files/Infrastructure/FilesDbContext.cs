@@ -16,6 +16,8 @@ public sealed class FilesDbContext(DbContextOptions<FilesDbContext> options, ITe
     public DbSet<DriveFile> Files => Set<DriveFile>();
     /// <summary>Drive folders.</summary>
     public DbSet<DriveFolder> Folders => Set<DriveFolder>();
+    /// <summary>Project exports (FR-12.3), kept for 24 hours.</summary>
+    public DbSet<ProjectExport> Exports => Set<ProjectExport>();
     /// <summary>File-to-ticket links.</summary>
     public DbSet<FileLink> Links => Set<FileLink>();
 
@@ -42,6 +44,14 @@ public sealed class FilesDbContext(DbContextOptions<FilesDbContext> options, ITe
             e.HasIndex(x => x.ProjectId);
             // One Assets folder per project, even when two uploads race to create it.
             e.HasIndex(x => x.ProjectId, "ix_folders_one_assets").IsUnique().HasFilter("kind = 'Assets'");
+        });
+        modelBuilder.Entity<ProjectExport>(e =>
+        {
+            e.ToTable("exports");
+            e.Property(x => x.Format).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.FileName).HasMaxLength(100);
+            e.Ignore(x => x.BlobPath);
+            e.HasIndex(x => x.ProjectId);
         });
         modelBuilder.Entity<FileLink>(e =>
         {

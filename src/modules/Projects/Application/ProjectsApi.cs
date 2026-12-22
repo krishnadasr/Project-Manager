@@ -11,7 +11,7 @@ namespace Projects.Application;
 /// <param name="UserId">The user's id.</param>
 /// <param name="Name">Display name.</param>
 /// <param name="Role">Project role (escalations and standups go to Team Leads and PMs).</param>
-public sealed record PersonInfo(Guid UserId, string Name, ProjectRole Role);
+public sealed record PersonInfo(Guid UserId, string Name, ProjectRole Role, bool Active = true);
 
 /// <summary>A workflow status.</summary>
 /// <param name="Id">Status id.</param>
@@ -43,7 +43,7 @@ public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRol
 /// <param name="EscalateAfterDays">Blocked tickets escalate after this many working days (FR-7.2).</param>
 public sealed record SprintRules(
     int LengthDays, DayOfWeek StartDay, IReadOnlyList<DayOfWeek> WorkingDays, IReadOnlyList<DateOnly> Holidays,
-    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone, int EscalateAfterDays = 2)
+    string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone, int EscalateAfterDays = 2, decimal FocusFactor = 0.8m, bool RequirePoints = false)
 {
     /// <summary>Today in the project's time zone, from the injected clock.</summary>
     public required DateOnly Today { get; init; }
@@ -71,7 +71,7 @@ public interface IProjectsApi
     /// <param name="ct">Cancels the request.</param>
     Task<Guid?> FindByKeyAsync(string key, CancellationToken ct = default);
 
-    /// <summary>Joined members (an assignee must be one of them).</summary>
+    /// <summary>Joined members; deactivated ones too (so history keeps their name), marked not active. An assignee must be an active one.</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default);
@@ -94,6 +94,15 @@ public interface IProjectsApi
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<CustomFieldInfo>> GetCustomFieldsAsync(Guid projectId, CancellationToken ct = default);
+
+    /// <summary>Live projects where the person has a seat, or that are in <paramref name="also"/> (deactivation wizard).</summary>
+    Task<IReadOnlyList<Seat>> GetSeatsAsync(Guid userId, IReadOnlyCollection<Guid> also, CancellationToken ct = default);
+
+    /// <summary>Gives someone's Project Manager or Team Lead role and project lead to another active member (who keeps a higher role).</summary>
+    Task HandOverAsync(Guid projectId, Guid fromUserId, Guid toUserId, CancellationToken ct = default);
+
+    /// <summary>Marks all seats of a person (de)activated.</summary>
+    Task SetActiveAsync(Guid userId, bool active, CancellationToken ct = default);
 }
 
 internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me, TimeProvider time) : IProjectAccess, IProjectsApi
@@ -144,7 +153,44 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     /// <param name="ct">Cancels the request.</param>
     public async Task<IReadOnlyList<PersonInfo>> GetPeopleAsync(Guid projectId, CancellationToken ct = default) =>
         await db.Members.Where(m => m.ProjectId == projectId && m.UserId != null).OrderBy(m => m.Name)
-            .Select(m => new PersonInfo(m.UserId!.Value, m.Name, m.Role)).ToListAsync(ct);
+            .Select(m => new PersonInfo(m.UserId!.Value, m.Deactivated ? m.Name + " (deactivated)" : m.Name, m.Role, !m.Deactivated)).ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Seat>> GetSeatsAsync(Guid userId, IReadOnlyCollection<Guid> also, CancellationToken ct = default)
+    {
+        var projects = await db.Projects.AsNoTracking()
+            .Where(p => p.ArchivedAt == null && (also.Contains(p.Id) || db.Members.Any(m => m.ProjectId == p.Id && m.UserId == userId))).OrderBy(p => p.Name).ToListAsync(ct);
+        var ids = projects.Select(p => p.Id).ToList();
+        var seats = (await db.Members.AsNoTracking().Where(m => ids.Contains(m.ProjectId) && m.UserId != null).OrderBy(m => m.Name).ToListAsync(ct)).ToLookup(m => m.ProjectId);
+        return [.. projects.Select(p =>
+        {
+            var others = seats[p.Id].Where(m => m.UserId != userId && !m.Deactivated).Select(m => new PersonInfo(m.UserId!.Value, m.Name, m.Role)).ToList();
+            var role = seats[p.Id].FirstOrDefault(m => m.UserId == userId)?.Role;
+            return new Seat(p.Id, p.Key, p.Name, role, role == ProjectRole.ProjectManager && others.All(o => o.Role != ProjectRole.ProjectManager), others);
+        })];
+    }
+
+    /// <inheritdoc />
+    public async Task HandOverAsync(Guid projectId, Guid fromUserId, Guid toUserId, CancellationToken ct = default)
+    {
+        var seats = await db.Members.Where(m => m.ProjectId == projectId && (m.UserId == fromUserId || m.UserId == toUserId)).ToListAsync(ct);
+        var (from, to) = (seats.FirstOrDefault(m => m.UserId == fromUserId), seats.FirstOrDefault(m => m.UserId == toUserId));
+        if (from is { Role: ProjectRole.ProjectManager or ProjectRole.TeamLead } && to is not null && from.Role < to.Role) // enum order: highest role first
+        {
+            to.Role = from.Role;
+        }
+
+        if (to is not null && await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.LeadUserId == fromUserId, ct) is { } led)
+        {
+            led.LeadUserId = toUserId;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public Task SetActiveAsync(Guid userId, bool active, CancellationToken ct = default) =>
+        db.Members.Where(m => m.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.Deactivated, !active), ct);
 
     /// <summary>Every live project the current user can see, with their permissions and statuses.</summary>
     /// <param name="ct">Cancels the request.</param>
@@ -175,7 +221,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     {
         var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
-            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays) { Today = time.TodayIn(p.TimeZone) };
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays, p.FocusFactor, p.RequirePoints) { Today = time.TodayIn(p.TimeZone) };
     }
 
     /// <summary>The project's key, or null.</summary>

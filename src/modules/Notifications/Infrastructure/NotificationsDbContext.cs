@@ -42,6 +42,7 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => new { x.Status, x.Priority, x.NotBefore });
             e.HasIndex(x => x.SentAt);
+            e.HasIndex(x => new { x.OrgId, x.Status });
         });
         modelBuilder.Entity<NotificationSettings>(e =>
         {

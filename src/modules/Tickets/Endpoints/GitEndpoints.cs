@@ -54,6 +54,12 @@ public static class GitEndpoints
         g.MapPut("/automation", SetAutomation).RequireProjectPermission(Permissions.ProjectSettingsEdit);
         app.MapGet("/api/projects/{projectId:guid}/git/indicators", Indicators).RequireProjectPermission(Permissions.ProjectView);
         app.MapGet("/api/tickets/{id:guid}/development", Development);
+        app.MapGet("/api/org/integrations", async (IGitProvider provider, TicketsDbContext db, CancellationToken ct) => Results.Ok(new
+        {
+            provider.Configured,
+            Installations = await db.GitInstallations.OrderBy(i => i.Account).Select(i => new { i.InstallationId, i.Account, i.ConnectedAt }).ToListAsync(ct),
+            Repos = await db.GitRepos.OrderBy(r => r.FullName).Select(r => new { r.Id, r.FullName, r.Url, Projects = db.GitRepoLinks.Count(l => l.RepoId == r.Id) }).ToListAsync(ct),
+        })).RequireOrgPermission(Permissions.OrgAdmin);
     }
 
     /// <summary>
@@ -155,7 +161,7 @@ public static class GitEndpoints
     /// </summary>
     private static async Task<IResult> Callback(
         long? installation_id, string? code, string? state, IGitProvider provider, IDataProtectionProvider protection, ICurrentUser me,
-        IProjectAccess access, TicketsDbContext db, TimeProvider time, CancellationToken ct)
+        IProjectAccess access, TicketsDbContext db, IAuditLog audit, TimeProvider time, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
         {
@@ -204,6 +210,7 @@ public static class GitEndpoints
         {
             db.GitInstallations.Add(new GitInstallation { InstallationId = installationId, Account = Cut(account ?? "", 100), ConnectedBy = me.UserId, ConnectedAt = time.GetUtcNow() });
             await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(AuditActions.IntegrationConnected, "GitHub", account, ct: ct);
         }
 
         return Results.Redirect($"{back}?github=connected");

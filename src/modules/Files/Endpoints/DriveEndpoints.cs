@@ -338,9 +338,10 @@ public static class DriveEndpoints
     /// <param name="store">The blob store.</param>
     /// <param name="tickets">Tickets module API.</param>
     /// <param name="me">The signed-in user.</param>
+    /// <param name="audit">Audit log.</param>
     /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> DeleteFile(
-        Guid projectId, Guid fileId, bool? confirm, HttpContext http, FilesDbContext db, IFileStore store, ITicketsApi tickets, ICurrentUser me, CancellationToken ct)
+        Guid projectId, Guid fileId, bool? confirm, HttpContext http, FilesDbContext db, IFileStore store, ITicketsApi tickets, ICurrentUser me, IAuditLog audit, CancellationToken ct)
     {
         var access = http.ProjectAccess();
         var f = await db.Files.FirstOrDefaultAsync(x => x.Id == fileId && x.ProjectId == projectId && x.DeletedAt == null, ct);
@@ -376,6 +377,7 @@ public static class DriveEndpoints
         db.Links.RemoveRange(links);
         f.DeletedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(AuditActions.FileDeleted, f.Name, access.Name, ct: ct);
         return Results.NoContent();
     }
 

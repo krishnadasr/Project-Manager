@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Platform;
 using Projects.Application;
 using Projects.Domain;
+using Tickets.Application;
 using Tickets.Domain;
 using Tickets.Infrastructure;
 
@@ -255,7 +256,7 @@ public static class QaEndpoints
             return TicketEndpoints.Invalid("milestoneId", "Pick a release of this project.");
         }
 
-        if (req.AssigneeUserId is { } who && (await projects.GetPeopleAsync(projectId, ct)).All(p => p.UserId != who))
+        if (req.AssigneeUserId is { } who && (await projects.GetPeopleAsync(projectId, ct)).All(p => p.UserId != who || !p.Active))
         {
             return TicketEndpoints.Invalid("assigneeUserId", "Pick a member of this project.");
         }
@@ -365,7 +366,7 @@ public static class QaEndpoints
     /// severity (from the case priority), the run's release, and a Relates link to each linked story. The result keeps the bug.
     /// </summary>
     private static async Task<IResult> FileBug(
-        Guid projectId, Guid runId, Guid resultId, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, CancellationToken ct)
+        Guid projectId, Guid runId, Guid resultId, HttpContext http, TicketsDbContext db, IProjectsApi projects, ICurrentUser me, WorkloadQueries workload, CancellationToken ct)
     {
         var r = await ResultAsync(projectId, runId, resultId, db, ct);
         if (r is null)
@@ -393,7 +394,7 @@ public static class QaEndpoints
         var created = await TicketEndpoints.Create(projectId, new CreateTicketRequest(
             TicketType.Bug, title.Length > 200 ? title[..200] : title, $"Found by test run “{run.Name}” (case v{r.CaseVersion}).", null, null, null, null, null, ["qa"], null, null,
             Cap(string.Join('\n', r.Steps.Select((s, i) => $"{i + 1}. {s}")), 4000), r.Expected, r.Comment, run.Environment, QaMath.SeverityFor(r.Priority),
-            MilestoneId: run.MilestoneId), http, db, projects, me, ct);
+            MilestoneId: run.MilestoneId), http, db, projects, me, workload, ct);
         if (created is not IValueHttpResult { Value: { } value })
         {
             return created;

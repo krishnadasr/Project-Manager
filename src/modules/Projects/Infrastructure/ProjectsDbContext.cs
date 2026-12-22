@@ -25,6 +25,8 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
     public DbSet<ProjectStar> Stars => Set<ProjectStar>();
     /// <summary>Custom ticket fields.</summary>
     public DbSet<CustomField> CustomFields => Set<CustomField>();
+    /// <summary>The org's own workflow templates.</summary>
+    public DbSet<OrgTemplateStatus> TemplateStatuses => Set<OrgTemplateStatus>();
 
     /// <summary>Maps projects, statuses, members, stars and former keys.</summary>
     /// <param name="modelBuilder">EF model builder.</param>
@@ -43,11 +45,13 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             e.Property(x => x.CarryOver).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.PointScale).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.FocusFactor).HasPrecision(3, 2);
             e.Ignore(x => x.SprintLengthDays);
             e.HasIndex(x => new { x.OrgId, x.Key }).IsUnique();
         });
         modelBuilder.Entity<ProjectMember>(e =>
         {
+            e.Ignore(x => x.ShownName);
             e.ToTable("members");
             e.Property(x => x.Email).HasMaxLength(256);
             e.Property(x => x.Name).HasMaxLength(100);
@@ -74,6 +78,14 @@ public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> option
             e.Property(x => x.Name).HasMaxLength(60);
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.ProjectId, x.Position });
+        });
+        modelBuilder.Entity<OrgTemplateStatus>(e =>
+        {
+            e.ToTable("template_statuses");
+            e.Property(x => x.Name).HasMaxLength(40);
+            e.Property(x => x.Template).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.OrgId, x.Template });
         });
         modelBuilder.Entity<ProjectStar>(e =>
         {

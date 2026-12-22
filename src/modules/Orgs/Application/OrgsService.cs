@@ -8,7 +8,7 @@ using Platform;
 
 namespace Orgs.Application;
 
-internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmailSender email, IConfiguration config) : IOrgsApi
+internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmailSender email, IConfiguration config, IAuditLog audit) : IOrgsApi
 {
     /// <summary>Creates a Free org with the user as Owner.</summary>
     /// <param name="userId">The new user's id.</param>
@@ -35,21 +35,116 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     {
         // System lookup: a user's memberships across orgs, before any org is chosen.
         var orgIds = await db.Members.IgnoreQueryFilters()
-            .Where(m => m.UserId == userId)
+            .Where(m => m.UserId == userId && m.DeactivatedAt == null)
             .OrderBy(m => m.JoinedAt)
             .Select(m => m.OrgId)
             .ToListAsync(ct);
         return preferredOrgId is { } p && orgIds.Contains(p) ? p : orgIds.Count > 0 ? orgIds[0] : null;
     }
 
-    /// <summary>Name of the current org.</summary>
-    /// <param name="ct">Cancels the request.</param>
+    /// <inheritdoc />
     public Task<bool> IsSoleOwnerAsync(Guid userId, CancellationToken ct = default)
     {
         // Across every org the user is in (by user id, not the current tenant).
         var members = db.Members.IgnoreQueryFilters();
         return members.Where(m => m.UserId == userId && m.Role == OrgRole.Owner)
-            .AnyAsync(mine => members.Count(o => o.OrgId == mine.OrgId && o.Role == OrgRole.Owner) == 1, ct);
+            .AnyAsync(mine => members.Count(o => o.OrgId == mine.OrgId && o.Role == OrgRole.Owner && o.DeactivatedAt == null && o.UserId != userId) == 0, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> IsDeactivatedAsync(Guid userId, CancellationToken ct = default)
+    {
+        var mine = await db.Members.IgnoreQueryFilters().Where(m => m.UserId == userId).Select(m => m.DeactivatedAt).ToListAsync(ct);
+        return mine.Count > 0 && mine.All(d => d is not null);
+    }
+
+    /// <inheritdoc />
+    public async Task<OrgCalendar> GetCalendarAsync(CancellationToken ct = default)
+    {
+        var o = await db.Orgs.AsNoTracking().FirstAsync(x => x.Id == tenant.OrgId, ct);
+        return new OrgCalendar(o.TimeZone, o.WorkingDays, o.Holidays);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<Guid>?> GetTeamAsync(Guid teamId, CancellationToken ct = default) =>
+        await db.Teams.AnyAsync(t => t.Id == teamId && t.ArchivedAt == null, ct)
+            ? (await db.TeamMembers.Where(m => m.TeamId == teamId && db.Members.Any(o => o.UserId == m.UserId && o.DeactivatedAt == null)).Select(m => m.UserId).ToListAsync(ct)).ToHashSet()
+            : null;
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Leave>> GetLeaveAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
+        await db.TimeOff.Where(t => t.StartDate <= to && t.EndDate >= from).Select(t => new Leave(t.UserId, t.StartDate, t.EndDate, t.HalfDay)).ToListAsync(ct);
+
+    /// <inheritdoc />
+    public async Task UpdateProfileAsync(Guid userId, string name, string? title, IReadOnlyList<string> skills, decimal weeklyHours, CancellationToken ct = default)
+    {
+        var m = await db.Members.FirstAsync(x => x.UserId == userId, ct);
+        if (m.Name != name)
+        {
+            m.Name = name;
+            db.Outbox.Add(new MemberRenamed(userId, name));
+        }
+
+        (m.Title, m.Skills, m.WeeklyHours) = (title, [.. skills], weeklyHours);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<DeactivateOutcome> DeactivateAsync(Guid userId, Guid by, CancellationToken ct = default)
+    {
+        // Owner rows are locked, so two Owners deactivating each other at the same moment can't leave the org without one.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM orgs.members WHERE org_id = {tenant.OrgId} AND role = 'Owner' FOR UPDATE", ct);
+        var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
+        if (member is null)
+        {
+            return DeactivateOutcome.NotFound;
+        }
+
+        if (userId == by)
+        {
+            return DeactivateOutcome.Self;
+        }
+
+        if (member.Role == OrgRole.Owner && !await db.Members.AnyAsync(m => m.UserId == by && m.Role == OrgRole.Owner && m.DeactivatedAt == null, ct))
+        {
+            return DeactivateOutcome.Forbidden;
+        }
+
+        if (member.DeactivatedAt is not null)
+        {
+            return DeactivateOutcome.Done;
+        }
+
+        if (member.Role == OrgRole.Owner && await db.Members.CountAsync(m => m.Role == OrgRole.Owner && m.DeactivatedAt == null, ct) == 1)
+        {
+            return DeactivateOutcome.LastOwner;
+        }
+
+        member.DeactivatedAt = DateTimeOffset.UtcNow;
+        await db.Teams.Where(t => t.LeadUserId == userId).ExecuteUpdateAsync(s => s.SetProperty(t => t.LeadUserId, (Guid?)null), ct);
+        await audit.WriteAsync(AuditActions.Deactivated, targetUserId: userId, ct: ct);
+        await tx.CommitAsync(ct);
+        return DeactivateOutcome.Done;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool?> ReactivateAsync(Guid userId, CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
+        if (member?.DeactivatedAt is null)
+        {
+            return member is null ? null : true;
+        }
+
+        if (await IsFullAsync(countPending: true, ct))
+        {
+            return false;
+        }
+
+        member.DeactivatedAt = null;
+        await audit.WriteAsync(AuditActions.Reactivated, targetUserId: userId, ct: ct);
+        return true;
     }
 
     public Task<string?> GetOrgNameAsync(CancellationToken ct = default) =>
@@ -60,16 +155,15 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     public async Task<string> GetPlanAsync(CancellationToken ct = default) =>
         await db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Plan).FirstOrDefaultAsync(ct) ?? Plans.Free;
 
-    /// <summary>One member of the current org, or null.</summary>
+    /// <summary>One active member of the current org, or null.</summary>
     /// <param name="userId">The member's user id.</param>
     /// <param name="ct">Cancels the request.</param>
     public async Task<MemberInfo?> GetMemberAsync(Guid userId, CancellationToken ct = default) =>
-        (await db.Members.Where(m => m.UserId == userId).ToListAsync(ct)).Select(ToInfo).FirstOrDefault();
+        (await db.Members.Where(m => m.UserId == userId && m.DeactivatedAt == null).ToListAsync(ct)).Select(ToInfo).FirstOrDefault();
 
-    /// <summary>Every member of the current org.</summary>
-    /// <param name="ct">Cancels the request.</param>
-    public async Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default) =>
-        (await db.Members.OrderBy(m => m.Name).ToListAsync(ct)).Select(ToInfo).ToList();
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default, bool deactivated = false) =>
+        (await db.Members.Where(m => deactivated || m.DeactivatedAt == null).OrderBy(m => m.Name).ToListAsync(ct)).Select(ToInfo).ToList();
 
     /// <summary>Creates (or refreshes) an invite and emails the link, unless the plan is full or they already belong.</summary>
     /// <param name="emailAddress">Address to invite.</param>
@@ -102,7 +196,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
             Refresh(existing, token);
         }
 
-        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(AuditActions.Invited, address, role.ToString(), ct: ct);
         await SendInviteAsync(address, inviterName, token, ct);
         return InviteOutcome.Sent;
     }
@@ -157,7 +251,13 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
         using var asOrg = tenant.Use(invite.OrgId);
         db.Attach(invite); // loaded without a tenant; track it again under the org
-        if (!await db.Members.AnyAsync(m => m.UserId == userId, ct))
+        var existing = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
+        if (existing?.DeactivatedAt is not null)
+        {
+            return (AcceptOutcome.Invalid, Guid.Empty); // an old invite must not undo a deactivation
+        }
+
+        if (existing is null)
         {
             if (await IsFullAsync(countPending: false, ct))
             {
@@ -185,7 +285,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         }
 
         var now = DateTimeOffset.UtcNow;
-        var used = await db.Members.CountAsync(ct)
+        var used = await db.Members.CountAsync(m => m.DeactivatedAt == null, ct)
             + (countPending ? await db.Invites.CountAsync(i => i.AcceptedAt == null && i.ExpiresAt > now, ct) : 0);
         return used >= max;
     }
@@ -225,7 +325,8 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
     /// <summary>Member row to its public shape.</summary>
     /// <param name="m">The member row.</param>
-    private static MemberInfo ToInfo(OrgMember m) => new(m.UserId, m.Name, m.Email, m.Role, m.ReportsToUserId, m.JoinedAt);
+    private static MemberInfo ToInfo(OrgMember m) =>
+        new(m.UserId, People.NameOf(m), m.Email, m.Role, m.ReportsToUserId, m.JoinedAt, m.Title, m.Skills, m.WeeklyHours, m.DeactivatedAt is null);
 
     /// <summary>Email in stored form: trimmed, lower case.</summary>
     /// <param name="address">Email address as typed.</param>

@@ -9,7 +9,54 @@ namespace Orgs.Application;
 /// <param name="Role">Org role.</param>
 /// <param name="ReportsToUserId">Their manager, if set.</param>
 /// <param name="JoinedAt">When they joined.</param>
-public sealed record MemberInfo(Guid UserId, string Name, string Email, OrgRole Role, Guid? ReportsToUserId, DateTimeOffset JoinedAt);
+/// <param name="Title">Job title.</param>
+/// <param name="Skills">Skills.</param>
+/// <param name="WeeklyHours">Weekly capacity.</param>
+/// <param name="Active">False once deactivated.</param>
+public sealed record MemberInfo(
+    Guid UserId, string Name, string Email, OrgRole Role, Guid? ReportsToUserId, DateTimeOffset JoinedAt,
+    string? Title, IReadOnlyList<string> Skills, decimal WeeklyHours, bool Active);
+
+/// <summary>The org's default calendar.</summary>
+/// <param name="TimeZone">IANA id.</param>
+/// <param name="WorkingDays">Working weekdays (0 = Sunday).</param>
+/// <param name="Holidays">Days off.</param>
+public sealed record OrgCalendar(string TimeZone, IReadOnlyList<int> WorkingDays, IReadOnlyList<DateOnly> Holidays);
+
+/// <summary>Leave without its reason: what planning needs, and all anyone else may know.</summary>
+/// <param name="UserId">Who.</param>
+/// <param name="Start">First day.</param>
+/// <param name="End">Last day.</param>
+/// <param name="HalfDay">Half of each day.</param>
+public sealed record Leave(Guid UserId, DateOnly Start, DateOnly End, bool HalfDay);
+
+/// <summary>Why a deactivation was refused.</summary>
+public enum DeactivateOutcome
+{
+    /// <summary>Done (or it was done before).</summary>
+    Done,
+    /// <summary>No such member.</summary>
+    NotFound,
+    /// <summary>Only an Owner may deactivate an Owner.</summary>
+    Forbidden,
+    /// <summary>The org would have no active Owner left.</summary>
+    LastOwner,
+    /// <summary>Nobody deactivates themselves.</summary>
+    Self,
+}
+
+/// <summary>What the session gate needs to know about the signed-in member (read once per request).</summary>
+/// <param name="Deactivated">Their membership was deactivated.</param>
+/// <param name="TwoFactorDeadline">From when they need two-factor to use the app; null = optional.</param>
+public sealed record SessionState(bool Deactivated, DateTimeOffset? TwoFactorDeadline);
+
+/// <summary>State of the current session's membership.</summary>
+public interface ISessionState
+{
+    /// <summary>The state; null when signed out or not a member.</summary>
+    /// <param name="ct">Cancels the lookup.</param>
+    Task<SessionState?> GetSessionAsync(CancellationToken ct = default);
+}
 
 /// <summary>An invite as the accept page sees it.</summary>
 /// <param name="InviteId">The invite.</param>
@@ -71,14 +118,55 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<string> GetPlanAsync(CancellationToken ct = default);
 
-    /// <summary>A member of the current org, or null.</summary>
+    /// <summary>True when every membership of the user is deactivated (they may not sign in).</summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<bool> IsDeactivatedAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>Default calendar of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<OrgCalendar> GetCalendarAsync(CancellationToken ct = default);
+
+    /// <summary>Active members of a live team, or null when the current org has no such team.</summary>
+    /// <param name="teamId">The team.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlySet<Guid>?> GetTeamAsync(Guid teamId, CancellationToken ct = default);
+
+    /// <summary>Leave that touches the period.</summary>
+    /// <param name="from">First day.</param>
+    /// <param name="to">Last day.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<Leave>> GetLeaveAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>Saves the user's own profile in the current org.</summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="name">Display name.</param>
+    /// <param name="title">Job title.</param>
+    /// <param name="skills">Skills.</param>
+    /// <param name="weeklyHours">Weekly capacity.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task UpdateProfileAsync(Guid userId, string name, string? title, IReadOnlyList<string> skills, decimal weeklyHours, CancellationToken ct = default);
+
+    /// <summary>Deactivates a member: their sessions stop with the next request, they no longer count to the plan, and they stop leading teams.</summary>
+    /// <param name="userId">The member.</param>
+    /// <param name="by">Who does it.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<DeactivateOutcome> DeactivateAsync(Guid userId, Guid by, CancellationToken ct = default);
+
+    /// <summary>Lets a deactivated member back in; null when there is no such member, false when the plan is full.</summary>
+    /// <param name="userId">The member.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<bool?> ReactivateAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>An active member of the current org, or null.</summary>
     /// <param name="userId">The member's user id.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<MemberInfo?> GetMemberAsync(Guid userId, CancellationToken ct = default);
 
-    /// <summary>Every member of the current org.</summary>
+    /// <summary>Every active member of the current org.</summary>
     /// <param name="ct">Cancels the request.</param>
-    Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default);
+    /// <param name="deactivated">Also the deactivated ones, whose names then end in "(deactivated)".</param>
+    Task<IReadOnlyList<MemberInfo>> GetMembersAsync(CancellationToken ct = default, bool deactivated = false);
 
     /// <summary>Invite to the current org (checks the plan's user limit) and email the link.</summary>
     /// <param name="email">Address to invite.</param>

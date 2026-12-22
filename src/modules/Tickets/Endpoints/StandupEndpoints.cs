@@ -124,10 +124,18 @@ public static class StandupEndpoints
     }
 
     /// <summary>GET /api/projects/{projectId}/standup?day=: members' updates for the day, who is missing, and the project's blocked tickets.</summary>
-    private static async Task<IResult> Team(Guid projectId, DateOnly? day, HttpContext http, TicketsDbContext db, IProjectsApi projects, CancellationToken ct)
+    private static async Task<IResult> Team(
+        Guid projectId, DateOnly? day, Guid? teamId, HttpContext http, TicketsDbContext db, IProjectsApi projects, Orgs.Application.IOrgsApi orgs, CancellationToken ct)
     {
         var date = day ?? (await projects.GetSprintRulesAsync(projectId, ct)).Today;
-        var people = await projects.GetPeopleAsync(projectId, ct);
+        var everyone = await projects.GetPeopleAsync(projectId, ct);
+        var team = teamId is { } tid ? await orgs.GetTeamAsync(tid, ct) : null;
+        if (teamId is not null && team is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        var people = everyone.Where(p => team?.Contains(p.UserId) ?? true).ToList();
         var ids = people.Select(p => p.UserId).ToList();
         var updates = await db.Standups.Where(s => s.Day == date && ids.Contains(s.UserId)).OrderBy(s => s.PostedAt)
             .Select(s => new { s.UserId, s.UserName, s.Done, s.Next, s.Blockers, s.PostedAt }).ToListAsync(ct);
@@ -140,8 +148,8 @@ public static class StandupEndpoints
         {
             Day = date,
             Updates = updates,
-            Missing = people.Where(p => !posted.Contains(p.UserId)).Select(p => new { p.UserId, p.Name }),
-            Blockers = blocked.Select(t => new
+            Missing = people.Where(p => p.Active && !posted.Contains(p.UserId)).Select(p => new { p.UserId, p.Name }),
+            Blockers = blocked.Where(t => team is null || (t.AssigneeUserId is { } a && team.Contains(a))).Select(t => new
             {
                 t.Id, Key = $"{key}-{t.Number}", t.Title, Assignee = TicketEndpoints.NameOf(people, t.AssigneeUserId), t.BlockedReason, t.BlockedAt, t.EscalationLevel,
             }),

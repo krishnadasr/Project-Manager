@@ -8,7 +8,7 @@ using Platform;
 
 namespace Files.Infrastructure;
 
-/// <summary>Removes blobs nobody can reach: uploads never confirmed after 24 h, and trash older than 30 days with no links.</summary>
+/// <summary>Removes blobs nobody can reach: uploads never confirmed after 24 h, and trash older than 30 days with no links, and project exports after 24 h.</summary>
 public static class FileCleanup
 {
     /// <summary>How long an upload may stay unconfirmed.</summary>
@@ -35,6 +35,13 @@ public static class FileCleanup
         foreach (var f in stale)
         {
             await store.DeleteAsync(f.BlobPath, ct);
+        }
+
+        var exportsBefore = now - ProjectExport.KeptFor;
+        foreach (var e in await db.Exports.IgnoreQueryFilters().Where(e => e.CreatedAt < exportsBefore).Take(500).ToListAsync(ct))
+        {
+            await store.DeleteAsync(e.BlobPath, ct);
+            await db.Exports.IgnoreQueryFilters().Where(x => x.Id == e.Id).ExecuteDeleteAsync(ct);
         }
 
         var ids = stale.Select(f => f.Id).ToList();

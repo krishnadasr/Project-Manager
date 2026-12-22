@@ -36,7 +36,7 @@ internal sealed class QueuedEmailSender(NotificationsDbContext db, TimeProvider 
         var now = time.GetUtcNow();
         db.Emails.Add(new QueuedEmail
         {
-            To = to, Subject = subject.Length > 300 ? subject[..300] : subject, Body = body, Priority = priority, CreatedAt = now,
+            To = to, OrgId = db.CurrentOrgId == Guid.Empty ? null : db.CurrentOrgId, Subject = subject.Length > 300 ? subject[..300] : subject, Body = body, Priority = priority, CreatedAt = now,
             NotBefore = priority == EmailPriority.Digest ? now.AddMinutes(Random.Shared.Next(60)) : now,
         });
         await db.SaveChangesAsync(ct);

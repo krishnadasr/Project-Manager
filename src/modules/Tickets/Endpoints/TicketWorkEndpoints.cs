@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Platform;
 using Projects.Application;
+using Tickets.Application;
 using Tickets.Domain;
 using Tickets.Infrastructure;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -132,7 +133,7 @@ public static class TicketWorkEndpoints
     /// <param name="json">App JSON settings.</param>
     /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> AddLink(
-        Guid id, LinkRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, CancellationToken ct)
+        Guid id, LinkRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, WorkloadQueries workload, CancellationToken ct)
     {
         var (t, access, error) = await LoadAsync(id, Permissions.TicketEdit, db, accessor, me, ct);
         if (error is not null)
@@ -156,8 +157,8 @@ public static class TicketWorkEndpoints
             db.Links.Add(new TicketLink { TicketId = t.Id, OtherTicketId = other.Id, Type = type });
             db.Links.Add(new TicketLink { TicketId = other.Id, OtherTicketId = t.Id, Type = TicketLink.Reverse(type) });
             var at = DateTimeOffset.UtcNow;
-            db.Outbox.Add(new TicketChanged(t.Id, me.Name, at, [new FieldChange("Link", null, $"{Describe(type)} {otherAccess.Key}-{other.Number}")]));
-            db.Outbox.Add(new TicketChanged(other.Id, me.Name, at, [new FieldChange("Link", null, $"{Describe(TicketLink.Reverse(type))} {access.Key}-{t.Number}")]));
+            db.Outbox.Add(new TicketChanged(t.Id, me.Name, at, [new FieldChange("Link", null, $"{Describe(type)} {otherAccess.Key}-{other.Number}")], me.UserId));
+            db.Outbox.Add(new TicketChanged(other.Id, me.Name, at, [new FieldChange("Link", null, $"{Describe(TicketLink.Reverse(type))} {access.Key}-{t.Number}")], me.UserId));
             await db.SaveChangesAsync(ct);
         }
 
@@ -170,7 +171,7 @@ public static class TicketWorkEndpoints
             }
 
             db.ChangeTracker.Clear();
-            var closed = await TicketEndpoints.Update(t.Id, new JsonObject { ["statusId"] = done.Id }, db, accessor, projects, me, json, ct);
+            var closed = await TicketEndpoints.Update(t.Id, new JsonObject { ["statusId"] = done.Id }, db, accessor, projects, me, json, workload, ct);
             if (closed is not NoContent)
             {
                 return Results.Problem(statusCode: 403, title: $"Linked, but not closed: {Reason(closed)}");
@@ -328,7 +329,7 @@ public static class TicketWorkEndpoints
             return error;
         }
 
-        if (req.UserId is not { } userId || (await projects.GetPeopleAsync(t.ProjectId, ct)).All(p => p.UserId != userId))
+        if (req.UserId is not { } userId || (await projects.GetPeopleAsync(t.ProjectId, ct)).All(p => p.UserId != userId || !p.Active))
         {
             return TicketEndpoints.Invalid("userId", "Pick a member of this project.");
         }
@@ -365,7 +366,7 @@ public static class TicketWorkEndpoints
     /// <param name="me">The signed-in user.</param>
     /// <param name="json">App JSON settings.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> Bulk(BulkRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, CancellationToken ct)
+    private static async Task<IResult> Bulk(BulkRequest req, TicketsDbContext db, IProjectAccess accessor, IProjectsApi projects, ICurrentUser me, IOptions<JsonOptions> json, WorkloadQueries workload, CancellationToken ct)
     {
         if (!me.IsAuthenticated)
         {
@@ -397,7 +398,7 @@ public static class TicketWorkEndpoints
         var skipped = new List<object>();
         foreach (var id in ids)
         {
-            var result = await TicketEndpoints.Update(id, (JsonObject)changes.DeepClone(), db, accessor, projects, me, json, ct);
+            var result = await TicketEndpoints.Update(id, (JsonObject)changes.DeepClone(), db, accessor, projects, me, json, workload, ct);
             db.ChangeTracker.Clear(); // a refused ticket must not leave half-made changes for the next save
             if (result is NoContent)
             {
@@ -445,7 +446,7 @@ public static class TicketWorkEndpoints
                 Fields = source.Fields, ReporterUserId = me.UserId,
             };
             db.Tickets.Add(copy);
-            db.Outbox.Add(new TicketCreated(copy.Id, copy.ProjectId, me.Name, copy.CreatedAt));
+            db.Outbox.Add(new TicketCreated(copy.Id, copy.ProjectId, me.Name, copy.CreatedAt, me.UserId));
             if (req.Attachments)
             {
                 db.Outbox.Add(new TicketCloned(source.Id, copy.Id));
@@ -531,7 +532,7 @@ public static class TicketWorkEndpoints
             x.AssigneeUserId = x.AssigneeUserId is { } a && members.Contains(a) ? a : null;
             x.ParentId = x == t ? null : x.ParentId;
             x.UpdatedAt = now;
-            db.Outbox.Add(new TicketChanged(x.Id, me.Name, now, changes));
+            db.Outbox.Add(new TicketChanged(x.Id, me.Name, now, changes, me.UserId));
         }
 
         var ids = moving.Select(x => x.Id).ToList();

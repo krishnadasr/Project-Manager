@@ -27,6 +27,8 @@ public static class OrgEndpoints
 
         org.MapGet("/members", async (IOrgsApi orgs, CancellationToken ct) => Results.Ok(await orgs.GetMembersAsync(ct)))
             .RequireOrgPermission(Permissions.OrgMembersView);
+        org.MapGet("/members/all", async (IOrgsApi orgs, CancellationToken ct) => Results.Ok(await orgs.GetMembersAsync(ct, deactivated: true)))
+            .RequireOrgPermission(Permissions.OrgMembersManage);
 
         org.MapPatch("/members/{userId:guid}", UpdateMember).RequireOrgPermission(Permissions.OrgMembersManage);
 
@@ -47,10 +49,16 @@ public static class OrgEndpoints
             return address is not null && await orgs.ResendInviteAsync(address, ct) ? Results.NoContent() : PermissionFilters.NotFound();
         }).RequireOrgPermission(Permissions.OrgMembersInvite);
 
-        org.MapDelete("/invites/{id:guid}", async (Guid id, OrgsDbContext db, CancellationToken ct) =>
+        org.MapDelete("/invites/{id:guid}", async (Guid id, OrgsDbContext db, IAuditLog audit, CancellationToken ct) =>
         {
-            var deleted = await db.Invites.Where(i => i.Id == id && i.AcceptedAt == null).ExecuteDeleteAsync(ct);
-            return deleted > 0 ? Results.NoContent() : PermissionFilters.NotFound();
+            if (await db.Invites.FirstOrDefaultAsync(i => i.Id == id && i.AcceptedAt == null, ct) is not { } invite)
+            {
+                return PermissionFilters.NotFound();
+            }
+
+            db.Invites.Remove(invite);
+            await audit.WriteAsync(AuditActions.InviteCancelled, invite.Email, ct: ct);
+            return Results.NoContent();
         }).RequireOrgPermission(Permissions.OrgMembersInvite);
     }
 
@@ -88,8 +96,9 @@ public static class OrgEndpoints
     /// <param name="body">Raw JSON body (so a missing field differs from null).</param>
     /// <param name="db">Orgs database.</param>
     /// <param name="me">The current user.</param>
+    /// <param name="audit">Audit log.</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> UpdateMember(Guid userId, JsonObject body, OrgsDbContext db, ICurrentUser me, CancellationToken ct)
+    private static async Task<IResult> UpdateMember(Guid userId, JsonObject body, OrgsDbContext db, ICurrentUser me, IAuditLog audit, CancellationToken ct)
     {
         var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
         if (member is null)
@@ -98,6 +107,7 @@ public static class OrgEndpoints
         }
 
         var myRole = await me.GetOrgRoleAsync(ct);
+        string? roleChange = null;
         if (body.TryGetPropertyValue("role", out var roleNode))
         {
             if (!Enum.TryParse<OrgRole>(roleNode?.GetValue<string>(), out var role))
@@ -111,12 +121,16 @@ public static class OrgEndpoints
                 return PermissionFilters.Forbidden();
             }
 
-            if (member.Role == OrgRole.Owner && role != OrgRole.Owner && await db.Members.CountAsync(m => m.Role == OrgRole.Owner, ct) == 1)
+            if (member.Role == OrgRole.Owner && role != OrgRole.Owner && await db.Members.CountAsync(m => m.Role == OrgRole.Owner && m.DeactivatedAt == null && m.UserId != userId, ct) == 0)
             {
                 return Results.Problem(statusCode: 409, title: "An organization needs at least one Owner.");
             }
 
-            member.Role = role;
+            if (member.Role != role)
+            {
+                roleChange = $"{member.Role} to {role}";
+                member.Role = role;
+            }
         }
 
         if (body.TryGetPropertyValue("reportsToUserId", out var managerNode))
@@ -128,6 +142,11 @@ public static class OrgEndpoints
             }
 
             member.ReportsToUserId = managerId;
+        }
+
+        if (roleChange is not null)
+        {
+            await audit.WriteAsync(AuditActions.RoleChanged, detail: roleChange, targetUserId: userId, ct: ct); // saves the change with it
         }
 
         await db.SaveChangesAsync(ct);

@@ -19,7 +19,11 @@ public static class OrgsModule
         services.AddScoped<IPersonalData, Orgs.Infrastructure.OrgsPersonalData>();
         services.AddScoped<IOrgsApi, OrgsService>();
         services.AddScoped<ISearchSource, PeopleSearch>();
-        services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<CurrentUser>();
+        services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());
+        services.AddScoped<ISessionState>(sp => sp.GetRequiredService<CurrentUser>());
+        services.AddScoped<IAuditLog, AuditLog>();
+        services.AddSingleton<IHourlyJob, AuditRetentionJob>();
         return services;
     }
 }

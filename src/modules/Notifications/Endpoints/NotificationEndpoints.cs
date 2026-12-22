@@ -18,6 +18,20 @@ public static class NotificationEndpoints
     public static void MapNotificationEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapHub<NotificationsHub>("/api/hubs/notifications");
+        // Admin console: this org's email. The queue table is not tenant-filtered, so the org is in every query here.
+        app.MapGet("/api/org/email-queue", async (NotificationsDbContext db, ICurrentUser me, TimeProvider time, CancellationToken ct) =>
+        {
+            var (orgId, dayAgo) = (me.OrgId, time.GetUtcNow().AddDays(-1));
+            var mine = db.Emails.Where(e => e.OrgId == orgId);
+            return Results.Ok(new
+            {
+                Pending = await mine.CountAsync(e => e.Status == EmailStatus.Pending, ct),
+                Failed = await mine.CountAsync(e => e.Status == EmailStatus.Failed, ct),
+                SentToday = await mine.CountAsync(e => e.SentAt > dayAgo, ct),
+                Items = await mine.Where(e => e.Status != EmailStatus.Sent).OrderByDescending(e => e.CreatedAt).Take(50)
+                    .Select(e => new { e.Id, e.To, e.Subject, e.Status, e.Attempts, e.Error, e.CreatedAt }).ToListAsync(ct),
+            });
+        }).RequireOrgPermission(Permissions.OrgAdmin);
         var group = app.MapGroup("/api/notifications").AddEndpointFilter(async (ctx, next) =>
             ctx.HttpContext.RequestServices.GetService(typeof(ICurrentUser)) is ICurrentUser { IsAuthenticated: true }
                 ? await next(ctx)

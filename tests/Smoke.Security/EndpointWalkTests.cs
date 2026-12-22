@@ -30,7 +30,8 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
     private static readonly string[] ViewerMayWrite = ["/star", "/watch", "/views"];
 
     // Reads only a project manager may make (they ask GitHub for the org installation's repos).
-    private static readonly string[] ManagerOnlyReads = ["/integrations/github/available"];
+    // Exports and imports are the manager's too; the assignee picker is for people who can assign.
+    private static readonly string[] ManagerOnlyReads = ["/integrations/github/available", "/exports", "/download", "/imports", "/assignees"];
 
     private static long _nextInstallation = 9000;
 
@@ -192,6 +193,11 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         await GitHubKit.SeedRepoAsync(app, installation, (installation + 1000).ToString(System.Globalization.CultureInfo.InvariantCulture), projectId);
         var repo = (await owner.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/integrations/github")).GetProperty("repos")[0];
 
+        var team = await Json(await owner.PostAsJsonAsync("/api/org/teams", new { name = "Walkers", memberIds = new[] { me.GetProperty("userId").GetGuid() } }));
+        var export = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/exports", new { format = "Csv" }));
+        var import = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/imports", new { csv = "Title\nImported walk\n" }));
+        await app.DrainOutboxAsync();
+
         return (owner, new Dictionary<string, string>
         {
             ["projectId"] = projectId.ToString(),
@@ -214,6 +220,9 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             ["caseId"] = testCase.GetProperty("id").GetString()!,
             ["runId"] = run.GetProperty("id").GetString()!,
             ["resultId"] = result.GetProperty("id").GetString()!,
+            ["teamId"] = team.GetProperty("id").GetString()!,
+            ["exportId"] = export.GetProperty("id").GetString()!,
+            ["importId"] = import.GetProperty("id").GetString()!,
             ["repoId"] = repo.GetProperty("id").GetString()!,
         });
     }

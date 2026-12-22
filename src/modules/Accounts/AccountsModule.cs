@@ -41,6 +41,7 @@ public static class AccountsModule
                 o.Tokens.PasswordResetTokenProvider = ResetTokenProvider.ProviderName;
             })
             .AddEntityFrameworkStores<AccountsDbContext>()
+            .AddUserStore<HashedCodesUserStore>()
             .AddSignInManager()
             .AddClaimsPrincipalFactory<OrgClaimsFactory>()
             .AddDefaultTokenProviders()
@@ -58,6 +59,15 @@ public static class AccountsModule
             o.Events.OnRedirectToLogin = ctx => Status(ctx.Response, 401);
             o.Events.OnRedirectToAccessDenied = ctx => Status(ctx.Response, 403);
         });
+
+        // "Remember this device": 30 days from the code, not extended by use.
+        services.Configure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(IdentityConstants.TwoFactorRememberMeScheme, o =>
+        {
+            o.ExpireTimeSpan = TimeSpan.FromDays(30);
+            o.SlidingExpiration = false;
+        });
+        // "Sign out other devices", a new password and an admin reset end other sessions within a minute.
+        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
 
         return services;
     }

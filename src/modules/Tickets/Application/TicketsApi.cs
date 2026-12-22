@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Projects.Application;
 using Tickets.Infrastructure;
 
 namespace Tickets.Application;
@@ -29,9 +30,14 @@ public interface ITicketsApi
     /// <param name="userId">The user.</param>
     /// <param name="ct">Cancels the request.</param>
     Task WatchAsync(Guid ticketId, Guid userId, CancellationToken ct = default);
+
+    /// <summary>Every ticket of a project as CSV, with its custom fields (FR-12.3).</summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ct">Cancels the export.</param>
+    Task<string> ExportCsvAsync(Guid projectId, CancellationToken ct = default);
 }
 
-internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
+internal sealed class TicketsApi(TicketsDbContext db, IProjectsApi projects) : ITicketsApi
 {
     /// <summary>Reads the ticket summary.</summary>
     /// <param name="ticketId">The ticket.</param>
@@ -48,6 +54,9 @@ internal sealed class TicketsApi(TicketsDbContext db) : ITicketsApi
         await db.Tickets.Where(t => ticketIds.Contains(t.Id))
             .Select(t => new TicketRef(t.Id, t.ProjectId, t.Number, t.Title, t.AssigneeUserId))
             .ToListAsync(ct);
+
+    /// <inheritdoc />
+    public Task<string> ExportCsvAsync(Guid projectId, CancellationToken ct = default) => TicketExport.CsvAsync(db, projects, projectId, ct);
 
     /// <summary>Adds the watcher row.</summary>
     /// <param name="ticketId">The ticket.</param>
