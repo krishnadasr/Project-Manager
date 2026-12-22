@@ -1,12 +1,24 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { tap } from 'rxjs';
 
 /**
  * Every API call carries the CSRF header the server requires on writes (see api Program.cs).
+ * Two answers move the whole app: two-factor is overdue, or the account was deactivated meanwhile.
  * @param req The outgoing request.
  * @param next Passes the request on.
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) =>
-  next(req.url.startsWith('/api') ? req.clone({ setHeaders: { 'X-Requested-With': 'XMLHttpRequest' } }) : req);
+  !req.url.startsWith('/api')
+    ? next(req)
+    : next(req.clone({ setHeaders: { 'X-Requested-With': 'XMLHttpRequest' } })).pipe(
+        tap({
+          error: (e) => {
+            const type = problem(e).type;
+            const to = type === 'two-factor-required' ? '/app/two-factor' : type === 'deactivated' && !req.url.startsWith('/api/auth') ? '/app/sign-in' : null;
+            if (to && location.pathname !== to) location.assign(to);
+          },
+        }),
+      );
 
 export interface Problem {
   status: number;

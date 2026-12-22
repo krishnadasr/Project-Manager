@@ -36,7 +36,10 @@ import { Icon, IconName } from '../../shared/ui/icon';
           <a class="item" [routerLink]="l.path"><app-icon [name]="l.icon" />{{ l.label }}<app-icon name="chevronRight" [size]="18" class="chev" /></a>
         }
         @if (auth.can('org.members.view')) {
-          <a class="item" routerLink="/app/admin/members"><app-icon name="workload" />Members<app-icon name="chevronRight" [size]="18" class="chev" /></a>
+          <a class="item" routerLink="/app/people"><app-icon name="people" />People<app-icon name="chevronRight" [size]="18" class="chev" /></a>
+        }
+        @if (auth.can('org.admin')) {
+          <a class="item" routerLink="/app/admin"><app-icon name="settings" />Admin console<app-icon name="chevronRight" [size]="18" class="chev" /></a>
         }
       </nav>
       <div class="box list">
@@ -61,6 +64,7 @@ export class More {
     { path: '/app/qa', label: 'QA: test cases and runs', icon: 'qa' },
     { path: '/app/standup', label: 'Standup', icon: 'calendar' },
     { path: '/app/drive', label: 'Drive', icon: 'drive' },
+    { path: '/app/workload', label: 'Workload', icon: 'workload' },
     { path: '/app/timesheet', label: 'Timesheet', icon: 'timesheet' },
     { path: '/app/notifications', label: 'Notifications', icon: 'bell' },
     { path: '/app/search', label: 'Search', icon: 'search' },

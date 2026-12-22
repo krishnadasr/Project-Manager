@@ -1,16 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { AuthService } from '../../core/auth/auth.service';
 import { GLASS_PRESETS, GlassKind, GlassService } from '../../core/glass/glass.service';
 import { Theme, ThemeService } from '../../core/theme/theme.service';
 import { Button } from '../../shared/ui/button';
 import { NotificationPrefsCard } from '../notifications/notification-prefs';
+import { MyDetails } from './my-details';
+import { Security } from './security';
+import { TimeOff } from './time-off';
 import { YourData } from './your-data';
 
-/** Profile > Appearance (FR-18.1, FR-18.2 personal override) and Your data (export, delete). Other profile sections come later. */
+/** Profile: details (FR-2.1), appearance (FR-18.1, FR-18.2 personal override), security (FR-1.2), time off, notifications and Your data (export, delete). */
 @Component({
   selector: 'app-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, NotificationPrefsCard, YourData],
+  imports: [Button, MyDetails, NotificationPrefsCard, Security, TimeOff, YourData],
   styles: `
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .sec { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -22,6 +24,7 @@ import { YourData } from './your-data';
   template: `
     <div class="page-head"><h1>Profile and preferences</h1></div>
     <div class="grid">
+      <app-my-details aria-labelledby="me" role="region" />
       <section class="box sec" aria-labelledby="appearance">
         <h2 id="appearance">Appearance</h2>
         <div class="stack" style="gap:6px">
@@ -58,11 +61,8 @@ import { YourData } from './your-data';
         </div>
       </section>
 
-      <section class="box sec" aria-labelledby="me">
-        <h2 id="me">Profile</h2>
-        <div><b>{{ auth.me()?.name }}</b><div class="mut small">{{ auth.me()?.email }}</div></div>
-        <div class="later">Name, weekly capacity, skills and security (password, 2FA) come in January.</div>
-      </section>
+      <app-security aria-labelledby="security" role="region" />
+      <app-time-off aria-labelledby="off" role="region" />
 
       <app-notification-prefs id="notifications" class="box" style="grid-column:1 / -1" role="region" aria-labelledby="notif" />
 
@@ -71,8 +71,6 @@ import { YourData } from './your-data';
   `,
 })
 export class Profile {
-  /** Signed-in user and auth calls. */
-  protected readonly auth = inject(AuthService);
   /** Light/dark theme. */
   protected readonly theme = inject(ThemeService);
   /** Glass strength settings. */

@@ -99,7 +99,8 @@ public static class NotificationEndpoints
             }
 
             var s = await SettingsAsync(db, user.UserId, ct);
-            if (s.TimeZone != zone)
+            // The browser's zone only fills an empty setting; the one picked in the profile stays.
+            if (s.TimeZone != zone && !(req.Auto && s.TimeZone is not null))
             {
                 s.TimeZone = zone;
                 await db.SaveChangesAsync(ct);
@@ -168,7 +169,7 @@ public sealed record PrefsRequest(string[]? Enabled, int[]? WorkingDays, TimeOnl
 
 /// <summary>The browser's time zone.</summary>
 /// <param name="TimeZone">IANA id.</param>
-public sealed record TimeZoneRequest(string? TimeZone);
+public sealed record TimeZoneRequest(string? TimeZone, bool Auto = false);
 
 /// <summary>Unsubscribe link token.</summary>
 /// <param name="Token">The token from the email link.</param>

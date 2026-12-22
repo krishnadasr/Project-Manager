@@ -150,6 +150,9 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     public Task<string?> GetOrgNameAsync(CancellationToken ct = default) =>
         db.Orgs.Where(o => o.Id == tenant.OrgId).Select(o => o.Name).FirstOrDefaultAsync(ct);
 
+    /// <inheritdoc />
+    public Task<bool> HasLogoAsync(CancellationToken ct = default) => db.Logos.AnyAsync(ct);
+
     /// <summary>Plan of the current org.</summary>
     /// <param name="ct">Cancels the request.</param>
     public async Task<string> GetPlanAsync(CancellationToken ct = default) =>

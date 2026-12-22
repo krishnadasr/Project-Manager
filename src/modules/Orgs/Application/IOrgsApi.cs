@@ -114,6 +114,10 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<string?> GetOrgNameAsync(CancellationToken ct = default);
 
+    /// <summary>True when the current org has uploaded a logo.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<bool> HasLogoAsync(CancellationToken ct = default);
+
     /// <summary>Plan of the current org (Free when the org is unknown).</summary>
     /// <param name="ct">Cancels the request.</param>
     Task<string> GetPlanAsync(CancellationToken ct = default);
