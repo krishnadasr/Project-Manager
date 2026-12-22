@@ -28,6 +28,11 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
     /// <summary>Writes a project Viewer may do: their own star, and watching a ticket they can see.</summary>
     private static readonly string[] ViewerMayWrite = ["/star", "/watch"];
 
+    // Reads only a project manager may make (they ask GitHub for the org installation's repos).
+    private static readonly string[] ManagerOnlyReads = ["/integrations/github/available"];
+
+    private static long _nextInstallation = 9000;
+
     [Fact]
     public async Task Org_B_gets_404_on_every_route_that_takes_an_org_A_id_and_sees_none_of_org_A_in_lists()
     {
@@ -88,7 +93,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
 
             var url = Fill(pattern, a.Ids, a.Ids["projectId"]);
             var res = await Send(viewer, method, url);
-            var expected = method == "GET" ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
+            var expected = method == "GET" && !ManagerOnlyReads.Any(pattern.EndsWith) ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
             if (res.StatusCode != expected && !(method == "GET" && res.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.Redirect))
             {
                 failures.Add($"{method} {url} ({pattern}) → {(int)res.StatusCode}, expected {(int)expected}");
@@ -182,6 +187,9 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         var testCase = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/qa/cases", new { title = "Walk case", suiteId = suite.GetProperty("id").GetGuid() }));
         var run = await Json(await owner.PostAsJsonAsync($"/api/projects/{projectId}/qa/runs", new { name = "Walk run" }));
         var result = (await owner.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/qa/runs/{run.GetProperty("id").GetGuid()}")).GetProperty("results")[0];
+        var installation = Interlocked.Increment(ref _nextInstallation);
+        await GitHubKit.SeedRepoAsync(app, installation, (installation + 1000).ToString(System.Globalization.CultureInfo.InvariantCulture), projectId);
+        var repo = (await owner.GetFromJsonAsync<JsonElement>($"/api/projects/{projectId}/integrations/github")).GetProperty("repos")[0];
 
         return (owner, new Dictionary<string, string>
         {
@@ -205,6 +213,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
             ["caseId"] = testCase.GetProperty("id").GetString()!,
             ["runId"] = run.GetProperty("id").GetString()!,
             ["resultId"] = result.GetProperty("id").GetString()!,
+            ["repoId"] = repo.GetProperty("id").GetString()!,
         });
     }
 

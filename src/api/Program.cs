@@ -49,6 +49,7 @@ if (builder.Configuration.GetValue<bool>("Outbox:RunInApi"))
     builder.Services.AddHostedService<FileCleanupWorker>();
     builder.Services.AddHostedService<Tickets.Application.HealthNightlyWorker>();
     builder.Services.AddHostedService<HourlyJobsWorker>();
+    builder.Services.AddEmailQueueSender();
 }
 
 // Cloud: the signing-key ring in PostgreSQL is encrypted with a certificate held as a Container Apps secret (base64 PFX).
@@ -143,6 +144,7 @@ app.Use((ctx, next) =>
 app.Use(async (ctx, next) =>
 {
     if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)
+        && !ctx.Request.Path.StartsWithSegments(Tickets.Endpoints.GitEndpoints.WebhookPath) // called by GitHub, checked by its HMAC signature
         && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
     {
         await Results.Problem(statusCode: 400, title: "Missing X-Requested-With header.").ExecuteAsync(ctx);
@@ -182,6 +184,7 @@ app.MapTimeEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
 app.MapDriveEndpoints();
+app.MapGitEndpoints();
 
 // Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
 // Public paths serve their prerendered page (wwwroot/<path>/index.html) or the prerendered 404 with status 404;

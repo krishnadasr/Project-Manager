@@ -78,6 +78,13 @@ Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no i
 4. **Beta codes**: choose 2–3 codes and put them in `Beta__SignupCodes`.
 5. **Review user-facing text** marked `reviewed: false` in `docs/week-2/DECISIONS.md` (#16, #22, #28, #34, #36).
 6. **Merge and deploy** each week's PR yourself (Claude never merges or deploys).
+7. **GitHub App (week 10, FR-15).** Create it at GitHub → Settings → Developer settings → GitHub Apps → New:
+   - Homepage URL: the app URL. **Setup URL** (callback): `https://<app domain>/api/integrations/github/callback`, tick **Redirect on update**. Tick **Request user authorization (OAuth) during installation** (the callback checks the user really has the installation). **Webhook URL**: `https://<app domain>/api/integrations/github/webhook`, with a long random **Webhook secret**.
+   - Repository permissions, all **Read-only**: Metadata, Contents, Pull requests, Checks, Commit statuses. Nothing else, no write.
+   - Subscribe to events: Push, Create, Delete, Pull request, Pull request review, Check suite, Check run, Status (installation events are always sent).
+   - Generate a private key (.pem). Put these in Container Apps secrets / Key Vault (never the repo): `GitHub__AppId`, `GitHub__AppSlug` (the app's URL name), `GitHub__PrivateKey` (PEM; one line with `\n` is fine), `GitHub__WebhookSecret`, `GitHub__ClientId`, `GitHub__ClientSecret`. Optional (tests/GHE only): `GitHub__ApiBase`, `GitHub__WebBase`.
+   - Until these are set the Integrations tab says "Not set up on this server yet" and nothing calls GitHub.
+8. **Email queue limits (week 10).** `Email__Queue__PerMinute` / `Email__Queue__PerHour` default to 5 / 10. Set them to your provider's real limits.
 
 ## 4. Storage
 

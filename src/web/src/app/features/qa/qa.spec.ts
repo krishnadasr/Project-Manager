@@ -22,6 +22,7 @@ describe('QA', () => {
       latestRun: { id: 'r1', name: 'Regression', createdAt: '2027-01-15T10:00:00Z', progress: progress() },
       stories: 2,
       storiesNotVerified: 1,
+      openPrs: 2,
       verdict: 'NotReady',
       thresholds: { notReadyBelow: 80, atRiskBelow: 95 },
     });
@@ -31,6 +32,7 @@ describe('QA', () => {
     expect(text).toContain('Not ready');
     expect(text).toContain('78.9%');
     expect(text).toContain('15/19 passed');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="Open pull requests"] .big')!.textContent!.trim()).toBe('2');
   });
 
   it('shows a dash when nothing counts toward the pass rate, and splits tag and step lists (edge)', () => {

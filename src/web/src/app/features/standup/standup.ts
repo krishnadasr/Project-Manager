@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { DialogRef } from '@angular/cdk/dialog';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Injectable, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injectable, effect, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { problem } from '../../core/api/api';
@@ -66,17 +66,19 @@ export function escalationLabel(level: number | undefined): string | null {
   return level ? `Escalated L${level}` : null;
 }
 
-/** "Write today's update" dialog from My Day: prefilled Done / Next / Blockers, editable. */
+/** Today's update, prefilled Done / Next / Blockers, editable: a dialog from My Day, inline on the Standup page (canvas Standup board). */
 @Component({
   selector: 'app-standup-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.inline]': 'inline()', '[class.box]': 'inline()' },
   imports: [Button, Field],
   styles: `
     :host { display: flex; flex-direction: column; gap: 12px; padding: 20px; width: min(560px, 100vw - 32px); }
+    :host(.inline) { width: auto; padding: 16px; }
     h2 { margin: 0; font-size: 18px; }
   `,
   template: `
-    <h2>Today’s update</h2>
+    <h2>{{ inline() ? (posted() ? 'My update (posted)' : 'My end-of-day update (drafted)') : 'Today’s update' }}</h2>
     @if (form(); as f) {
       <div class="mut small">Prefilled from your tickets and logged time. Your private to-dos are never used. Edit anything before you post.</div>
       <label class="label">Done <textarea appField rows="4" maxlength="2000" [value]="f.done ?? ''" (input)="patch({ done: $any($event.target).value })"></textarea></label>
@@ -84,7 +86,9 @@ export function escalationLabel(level: number | undefined): string | null {
       <label class="label">Blockers <textarea appField rows="2" maxlength="2000" [value]="f.blockers ?? ''" (input)="patch({ blockers: $any($event.target).value })"></textarea></label>
       <div class="row-wrap">
         <button appButton="primary" type="button" (click)="post()">{{ posted() ? 'Update' : 'Post' }}</button>
-        <button appButton="flat" type="button" (click)="ref.close(false)">Cancel</button>
+        @if (ref; as r) {
+          <button appButton="flat" type="button" (click)="r.close(false)">Cancel</button>
+        }
       </div>
     } @else {
       <div class="mut">Loading…</div>
@@ -93,7 +97,11 @@ export function escalationLabel(level: number | undefined): string | null {
 })
 export class StandupDialog {
   /** The dialog; closes with true when posted. */
-  protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
+  protected readonly ref = inject<DialogRef<boolean>>(DialogRef, { optional: true });
+  /** Shown inside the Standup page instead of a dialog. */
+  readonly inline = input(false);
+  /** Inline: fired after posting. */
+  readonly saved = output<void>();
   /** Standup API. */
   private readonly api = inject(StandupApi);
   /** Shows toast messages. */
@@ -127,7 +135,9 @@ export class StandupDialog {
     try {
       await this.api.post(this.form()!);
       this.toasts.show('Update posted.');
-      this.ref.close(true);
+      this.posted.set(true);
+      this.saved.emit();
+      this.ref?.close(true);
     } catch (e) {
       this.toasts.show(problem(e).title);
     }
@@ -138,7 +148,7 @@ export class StandupDialog {
 @Component({
   selector: 'app-standup',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Avatar, Badge, Button, Field],
+  imports: [DatePipe, RouterLink, Avatar, Badge, Field, StandupDialog],
   styles: `
     .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
     .u { padding: 14px 16px; display: grid; grid-template-columns: 32px 1fr; gap: 4px 10px; border-top: 1px solid var(--line); }
@@ -157,13 +167,14 @@ export class StandupDialog {
       <h1>Standup</h1>
       <div class="grow"></div>
       <label class="label" style="flex-direction:row;align-items:center;gap:8px">Day <input appField type="date" [value]="day()" [max]="today" (change)="day.set($any($event.target).value || today)" /></label>
-      @if (day() === today) {
-        <button appButton="primary" type="button" (click)="write()">Write my update</button>
-      }
     </div>
     @if (data(); as d) {
       <div class="grid">
-        <section class="box" style="padding:0" aria-label="Updates">
+        <div class="stack">
+          @if (day() === today) {
+            <app-standup-dialog [inline]="true" (saved)="reload()" />
+          }
+          <section class="box" style="padding:0" aria-label="Updates">
           @for (u of d.updates; track u.userId) {
             <article class="u">
               <app-avatar [name]="u.userName" [size]="32" />
@@ -187,6 +198,7 @@ export class StandupDialog {
             <div class="stack" style="padding:20px"><b>No updates for {{ d.day | date: 'EEE d MMM' }}.</b><div class="mut">Updates appear here as people post them.</div></div>
           }
         </section>
+        </div>
         <div class="stack">
           <section class="box side" aria-labelledby="missing">
             <h2 id="missing">Not posted · {{ d.missing.length }}</h2>
@@ -248,11 +260,9 @@ export class Standup {
     effect(() => void this.load(this.id(), this.day()));
   }
 
-  /** Opens the update dialog; reloads after posting. */
-  protected write(): void {
-    this.overlays.openDialog<boolean, null, StandupDialog>(StandupDialog, null, 'Today’s update').closed.subscribe((ok) => {
-      if (ok) void this.load(this.id(), this.day());
-    });
+  /** Reloads the day after my update is posted. */
+  protected reload(): void {
+    void this.load(this.id(), this.day());
   }
 
   /**

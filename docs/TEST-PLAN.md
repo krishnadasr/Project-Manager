@@ -247,3 +247,21 @@ Weekly tests built: `Week9QaEscalationTests` (escalation main Fri 15 Jan 10:00 +
 - Two workers running the hourly jobs at once (digest sent once?).
 - Visual + keyboard pass: test cases list/editor, test run (desktop + 390), readiness, notification grid, unsubscribe page, standup page and dialog, escalated chip/badge/Pulse pill, light/dark.
 - Flaky pre-existing tests: `SprintsTests.Plan_start_and_burn_down_a_sprint` and `TimeBacklogTests.Durations_of_1_minute…` fail between 18:30 and 24:00 UTC (UTC date vs Asia/Kolkata project day). Fix the tests to use the project's local date.
+
+## Week 10: GitHub integration, email queue, date fix, QA canvas polish (Milestone 3)
+Weekly tests built: `Week10GitTests` (keys main: branch `feature/PRJ-12-login` + PR title `PRJ-12, WEB-3: fix auth` link PRJ-12 and WEB-3; keys edge: `fixes ABC-5 and PRJ-999 and prj-12 and XPRJ-12` links only PRJ-12; webhook bad signature 401 + replayed delivery id not processed twice; automation main In progress → In review → Ready for QA as GitHub in History; automation edge merged PR on a Done ticket stays Done), `Week10DateEdgeTests` (fake clock 19:00 and 23:59 UTC, Asia/Kolkata = next day; sprint, time and standup), `Week10EmailQueueTests` (priority + 5/min, 10/h limits; 429 backoff), `Week10QaAlignmentTests` (TC numbers, last result, tests passed; finished run locks results), `Week10AccessTests` in Smoke.Security (Developer cannot connect/link/change rules; org B can't see org A's Git data; webhook links never cross orgs), `EndpointWalkTests` walks every new route; specs `integrations-tab.spec.ts`, `ticket-development.spec.ts`, `qa.spec.ts`, `milestones.spec.ts`, `standup.spec.ts`. Deferred:
+- Multiple PRs per ticket: one merged + one open (no move), one merged + one closed (moves), draft then ready for review.
+- Force-push and rebased commits: same commit message with new SHAs links twice? First-commit time stays the earliest.
+- Branch deleted (`delete` event and `push` with `deleted: true`) shows "deleted"; branch recreated.
+- Uninstall (`installation` deleted / suspend) and repo removed from the installation: rows, links and Git data removed; re-install.
+- Reconciliation job filling a missed webhook (PR opened while the API was down → linked within the hour, automation runs once).
+- Installation token expiry: cache expires 5 min early; a 401 from GitHub mid-job; two jobs at once.
+- Check runs from several CI apps on one SHA (one failed + one passed → failed; one running → running); commit statuses vs check runs.
+- Renamed repo: links and URLs follow the new name.
+- Install callback: expired state, state from another user/org, installation already used by another org, user without access to the installation (OAuth check), cancelled install.
+- Webhook: body over 5 MB, missing headers, unknown installation, `ping` event, two identical deliveries at the same moment, old delivery (> 24 h).
+- Automation with custom workflows missing "In review" / "Ready for QA"; branch rule on; rule toggles for old projects (off) vs new (on).
+- Cycle times: Verified reached twice (first stamp kept), PR reopened after merge.
+- Email queue: priority order under load (critical overtakes 50 digests), 429 backoff doubling to 60 min, failed after 8 attempts visible in admin, digest spread over the hour, sent rows purged after 7 days, two workers.
+- Date fix across the day line for other zones (America/Los_Angeles at 00:30 UTC), DST changes, browser date more than a day off.
+- Visual + keyboard pass: Integrations tab, Development section, board Git chip, Releases table + embedded readiness, test case table, Finish run, inline standup draft; light/dark, 390 px.

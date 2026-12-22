@@ -39,8 +39,16 @@ public static class NotificationsModule
         services.AddScoped<IUserClock, Notifications.Infrastructure.UserClock>();
         services.AddScoped<NotificationDelivery>();
         services.AddSingleton<IHourlyJob, DigestJob>();
+        // Every email goes through the rate-limited queue (ACS managed domain: 5/min, 10/h).
+        services.AddScoped<IEmailSender, QueuedEmailSender>();
+        services.AddScoped<IEmailQueueStats, EmailQueueStatsReader>();
+        services.AddOptions<EmailQueueOptions>().BindConfiguration("Email:Queue");
         return services;
     }
+
+    /// <summary>Where background work runs (worker, or the API with Outbox:RunInApi): the loop that sends queued email.</summary>
+    /// <param name="services">The DI container to add to.</param>
+    public static IServiceCollection AddEmailQueueSender(this IServiceCollection services) => services.AddHostedService<EmailQueueSender>();
 
     /// <summary>API only: SignalR hub plus the LISTEN loop that forwards worker pings to open tabs.</summary>
     /// <param name="services">The DI container to add to.</param>

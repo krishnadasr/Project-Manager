@@ -109,6 +109,16 @@ public sealed class Ticket : IOrgScoped
     /// <summary>FR-7.2: 0, 1 (Team Lead told) or 2 (PM told) for the current blocked period; reset when blocked or unblocked.</summary>
     public int EscalationLevel { get; set; }
 
+    // FR-15.5 cycle time (charts in Week 13): first time each happened.
+    /// <summary>First linked commit.</summary>
+    public DateTimeOffset? FirstCommitAt { get; set; }
+    /// <summary>First linked PR opened (not draft).</summary>
+    public DateTimeOffset? PrOpenedAt { get; set; }
+    /// <summary>When its PRs counted as merged (all merged, or merged + closed).</summary>
+    public DateTimeOffset? PrMergedAt { get; set; }
+    /// <summary>First move to Verified.</summary>
+    public DateTimeOffset? VerifiedAt { get; set; }
+
     /// <summary>Custom field values as JSON (field id → value), JSONB with a GIN index; null when none (FR-3.6).</summary>
     public string? Fields { get; set; }
 

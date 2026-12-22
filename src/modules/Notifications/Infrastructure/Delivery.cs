@@ -248,7 +248,7 @@ public sealed class DigestJob(IServiceProvider services) : IHourlyJob
                 var lines = string.Join("\n\n", items.Select(n => $"• {NotificationDelivery.Line(n)}\n  {AppUrls.Base(config)}{NotificationDelivery.PathOf(n)}"));
                 await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(member.Email, $"Your daily digest: {items.Count} update{(items.Count == 1 ? "" : "s")}",
                     $"Hi {member.Name},\n\nHere is what happened since your last digest.\n\n{lines}\n\nChoose what goes in your digest: {AppUrls.Base(config)}/app/profile#notifications\n" +
-                    $"Stop digest emails: {UnsubscribeTokens.Link(config, orgId, userId, "Digest")}\n", ct);
+                    $"Stop digest emails: {UnsubscribeTokens.Link(config, orgId, userId, "Digest")}\n", EmailPriority.Digest, ct);
             }
 
             var ids = items.Select(n => n.Id).ToList();

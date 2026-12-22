@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Platform;
 using Tickets.Application;
@@ -31,16 +32,16 @@ public static class WorkEndpoints
                 ? await next(ctx)
                 : Results.Problem(statusCode: 401, title: "Sign in first."));
 
-        group.MapGet("/my-day", async (DateOnly? today, WorkQueries q, CancellationToken ct) => Results.Ok(await q.MyDayAsync(Today(today), ct)));
+        group.MapGet("/my-day", async (DateOnly? today, HttpContext http, WorkQueries q, CancellationToken ct) => Results.Ok(await q.MyDayAsync(await TodayAsync(today, http, ct), ct)));
         // Per-user row keyed by item id: another user's id only plans for the caller, so there is nothing to probe.
-        group.MapPut("/my-day/items/{itemId:guid}", async (Guid itemId, DateOnly? today, PlanRequest req, WorkQueries q, CancellationToken ct) =>
+        group.MapPut("/my-day/items/{itemId:guid}", async (Guid itemId, DateOnly? today, PlanRequest req, HttpContext http, WorkQueries q, CancellationToken ct) =>
         {
             if (req.Order is { } o && !double.IsFinite(o))
             {
                 return TicketEndpoints.Invalid("order", "Order must be a number.");
             }
 
-            await q.PlanAsync(itemId, req.Pinned, req.Order, req.Bucket, Today(today), ct);
+            await q.PlanAsync(itemId, req.Pinned, req.Order, req.Bucket, await TodayAsync(today, http, ct), ct);
             return Results.NoContent();
         });
 
@@ -78,9 +79,9 @@ public static class WorkEndpoints
         });
         group.MapDelete("/todos/{todoId:guid}", async (Guid todoId, TicketsDbContext db, ICurrentUser me, CancellationToken ct) =>
             await db.Todos.Where(x => x.Id == todoId && x.UserId == me.UserId).ExecuteDeleteAsync(ct) == 0 ? PermissionFilters.NotFound() : Results.NoContent());
-        group.MapGet("/pulse", async (DateOnly? today, WorkQueries q, CancellationToken ct) => Results.Ok(await q.PulseAsync(Today(today), ct)));
-        group.MapGet("/dashboard", async (DashboardScope? scope, Guid? projectId, DateOnly? today, DashboardQueries q, CancellationToken ct) =>
-            await q.GetAsync(scope ?? DashboardScope.Portfolio, projectId, Today(today), ct) is { } d ? Results.Ok(d) : PermissionFilters.NotFound());
+        group.MapGet("/pulse", async (DateOnly? today, HttpContext http, WorkQueries q, CancellationToken ct) => Results.Ok(await q.PulseAsync(await TodayAsync(today, http, ct), ct)));
+        group.MapGet("/dashboard", async (DashboardScope? scope, Guid? projectId, DateOnly? today, HttpContext http, DashboardQueries q, CancellationToken ct) =>
+            await q.GetAsync(scope ?? DashboardScope.Portfolio, projectId, await TodayAsync(today, http, ct), ct) is { } d ? Results.Ok(d) : PermissionFilters.NotFound());
     }
 
     /// <summary>Applies the fields present in the body (title, dueDate, done) to a to-do; returns the problem, or null.</summary>
@@ -119,11 +120,20 @@ public static class WorkEndpoints
         return null;
     }
 
-    /// <summary>Browsers are at most a day either side of UTC; anything further is ignored.</summary>
+    /// <summary>The caller's today: the browser's date when sane, else today in the user's time zone (never the UTC date).</summary>
     /// <param name="local">The browser's local date, if sent.</param>
-    internal static DateOnly Today(DateOnly? local)
+    /// <param name="http">The request (clock, user and their time zone).</param>
+    /// <param name="ct">Cancels the lookup.</param>
+    internal static async Task<DateOnly> TodayAsync(DateOnly? local, HttpContext http, CancellationToken ct)
     {
-        var utc = DateOnly.FromDateTime(DateTime.UtcNow);
-        return local is { } d && Math.Abs(d.DayNumber - utc.DayNumber) <= 1 ? d : utc;
+        var sp = http.RequestServices;
+        var time = sp.GetRequiredService<TimeProvider>();
+        if (local is { } d && time.Today(d, "UTC") == d) // the browser date is within a day of UTC
+        {
+            return d;
+        }
+
+        var (zone, _) = await sp.GetRequiredService<IUserClock>().GetAsync(sp.GetRequiredService<ICurrentUser>().UserId, ct);
+        return time.TodayIn(zone);
     }
 }

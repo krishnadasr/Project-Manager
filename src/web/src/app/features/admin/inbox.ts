@@ -8,6 +8,7 @@ import { Badge } from '../../shared/ui/avatar-badge';
 interface InboxView {
   waitlist: { email: string; teamSize: string; role: string; plan: string; confirmed: boolean; createdAt: string }[];
   contact: { name: string; email: string; message: string; createdAt: string }[];
+  emailQueue: { pending: number; failed: number; sentLastHour: number; oldestPendingAt: string | null };
 }
 
 /** /app/admin/inbox: beta waitlist and contact messages, for the product operators (server config Admin:Emails) only. */
@@ -23,6 +24,14 @@ interface InboxView {
   template: `
     <div class="page-head"><h1>Beta inbox</h1></div>
     @if (data(); as d) {
+      <section class="box" aria-labelledby="eq">
+        <h2 id="eq">Email queue</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <app-badge [tone]="d.emailQueue.pending ? 'watch' : 'ok'">{{ d.emailQueue.pending }} waiting</app-badge>
+          <app-badge [tone]="d.emailQueue.failed ? 'block' : undefined">{{ d.emailQueue.failed }} failed</app-badge>
+          <span class="mut">{{ d.emailQueue.sentLastHour }} sent in the last hour@if (d.emailQueue.oldestPendingAt; as o) { · oldest waiting since {{ o | date: 'HH:mm' }}}</span>
+        </div>
+      </section>
       <section class="box" aria-labelledby="wl">
         <h2 id="wl">Waitlist ({{ d.waitlist.length }})</h2>
         <table class="table">

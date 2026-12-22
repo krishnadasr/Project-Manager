@@ -14,6 +14,7 @@ import { Attachments } from '../drive/attachments';
 import { Attachment, DriveApi } from '../drive/drive.api';
 import { ProjectRow, ProjectsApi } from '../projects/projects.api';
 import { TicketChecklist, TicketLinks } from './ticket-extras';
+import { TicketDevelopment } from './ticket-development';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { CustomFieldInputs } from './custom-fields';
 import { TimeLog } from '../time/time-log';
@@ -30,7 +31,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink, DatePipe, CdkMenu, CdkMenuItem, CdkMenuTrigger, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog,
-    TicketChecklist, TicketLinks,
+    TicketChecklist, TicketLinks, TicketDevelopment,
   ],
   styles: `
     :host { display: block; }
@@ -287,6 +288,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
 
         <app-ticket-checklist [ticket]="t" [canEdit]="canEdit()" (changed)="load(t.key)" />
         <app-ticket-links [ticket]="t" [canEdit]="canEdit()" (changed)="load(t.key)" (navigated)="ref?.close()" />
+        <app-ticket-development [ticketId]="t.id" [ticketKey]="t.key" />
 
         <section aria-label="Attachments">
           <h3>Attachments ({{ ticketFiles().length }})</h3>

@@ -7,11 +7,11 @@ import { Milestones, milestoneTone, percentDone } from './milestones';
 
 const ms = (extra: Partial<Milestone> = {}): Milestone => ({
   id: 'm1', name: 'Beta', description: null, targetDate: '2026-12-31', status: 'Active', savedStatus: 'Active', type: 'Release', versionTag: 'v0.1',
-  progress: { total: 4, done: 3, totalPoints: 10, donePoints: 8, overdue: 1, openBugs: 2 }, ...extra,
+  progress: { total: 4, done: 3, totalPoints: 10, donePoints: 8, overdue: 1, openBugs: 2 }, testsPassed: null, ...extra,
 });
 
 describe('Milestones', () => {
-  it('lists milestones with progress, overdue and open bugs (main)', async () => {
+  it('lists milestones with progress, overdue, open bugs and tests passed (main)', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(Milestones);
@@ -25,7 +25,9 @@ describe('Milestones', () => {
     expect(el.textContent).toContain('Release v0.1');
     expect(el.textContent).toContain('3/4 tickets');
     expect(el.textContent).toContain('1 overdue');
-    expect(el.textContent).toContain('2 open bugs');
+    // Canvas Releases table: open bugs and tests passed are columns.
+    expect(el.querySelector('td[data-label="Open bugs"]')!.textContent!.trim()).toBe('2');
+    expect(el.querySelector('td[data-label="Tests passed"]')!.textContent!.trim()).toBe('not run');
     expect(el.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('75');
     expect(el.textContent).not.toContain('Edit');
   });

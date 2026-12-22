@@ -26,5 +26,6 @@ builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddHostedService<FileCleanupWorker>();
 builder.Services.AddHostedService<Tickets.Application.HealthNightlyWorker>();
 builder.Services.AddHostedService<HourlyJobsWorker>();
+builder.Services.AddEmailQueueSender();
 
 await builder.Build().RunAsync();

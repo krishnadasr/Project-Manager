@@ -34,6 +34,15 @@ public static class TicketsModule
         services.AddOptions<ReadinessThresholds>().BindConfiguration("Qa:Readiness");
         services.AddSingleton<IHourlyJob, EscalationJob>();
         services.AddSingleton<IHourlyJob, DueReminderJob>();
+        // FR-15 Git (GitHub App). Plain HttpClient + built-in crypto; tokens live only in memory.
+        services.AddMemoryCache();
+        services.AddHttpClient(GitHubProvider.Client, GitHubProvider.Configure);
+        services.AddScoped<IGitProvider, GitHubProvider>();
+        services.AddScoped<GitSync>();
+        services.AddOutboxHandler<GitDeliveryReceived, GitDeliveryHandler>();
+        services.AddOutboxHandler<GitRepoLinked, GitRepoLinkedHandler>();
+        services.AddOutboxHandler<ProjectCreated, GitAutomationDefaults>();
+        services.AddSingleton<IHourlyJob, GitReconcileJob>();
         return services;
     }
 }
@@ -52,8 +61,16 @@ internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<Ticke
     /// <param name="message">The event payload.</param>
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
-    public Task HandleAsync(TicketChanged message, Guid messageId, CancellationToken ct) =>
-        WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
+    public async Task HandleAsync(TicketChanged message, Guid messageId, CancellationToken ct)
+    {
+        // FR-15.5: every status move passes here, so this is the one place that stamps the first move to Verified.
+        if (message.Changes.Any(c => c.Field == "Status" && c.To is { } to && QaStates.IsVerified(to)))
+        {
+            await db.Tickets.Where(t => t.Id == message.TicketId && t.VerifiedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.VerifiedAt, message.At), ct);
+        }
+
+        await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
+    }
 
     /// <summary>Adds the entry unless it was already written (replayed message).</summary>
     /// <param name="entry">The activity row (its id is the message id).</param>

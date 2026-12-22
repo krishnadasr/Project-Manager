@@ -234,6 +234,9 @@
                 @if (t.checklist; as c) {
                   <span class="small" [class.mut]="c.done < c.total" [attr.aria-label]="'Checklist ' + c.done + ' of ' + c.total"><app-icon name="check" [size]="14" />{{ c.done }}/{{ c.total }}</span>
                 }
+                @if (git().get(t.id); as g) {
+                  <span class="chip-git" [class]="'chip-git ' + (g.build ?? '')" [attr.aria-label]="gitLabel(g)" [attr.title]="gitLabel(g)"><app-icon name="git" [size]="14" />{{ g.pr === 'merged' ? 'Merged' : g.pr === 'draft' ? 'Draft' : 'PR' }}</span>
+                }
                 @if (person(t.assigneeUserId); as a) {
                   <app-avatar [name]="a" [size]="24" />
                 }

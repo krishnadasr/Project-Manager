@@ -47,6 +47,7 @@ const ICONS = {
   trash: 'p:M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
   restore: 'p:M3 12a9 9 0 1 0 3-6.7L3 8|p:M3 3v5h5',
   list: 'p:M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  git: 'c:6 6 2|c:6 18 2|c:18 8 2|p:M6 8v8M18 10a6 6 0 0 1-6 6H8',
 } as const;
 
 export type IconName = keyof typeof ICONS;

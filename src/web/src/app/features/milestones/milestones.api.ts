@@ -29,6 +29,8 @@ export interface Milestone {
   type: MilestoneType;
   versionTag: string | null;
   progress: MilestoneProgress;
+  /** Pass rate of its newest test run, one decimal; null = no run yet. */
+  testsPassed: number | null;
 }
 
 export interface MilestoneDetail {

@@ -45,8 +45,8 @@ public sealed record SprintRules(
     int LengthDays, DayOfWeek StartDay, IReadOnlyList<DayOfWeek> WorkingDays, IReadOnlyList<DateOnly> Holidays,
     string NamePattern, CarryOverRule CarryOver, Estimates Estimates, PointScale PointScale, string TimeZone, int EscalateAfterDays = 2)
 {
-    /// <summary>Today in the project's time zone.</summary>
-    public DateOnly Today => Project.TodayIn(TimeZone);
+    /// <summary>Today in the project's time zone, from the injected clock.</summary>
+    public required DateOnly Today { get; init; }
 }
 
 /// <summary>A live custom field (FR-3.6).</summary>
@@ -96,7 +96,7 @@ public interface IProjectsApi
     Task<IReadOnlyList<CustomFieldInfo>> GetCustomFieldsAsync(Guid projectId, CancellationToken ct = default);
 }
 
-internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me) : IProjectAccess, IProjectsApi
+internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me, TimeProvider time) : IProjectAccess, IProjectsApi
 {
     /// <summary>The current user's role and effective permissions in a project; null if they can't see it.</summary>
     /// <param name="projectId">The project.</param>
@@ -175,7 +175,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     {
         var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
-            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays);
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays) { Today = time.TodayIn(p.TimeZone) };
     }
 
     /// <summary>The project's key, or null.</summary>
