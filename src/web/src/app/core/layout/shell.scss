@@ -109,7 +109,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: 14px var(--font);
   color: var(--mut);
+  text-align: left;
+  cursor: text;
+}
+.search .ph {
+  flex: 1;
+}
+.search:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 4px;
+  border-radius: 8px;
 }
 .search .bare {
   border: 0;
@@ -147,8 +162,15 @@ main {
 @media (max-width: 767px) {
   .side,
   .desk,
-  kbd {
+  kbd,
+  .search .ph {
     display: none;
+  }
+  /* Phones: a search icon button (canvas MobileSearch). */
+  .search {
+    flex: 0 0 44px;
+    justify-content: center;
+    color: var(--ink);
   }
   .top {
     padding: 12px 12px 0;

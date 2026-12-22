@@ -20,11 +20,11 @@
   <div class="main-col">
     <div class="top">
       <header class="bar glass">
-        <label class="search">
+        <button type="button" class="search" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" (click)="openSearch()">
           <app-icon name="search" />
-          <input appField class="bare" aria-label="Search" placeholder="Search tickets, projects, people" />
-          <kbd>Ctrl K</kbd>
-        </label>
+          <span class="ph">Search tickets, projects, people</span>
+          <kbd>{{ mac ? '⌘ K' : 'Ctrl K' }}</kbd>
+        </button>
         <div class="grow"></div>
         <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
         <button

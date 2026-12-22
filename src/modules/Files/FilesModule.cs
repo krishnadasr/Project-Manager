@@ -21,6 +21,7 @@ public static class FilesModule
         services.TryAddSingleton<IFileStore, AzureBlobFileStore>();
         services.AddHostedService<FileStorePreparer>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectFiles>();
+        services.AddScoped<ISearchSource, FileSearch>();
         services.AddOutboxHandler<Tickets.Domain.TicketCloned, CopyClonedLinks>();
         return services;
     }

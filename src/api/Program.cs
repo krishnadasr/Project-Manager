@@ -172,6 +172,7 @@ app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapOrgEndpoints();
 app.MapProjectEndpoints();
+app.MapSearchEndpoints();
 app.MapCustomFieldEndpoints();
 app.MapTicketEndpoints();
 app.MapTicketWorkEndpoints();
@@ -185,6 +186,7 @@ app.MapCommentEndpoints();
 app.MapNotificationEndpoints();
 app.MapDriveEndpoints();
 app.MapGitEndpoints();
+app.MapViewEndpoints();
 
 // Same-origin SPA (single-container deploy): hashed bundles cache for a year, everything else revalidates.
 // Public paths serve their prerendered page (wwwroot/<path>/index.html) or the prerendered 404 with status 404;

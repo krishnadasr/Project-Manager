@@ -51,7 +51,7 @@ export const routes: Routes = [
           { path: 'admin/inbox', title: 'Beta inbox', loadComponent: () => import('./features/admin/inbox').then((m) => m.Inbox) },
           { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
           { path: 'more', title: 'More', loadComponent: () => import('./features/more/more').then((m) => m.More) },
-          soon('search', 'Search'),
+          { path: 'search', title: 'Search', loadComponent: () => import('./features/search/search-page').then((m) => m.SearchPage) },
           ...(isDevMode()
             ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
             : []),

@@ -20,6 +20,7 @@ public static class TicketsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<TicketsDbContext>());
         services.AddScoped<IPersonalData, Tickets.Infrastructure.TicketsPersonalData>();
         services.AddScoped<ITicketsApi, TicketsApi>();
+        services.AddScoped<ISearchSource, TicketSearch>();
         services.AddScoped<WorkQueries>();
         services.AddScoped<DashboardQueries>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();

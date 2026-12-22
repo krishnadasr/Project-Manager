@@ -7,7 +7,7 @@ import { BRAND } from '../brand';
 import { ThemeService } from '../theme/theme.service';
 import { PulseStrip } from '../../shared/pulse-strip/pulse-strip';
 import { Avatar, initials } from '../../shared/ui/avatar-badge';
-import { Button, Field } from '../../shared/ui/button';
+import { Button } from '../../shared/ui/button';
 import { Icon, IconName } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
 import { ToastHost } from '../../shared/ui/toast';
@@ -36,7 +36,8 @@ const NAV: NavItem[] = [
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Field, Icon, ToastHost],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterOutlet, RouterLink, RouterLinkActive, PulseStrip, Avatar, Button, Icon, ToastHost],
+  host: { '(document:keydown)': 'onKey($event)' },
   styleUrl: './shell.scss',
   templateUrl: './shell.html',
 })
@@ -59,8 +60,32 @@ export class Shell {
   protected readonly notes = inject(NotificationsService);
 
   /** Starts live notifications for the signed-in shell. */
+  /** Mac shows ⌘ K. */
+  protected readonly mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  private searchOpen = false;
+
   constructor() {
     void this.notes.start();
+  }
+
+  /**
+   * Ctrl+K (Cmd+K on Mac) opens search from anywhere.
+   * @param e The key event.
+   */
+  protected onKey(e: KeyboardEvent): void {
+    if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      this.openSearch();
+    }
+  }
+
+  /** Opens the quick search palette (lazy, once at a time). */
+  protected openSearch(): void {
+    if (this.searchOpen) return;
+    this.searchOpen = true;
+    void import('../../features/search/search-palette').then(({ SearchPalette }) =>
+      this.overlays.openDialog(SearchPalette, {}, 'Search').closed.subscribe(() => (this.searchOpen = false)),
+    );
   }
 
   /** Stops live notifications, signs out and goes to Sign in. */
