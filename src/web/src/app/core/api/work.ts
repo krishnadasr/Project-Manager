@@ -192,10 +192,12 @@ export class DashboardApi {
    * Loads the dashboard.
    * @param scope Portfolio, Mine or Project.
    * @param projectId The project, for the Project scope.
+   * @param teamId Only this team's work.
    */
-  get(scope: DashboardScope, projectId?: string): Promise<Dashboard> {
+  get(scope: DashboardScope, projectId?: string, teamId?: string): Promise<Dashboard> {
     const params: Record<string, string> = { scope, today: localToday() };
     if (projectId) params['projectId'] = projectId;
+    if (teamId) params['teamId'] = teamId;
     return firstValueFrom(this.http.get<Dashboard>('/api/dashboard', { params }));
   }
 

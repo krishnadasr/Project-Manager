@@ -43,6 +43,8 @@ export const typeLabel = (t: TicketType) => TYPES.find((x) => x.value === t)?.la
 export interface Person {
   userId: string;
   name: string;
+  /** False once deactivated: still shown on old work, not offered for new. */
+  active?: boolean;
 }
 
 export interface TicketRow {

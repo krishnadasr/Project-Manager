@@ -40,6 +40,8 @@ export interface PlannedSprint extends SprintSummary {
   hours: number;
   donePoints: number;
   tickets: BacklogTicket[];
+  /** Planned hours against capacity for each person with time or work in the sprint. */
+  load: { userId: string; name: string; planned: number; available: number; percent: number | null; leaveDays: number }[];
 }
 
 export interface Backlog {

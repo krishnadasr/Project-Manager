@@ -10,6 +10,8 @@ import { Toasts } from '../../shared/ui/toast';
 import { Attachments } from '../drive/attachments';
 import { ProjectRow, ProjectsApi, Status } from '../projects/projects.api';
 import { CustomField, CustomFieldInputs, CustomFieldsApi, FieldValues, appliesTo, missingRequired } from './custom-fields';
+import { AssigneeSelect } from '../workload/assignee-select';
+import { TicketDraft } from '../workload/workload.api';
 import { RichText } from './rich-text';
 import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, TicketsApi } from './tickets.api';
 
@@ -25,7 +27,7 @@ export interface CreateTicketData {
 @Component({
   selector: 'app-create-ticket',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, RichText, Button, Field, Icon, Attachments, CustomFieldInputs],
+  imports: [ReactiveFormsModule, RouterLink, RichText, AssigneeSelect, Button, Field, Icon, Attachments, CustomFieldInputs],
   styles: `
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -95,15 +97,10 @@ export interface CreateTicketData {
             }
           </select>
         </label>
-        <label class="label"
+        <div class="label"
           >Assignee
-          <select appField formControlName="assigneeUserId">
-            <option value="">Unassigned</option>
-            @for (p of people(); track p.userId) {
-              <option [value]="p.userId">{{ p.name }}</option>
-            }
-          </select>
-        </label>
+          <app-assignee-select [projectId]="v().projectId ?? data?.projectId ?? ''" [ticket]="draft()" [people]="people()" [value]="v().assigneeUserId || null" (changed)="form.controls.assigneeUserId.setValue($event ?? '')" />
+        </div>
         <label class="label"
           >Priority
           <select appField formControlName="priority">
@@ -141,7 +138,7 @@ export class CreateTicket implements OnInit {
   /** This dialog, to close it (null when opened as a page). */
   protected readonly ref = inject<DialogRef<string>>(DialogRef, { optional: true });
   /** Start values when opened as a dialog: project, parent, status. */
-  private readonly data = inject<CreateTicketData | null>(DIALOG_DATA, { optional: true });
+  protected readonly data = inject<CreateTicketData | null>(DIALOG_DATA, { optional: true });
   /** Projects API client. */
   private readonly projectsApi = inject(ProjectsApi);
   /** Tickets API client. */
@@ -198,6 +195,14 @@ export class CreateTicket implements OnInit {
   });
   /** Live form values as a signal. */
   protected readonly v = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
+  /** What the assignee suggestions look at; the same value while nothing in it changed. */
+  protected readonly draft = computed<TicketDraft>(
+    () => {
+      const f = this.v();
+      return { title: f.title ?? '', labels: f.labels ?? '', hours: f.hours ?? null, dueDate: f.dueDate ?? '' };
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   /** Custom fields for the picked type. */
   protected readonly shownFields = computed(() => this.customFields().filter((f) => appliesTo(f, this.v().type ?? 'Task')));
   /** True when the chosen project lets the user upload files. */
@@ -231,7 +236,7 @@ export class CreateTicket implements OnInit {
     const id = this.form.controls.projectId.value;
     const [project, members] = await Promise.all([this.projectsApi.get(id), this.projectsApi.members(id)]);
     this.statuses.set(project.statuses);
-    this.people.set(members.filter((m) => m.userId).map((m) => ({ userId: m.userId!, name: m.name })));
+    this.people.set(members.filter((m) => m.userId && !m.deactivated).map((m) => ({ userId: m.userId!, name: m.name })));
     this.form.controls.statusId.setValue(this.data?.statusId ?? project.statuses[0]?.id ?? '');
     this.form.controls.assigneeUserId.setValue('');
     this.fieldValues.set({});

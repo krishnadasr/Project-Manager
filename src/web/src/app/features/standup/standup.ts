@@ -10,6 +10,7 @@ import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
+import { PeopleApi, Team } from '../people/people.api';
 import { TicketPanel } from '../tickets/ticket-panel';
 
 export interface StandupText {
@@ -53,8 +54,8 @@ export class StandupApi {
    * @param projectId The project.
    * @param day yyyy-mm-dd.
    */
-  team(projectId: string, day: string): Promise<TeamStandup> {
-    return firstValueFrom(this.http.get<TeamStandup>(`/api/projects/${projectId}/standup`, { params: { day } }));
+  team(projectId: string, day: string, teamId = ''): Promise<TeamStandup> {
+    return firstValueFrom(this.http.get<TeamStandup>(`/api/projects/${projectId}/standup`, { params: teamId ? { day, teamId } : { day } }));
   }
 }
 
@@ -166,6 +167,14 @@ export class StandupDialog {
     <div class="page-head">
       <h1>Standup</h1>
       <div class="grow"></div>
+      @if (teams().length) {
+        <select appField aria-label="Team" style="width:auto" (change)="team.set($any($event.target).value)">
+          <option value="">All teams</option>
+          @for (t of teams(); track t.id) {
+            <option [value]="t.id">{{ t.name }}</option>
+          }
+        </select>
+      }
       <label class="label" style="flex-direction:row;align-items:center;gap:8px">Day <input appField type="date" [value]="day()" [max]="today" (change)="day.set($any($event.target).value || today)" /></label>
     </div>
     @if (data(); as d) {
@@ -246,6 +255,10 @@ export class Standup {
   private readonly overlays = inject(Overlays);
   /** Today (yyyy-mm-dd). */
   protected readonly today = localToday();
+  /** Active teams for the filter. */
+  protected readonly teams = signal<Team[]>([]);
+  /** Picked team id; '' = everyone. */
+  protected readonly team = signal('');
   /** Shown day. */
   protected readonly day = signal(this.today);
   /** The day's standup; null while loading. */
@@ -257,12 +270,13 @@ export class Standup {
 
   /** Loads when the project or day changes. */
   constructor() {
-    effect(() => void this.load(this.id(), this.day()));
+    inject(PeopleApi).teams().then((t) => this.teams.set(t.filter((x) => !x.archived)), () => undefined);
+    effect(() => void this.load(this.id(), this.day(), this.team()));
   }
 
   /** Reloads the day after my update is posted. */
   protected reload(): void {
-    void this.load(this.id(), this.day());
+    void this.load(this.id(), this.day(), this.team());
   }
 
   /**
@@ -277,10 +291,11 @@ export class Standup {
    * Loads one day.
    * @param projectId The project.
    * @param day yyyy-mm-dd.
+   * @param teamId The team, or ''.
    */
-  private async load(projectId: string, day: string): Promise<void> {
+  private async load(projectId: string, day: string, teamId: string): Promise<void> {
     try {
-      this.data.set(await this.api.team(projectId, day));
+      this.data.set(await this.api.team(projectId, day, teamId));
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This project doesn’t exist or you don’t have access.' : problem(e).title);
     }

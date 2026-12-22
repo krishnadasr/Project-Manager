@@ -8,7 +8,10 @@ import { Card } from '../../shared/ui/card';
 import { Overlays } from '../../shared/ui/overlays';
 import { Burndown } from '../backlog/burndown';
 import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
+import { PeopleApi, Team } from '../people/people.api';
 import { TicketPanel } from '../tickets/ticket-panel';
+import { LoadTable } from '../workload/load-table';
+import { Workload, WorkloadApi } from '../workload/workload.api';
 import { Burnup } from './burnup';
 import { HealthCard, bandColor } from './health-card';
 
@@ -29,7 +32,7 @@ type Activity = Data['activity'][number];
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Card, RouterLink, Burndown, Burnup, HealthCard],
+  imports: [Avatar, Card, RouterLink, Burndown, Burnup, HealthCard, LoadTable],
   styles: `
     .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -77,6 +80,14 @@ type Activity = Data['activity'][number];
         <select class="btn" aria-label="Project" [value]="projectId()" (change)="pick($any($event.target).value)">
           @for (p of projectList(); track p.id) {
             <option [value]="p.id" [selected]="p.id === projectId()">{{ p.name }}</option>
+          }
+        </select>
+      }
+      @if (teams().length && scope() !== 'Mine') {
+        <select class="btn" aria-label="Team" (change)="setTeam($any($event.target).value)">
+          <option value="">All teams</option>
+          @for (t of teams(); track t.id) {
+            <option [value]="t.id">{{ t.name }}</option>
           }
         </select>
       }
@@ -145,6 +156,15 @@ type Activity = Data['activity'][number];
             <app-card>
               <div class="whead"><h2>Sprint burn-up</h2><span class="mut small">{{ sp.name }}: scope and done</span></div>
               <app-burnup [data]="sp" />
+            </app-card>
+          }
+        }
+
+        @if (d.scope !== 'Mine' && load4(); as l) {
+          @if (l.people.length) {
+            <app-card>
+              <div class="whead"><h2>Capacity, next 4 weeks</h2><a class="small" routerLink="/app/workload">Open workload</a></div>
+              <app-load-table [data]="l" />
             </app-card>
           }
         }
@@ -245,6 +265,14 @@ export class Dashboard {
   private readonly api = inject(DashboardApi);
   /** Sprints API client (Project scope sprint widget). */
   private readonly sprints = inject(SprintsApi);
+  /** Workload API client. */
+  private readonly workload = inject(WorkloadApi);
+  /** Active teams for the filter. */
+  protected readonly teams = signal<Team[]>([]);
+  /** Picked team id; '' = everyone. */
+  private readonly teamId = signal('');
+  /** Load of the next four weeks; null while loading. */
+  protected readonly load4 = signal<Workload | null>(null);
   /** Active sprint of the picked project (Project scope); null when none. */
   protected readonly sprint = signal<ActiveSprint | null>(null);
   /** Health of the picked project (Project scope); null while loading. */
@@ -280,6 +308,7 @@ export class Dashboard {
   constructor() {
     // Live: a notification ping (block, assignment, mention) refreshes the numbers. The effect's first run is the initial load.
     const notes = inject(NotificationsService);
+    inject(PeopleApi).teams().then((t) => this.teams.set(t.filter((x) => !x.archived)), () => undefined);
     effect(() => {
       notes.pings();
       untracked(() => void this.load());
@@ -305,6 +334,15 @@ export class Dashboard {
     void this.load();
   }
 
+  /**
+   * Shows one team's numbers.
+   * @param id The team, or '' for everyone.
+   */
+  protected setTeam(id: string): void {
+    this.teamId.set(id);
+    void this.load();
+  }
+
   /** Loads the dashboard for the current scope. */
   private async load(): Promise<void> {
     if (this.scope() === 'Project' && !this.projectId()) {
@@ -314,13 +352,16 @@ export class Dashboard {
     }
     try {
       const project = this.scope() === 'Project' ? this.projectId() : undefined;
-      const [d, sprint, health] = await Promise.all([
-        this.api.get(this.scope(), project),
+      const team = this.scope() === 'Mine' ? undefined : this.teamId() || undefined;
+      const [d, sprint, health, load] = await Promise.all([
+        this.api.get(this.scope(), project, team),
         project ? this.sprints.active(project).catch(() => null) : null,
         project ? this.api.health(project).catch(() => null) : null,
+        this.scope() === 'Mine' ? null : this.workload.weeks({ weeks: 4, projectId: project, teamId: team }).catch(() => null),
       ]);
       this.sprint.set(sprint);
       this.health.set(health);
+      this.load4.set(load);
       this.hasReports.set(d.hasReports);
       if (d.scope === 'Portfolio') this.projectList.set(d.projectRows);
       this.error.set(null);

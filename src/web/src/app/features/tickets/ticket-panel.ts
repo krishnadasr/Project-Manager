@@ -18,6 +18,7 @@ import { TicketDevelopment } from './ticket-development';
 import { CreateTicket, CreateTicketData } from './create-ticket';
 import { CustomFieldInputs } from './custom-fields';
 import { TimeLog } from '../time/time-log';
+import { AssigneeSelect } from '../workload/assignee-select';
 import { RichText } from './rich-text';
 import { TicketComments } from './ticket-comments';
 import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLabel } from './tickets.api';
@@ -30,6 +31,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssigneeSelect,
     RouterLink, DatePipe, CdkMenu, CdkMenuItem, CdkMenuTrigger, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog,
     TicketChecklist, TicketLinks, TicketDevelopment,
   ],
@@ -130,15 +132,10 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
               }
             </select>
           </label>
-          <label class="label"
+          <div class="label"
             >Assignee
-            <select appField [disabled]="!canAssign()" (change)="save({ assigneeUserId: $any($event.target).value || null })">
-              <option value="" [selected]="!t.assigneeUserId">Unassigned</option>
-              @for (p of assignable(); track p.userId) {
-                <option [value]="p.userId" [selected]="p.userId === t.assigneeUserId">{{ p.name }}</option>
-              }
-            </select>
-          </label>
+            <app-assignee-select [projectId]="t.projectId" [ticket]="t.id" [stamp]="t" [people]="assignable()" [value]="t.assigneeUserId" [disabled]="!canAssign()" (changed)="save({ assigneeUserId: $event })" />
+          </div>
           <label class="label"
             >Priority
             <select appField [disabled]="!canEdit()" (change)="save({ priority: $any($event.target).value })">
@@ -432,7 +429,8 @@ export class TicketPanel {
   protected readonly assignable = computed(() => {
     const t = this.ticket();
     if (!t) return [];
-    return this.can('ticket.assign.any') ? t.people : t.people.filter((p) => p.userId === this.auth.me()?.userId || p.userId === t.assigneeUserId);
+    const active = t.people.filter((p) => p.active !== false || p.userId === t.assigneeUserId);
+    return this.can('ticket.assign.any') ? active : active.filter((p) => p.userId === this.auth.me()?.userId || p.userId === t.assigneeUserId);
   });
 
   /** Loads the ticket whenever its key changes. */
