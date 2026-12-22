@@ -281,3 +281,21 @@ Weekly tests built: `Week11SearchViewsTests` (ranking main: `PRJ-12` first, `log
 - Saved views: private vs shared visibility, delete by owner vs PM, a shared view after its creator leaves the project.
 - Search with 10k tickets (response time, GIN index used), archived toggle on the Search page, date filters.
 - Visual + keyboard pass: palette, Search page, view switcher, saved views menu, swimlanes, table resize by keyboard, calendar, timeline, From Drive picker, preview dialog; light/dark, 390 px.
+
+## Week 12: people, admin, workload (Milestone 3)
+Weekly tests built: `Week12PeopleTests` (deactivation hands over tickets and the PM role, and is reversible; a team joins a project in one step; the database refuses to change or delete an audit entry), `Week12TwoFactorTests` (password alone gives no session; a recovery code works once), `Week12WorkloadTests` (60 h warns with numbers and is logged; suggestion with a reason; required points; import and undo; team filter), `Week12ExportTests` (built in the background, emailed, gone after 24 h), `Week12AccessTests` in Smoke.Security (deactivated session → 401; mandatory two-factor after 8 days; `=HYPERLINK` exported as text; Members can't open the Admin console; leave reason hidden and org B sees nobody); specs `qr`, `org-tree`, `workload`, `data-tab`, `sign-in`, `board`. Deferred:
+- Half-day leave: half the hours that day; one half day next to a holiday.
+- Org vs project holidays: project inherits, project has its own, org changes after the project stopped inheriting.
+- Org chart loop refused by the server (the web part is tested), also for a loop across three people.
+- Last active Owner can't be deactivated or demoted, also when two admins try at the same moment.
+- Reactivation: tickets and roles that were handed over stay with the new person; old sessions stay dead.
+- Recovery codes: new set makes the old set useless; same code sent twice at the same moment.
+- Remembered device: expires after 30 days, ends after a password change and after an admin reset.
+- Import dry run with 5,001 rows (refused with a clear message) and with exactly 5,000 (time).
+- Import undo after 24 hours (refused), and after an imported ticket got comments, time and files.
+- Unknown assignee, two people with the same name, assignee who is not in the project.
+- Audit log retention: job deletes only entries past the setting; a setting under 30 days counts as 30.
+- Suggestion weights: each weight at 0, ties, everyone over capacity, everyone on leave.
+- Capacity with no estimates, weekly hours 0, a sprint with no working days left.
+- QR code scanned with Google Authenticator, Microsoft Authenticator and 1Password, light and dark, with a long email address.
+- Visual + keyboard pass: every new screen in **both** themes at desktop and 390 px; org chart by keyboard; multi-select menus; import steps with a screen reader.
