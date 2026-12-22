@@ -122,6 +122,16 @@ export class DriveApi {
   }
 
   /**
+   * Attaches a Drive file to a ticket by link, no copy (FR-17.5). Linking again changes nothing.
+   * @param projectId The project.
+   * @param ticketId The ticket.
+   * @param fileId The Drive file.
+   */
+  linkFromDrive(projectId: string, ticketId: string, fileId: string): Promise<DriveFile> {
+    return firstValueFrom(this.http.post<DriveFile>(`/api/projects/${projectId}/tickets/${ticketId}/attachments/from-drive`, { fileId }));
+  }
+
+  /**
    * Removes a file from a ticket (the file stays in Assets while other tickets use it).
    * @param projectId The project.
    * @param ticketId The ticket.

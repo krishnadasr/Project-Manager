@@ -18,6 +18,7 @@ public static class OrgsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<OrgsDbContext>());
         services.AddScoped<IPersonalData, Orgs.Infrastructure.OrgsPersonalData>();
         services.AddScoped<IOrgsApi, OrgsService>();
+        services.AddScoped<ISearchSource, PeopleSearch>();
         services.AddScoped<ICurrentUser, CurrentUser>();
         return services;
     }

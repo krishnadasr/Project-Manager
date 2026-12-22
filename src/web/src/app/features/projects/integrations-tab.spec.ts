@@ -11,7 +11,8 @@ const status = (extra: Partial<GitStatus> = {}): GitStatus => ({
   canManage: true,
   installations: [{ installationId: 1, account: 'acme' }],
   repos: [{ id: 'r1', fullName: 'acme/app', url: 'https://github.com/acme/app' }],
-  automation: { prOpened: true, prMerged: true, branchCreated: false },
+  automation: { prOpened: true, prMerged: true, branchCreated: false, prOpenedStatusId: 's-rev', prMergedStatusId: null, branchStatusId: 's-prog' },
+  statuses: [{ id: 's-prog', name: 'Doing' }, { id: 's-rev', name: 'Code review' }],
   ...extra,
 });
 
@@ -39,10 +40,23 @@ describe('IntegrationsTab', () => {
     boxes[2].checked = true;
     boxes[2].dispatchEvent(new Event('change'));
     const req = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/projects/p1/integrations/github/automation');
-    expect(req.request.body).toEqual({ prOpened: true, prMerged: true, branchCreated: true });
+    expect(req.request.body).toEqual({ prOpened: true, prMerged: true, branchCreated: true, prOpenedStatusId: 's-rev', prMergedStatusId: null, branchStatusId: 's-prog' });
     req.flush(req.request.body);
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
+  });
+
+  it('shows each rule target, Not set when no status matches, and saves a picked target (Week 11)', async () => {
+    const { el, http } = await render(status());
+    const selects = el.querySelectorAll<HTMLSelectElement>('select[id^=git-target]');
+    expect([...selects].map((s) => s.value)).toEqual(['s-rev', '', 's-prog']);
+    expect(el.textContent).toContain('Not set: this rule does nothing'); // merged rule is on but has no target
+
+    selects[1].value = 's-rev';
+    selects[1].dispatchEvent(new Event('change'));
+    const req = http.expectOne((r) => r.method === 'PUT');
+    expect(req.request.body.prMergedStatusId).toBe('s-rev');
+    req.flush(req.request.body);
   });
 
   it('gives a Developer no connect button and read-only rules (edge)', async () => {

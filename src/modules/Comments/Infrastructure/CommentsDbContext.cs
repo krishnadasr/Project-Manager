@@ -24,6 +24,10 @@ public sealed class CommentsDbContext(DbContextOptions<CommentsDbContext> option
             e.Property(x => x.AuthorName).HasMaxLength(100);
             e.Property(x => x.Body).HasMaxLength(CommentRules.MaxLength);
             e.HasIndex(x => new { x.TicketId, x.CreatedAt });
+            // FR-11: comments weigh C; generated, so an edit or delete updates search at once.
+            e.Property<NpgsqlTypes.NpgsqlTsVector>(global::Comments.Application.CommentSearch.Column)
+                .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(body, '')), 'C')", stored: true);
+            e.HasIndex(global::Comments.Application.CommentSearch.Column).HasMethod("GIN");
         });
 }
 

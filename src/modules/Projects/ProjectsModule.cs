@@ -23,6 +23,7 @@ public static class ProjectsModule
         services.AddScoped<IProjectAccess>(sp => sp.GetRequiredService<ProjectsService>());
         services.AddScoped<IProjectsApi>(sp => sp.GetRequiredService<ProjectsService>());
         services.AddOutboxHandler<MemberJoined, BindPendingMembers>();
+        services.AddScoped<ISearchSource, Projects.Endpoints.ProjectSearch>();
         return services;
     }
 }

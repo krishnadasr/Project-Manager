@@ -59,6 +59,30 @@ public sealed class Week10EmailQueueTests(TestApp app) : IClassFixture<TestApp>
         }
     }
 
+    [Fact]
+    public async Task Week11_a_second_replica_sends_nothing_while_another_holds_the_sender_lock()
+    {
+        var transport = new Transport();
+        var queue = await SetUpAsync(transport, perMinute: 5, perHour: 10, ("a@q.dev", EmailPriority.Normal));
+        try
+        {
+            await using (var scope = app.Services.CreateAsyncScope())
+            {
+                var other = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>(); // "the other replica"
+                await using var tx = await other.Database.BeginTransactionAsync();
+                Assert.True(await other.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock({EmailQueueSender.SenderLock}) AS \"Value\"").SingleAsync());
+                Assert.Equal(0, await RunAtAsync(queue, T));
+                Assert.Empty(transport.Sent);
+            }
+
+            Assert.Equal(1, await RunAtAsync(queue, T)); // lock released with that transaction
+        }
+        finally
+        {
+            app.Clock.Now = null;
+        }
+    }
+
     private async Task<EmailQueueSender> SetUpAsync(Transport transport, int perMinute, int perHour, params (string To, EmailPriority Priority)[] emails)
     {
         await using var scope = app.Services.CreateAsyncScope();

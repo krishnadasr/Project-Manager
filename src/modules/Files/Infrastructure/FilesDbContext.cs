@@ -30,6 +30,10 @@ public sealed class FilesDbContext(DbContextOptions<FilesDbContext> options, ITe
             e.Property(x => x.UploadedByName).HasMaxLength(100);
             e.Ignore(x => x.BlobPath);
             e.HasIndex(x => new { x.ProjectId, x.FolderId });
+            // FR-17.10: file names are searchable (contents are not). Hyphens, dots and underscores split words.
+            e.Property<NpgsqlTypes.NpgsqlTsVector>(global::Files.FileSearch.Column)
+                .HasComputedColumnSql("to_tsvector('simple', translate(name, '._-', '   '))", stored: true);
+            e.HasIndex(global::Files.FileSearch.Column).HasMethod("GIN");
         });
         modelBuilder.Entity<DriveFolder>(e =>
         {

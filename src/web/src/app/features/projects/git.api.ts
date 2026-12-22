@@ -7,6 +7,10 @@ export interface GitAutomation {
   prOpened: boolean;
   prMerged: boolean;
   branchCreated: boolean;
+  /** Target status of each rule; null = "Not set" (nothing picked and no status matches by name). */
+  prOpenedStatusId: string | null;
+  prMergedStatusId: string | null;
+  branchStatusId: string | null;
 }
 
 /** A repo linked to the project. */
@@ -32,6 +36,8 @@ export interface GitStatus {
   installations: { installationId: number; account: string }[];
   repos: LinkedRepo[];
   automation: GitAutomation;
+  /** The project's workflow statuses, for the rule targets. */
+  statuses: { id: string; name: string }[];
 }
 
 /** passed / failed / running, or null when there are no checks. */

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 using Tickets.Infrastructure;
 
 #nullable disable
@@ -120,6 +121,10 @@ namespace Tickets.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("branch_created");
 
+                    b.Property<Guid?>("BranchStatusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_status_id");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid")
                         .HasColumnName("org_id");
@@ -128,9 +133,17 @@ namespace Tickets.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("pr_merged");
 
+                    b.Property<Guid?>("PrMergedStatusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pr_merged_status_id");
+
                     b.Property<bool>("PrOpened")
                         .HasColumnType("boolean")
                         .HasColumnName("pr_opened");
+
+                    b.Property<Guid?>("PrOpenedStatusId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pr_opened_status_id");
 
                     b.HasKey("ProjectId");
 
@@ -695,6 +708,60 @@ namespace Tickets.Infrastructure.Migrations
                     b.HasIndex("OrgId");
 
                     b.ToTable("timers", "tickets");
+                });
+
+            modelBuilder.Entity("Tickets.Domain.SavedView", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Query")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("query");
+
+                    b.Property<bool>("Shared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("shared");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("saved_views", "tickets");
                 });
 
             modelBuilder.Entity("Tickets.Domain.Sprint", b =>
@@ -1278,6 +1345,12 @@ namespace Tickets.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("reporter_user_id");
 
+                    b.Property<NpgsqlTsVector>("Search")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasColumnName("search")
+                        .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B')", true);
+
                     b.Property<string>("Severity")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1286,6 +1359,10 @@ namespace Tickets.Infrastructure.Migrations
                     b.Property<Guid?>("SprintId")
                         .HasColumnType("uuid")
                         .HasColumnName("sprint_id");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
 
                     b.Property<Guid>("StatusId")
                         .HasColumnType("uuid")
@@ -1329,6 +1406,10 @@ namespace Tickets.Infrastructure.Migrations
                     b.HasIndex("OrgId");
 
                     b.HasIndex("ParentId");
+
+                    b.HasIndex("Search");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Search"), "GIN");
 
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique();

@@ -68,6 +68,9 @@ public sealed partial class EmailQueueSender(
     IServiceScopeFactory scopes, [FromKeyedServices(PlatformServices.EmailTransport)] IEmailSender transport,
     IOptions<EmailQueueOptions> options, TimeProvider time, ILogger<EmailQueueSender> log) : BackgroundService
 {
+    /// <summary>PostgreSQL advisory lock key: only the replica holding it sends in a pass (released with the transaction).</summary>
+    public const long SenderLock = 0x454D41494C51; // "EMAILQ"
+
     private DateTimeOffset _pausedUntil;
 
     /// <summary>Delay before try n+1: 1, 2, 4 … minutes, at most an hour.</summary>
@@ -110,6 +113,12 @@ public sealed partial class EmailQueueSender(
 
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock({SenderLock}) AS \"Value\"").SingleAsync(ct))
+        {
+            return 0; // another replica is the sender this pass: one sender keeps the rate limits right
+        }
+
         var o = options.Value;
         var (minuteAgo, hourAgo) = (now.AddMinutes(-1), now.AddHours(-1));
         var budget = Math.Min(o.PerMinute - await db.Emails.CountAsync(e => e.SentAt > minuteAgo, ct), o.PerHour - await db.Emails.CountAsync(e => e.SentAt > hourAgo, ct));
@@ -152,6 +161,7 @@ public sealed partial class EmailQueueSender(
         await db.SaveChangesAsync(ct);
         var weekAgo = now.AddDays(-7);
         await db.Emails.Where(e => e.Status == EmailStatus.Sent && e.SentAt < weekAgo).ExecuteDeleteAsync(ct);
+        await tx.CommitAsync(ct); // releases the advisory lock
         return sent;
     }
 

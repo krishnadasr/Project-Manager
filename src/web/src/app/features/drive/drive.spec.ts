@@ -1,5 +1,5 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Attachments, uploadError } from './attachments';
 import { MAX_FILE_BYTES, fileKind, fileSize } from './drive.api';
@@ -29,5 +29,32 @@ describe('Drive', () => {
     };
     fixture.componentInstance.add([sized('ok.zip', MAX_FILE_BYTES), sized('big.zip', MAX_FILE_BYTES + 1)]);
     expect(fixture.componentInstance.staged().map((f) => f.name)).toEqual(['ok.zip']);
+  });
+
+  it('Week 11: attaches a Drive file by link from the picker, leaving out files already here', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(Attachments);
+    const file = (id: string, name: string) => ({ id, name, folderId: null, deletedAt: null, image: false, preview: true, usedIn: [] });
+    fixture.componentRef.setInput('projectId', 'p1');
+    fixture.componentRef.setInput('ticketId', 't1');
+    fixture.componentRef.setInput('canAdd', true);
+    fixture.componentRef.setInput('files', [{ file: file('f0', 'here.pdf'), commentId: null }]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('From Drive'))!.click();
+    http.expectOne('/api/projects/p1/drive').flush({ folders: [], files: [file('f0', 'here.pdf'), file('f1', 'spec.pdf'), { ...file('f2', 'old.pdf'), deletedAt: '2026-12-01' }], storage: {} });
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    const rows = [...el.querySelectorAll('.picker li button')];
+    expect(rows.map((b) => b.textContent)).toEqual([expect.stringContaining('spec.pdf')]);
+    (rows[0] as HTMLButtonElement).click();
+    const req = http.expectOne('/api/projects/p1/tickets/t1/attachments/from-drive');
+    expect(req.request.body).toEqual({ fileId: 'f1' });
+    req.flush(file('f1', 'spec.pdf'));
+    await new Promise((r) => setTimeout(r));
+    expect(changed).toHaveBeenCalled();
   });
 });

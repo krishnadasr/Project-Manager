@@ -211,3 +211,29 @@ public sealed class MyDayPlan : IOrgScoped
     /// <summary>Monday of the week the bucket was picked in (the user's time zone). Buckets reset when the week changes.</summary>
     public DateOnly? Week { get; set; }
 }
+
+/// <summary>
+/// A saved view (FR-5.4): name, view type and the filter as a URL query (also holds columns and swimlanes).
+/// Private = only the owner sees it; shared = everyone who can open the project. Opening one never widens access: tickets still come from permission-checked queries.
+/// </summary>
+public sealed class SavedView : IOrgScoped
+{
+    /// <summary>Row id.</summary>
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    /// <summary>Org (tenant) that owns this row.</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>The project.</summary>
+    public Guid ProjectId { get; init; }
+    /// <summary>Who saved it.</summary>
+    public Guid OwnerUserId { get; init; }
+    /// <summary>Name.</summary>
+    public required string Name { get; set; }
+    /// <summary>board, list, table, calendar or timeline.</summary>
+    public required string Kind { get; set; }
+    /// <summary>Filter, columns and swimlanes as a URL query ("assignee=me&amp;lanes=priority").</summary>
+    public required string Query { get; set; }
+    /// <summary>Shared with the project (else private).</summary>
+    public bool Shared { get; set; }
+    /// <summary>When it was saved.</summary>
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+}

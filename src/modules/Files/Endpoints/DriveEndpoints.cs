@@ -39,6 +39,10 @@ public sealed record FolderRequest(string? Name, Guid? ParentId, bool Dated = fa
 /// <param name="CommentId">The comment it is attached to, if any.</param>
 public sealed record UsedIn(Guid TicketId, string Key, string Title, Guid? CommentId);
 
+/// <summary>A Drive file to attach to a ticket (FR-17.5).</summary>
+/// <param name="FileId">The file.</param>
+public sealed record LinkFileRequest(Guid FileId);
+
 /// <summary>
 /// FR-17 Project Drive and FR-4/FR-6 attachments. Bytes go browser ↔ Blob with 5-minute single-blob links; this API only checks
 /// permissions, signs and confirms. View = project view; upload = file.upload; rename/move/delete = the uploader or file.delete.any.
@@ -67,6 +71,7 @@ public static class DriveEndpoints
         var attachments = app.MapGroup("/api/projects/{projectId:guid}/tickets/{ticketId:guid}/attachments");
         attachments.MapGet("/", Attachments).RequireProjectPermission(Permissions.ProjectView);
         attachments.MapDelete("/{fileId:guid}", Unlink).RequireProjectPermission(Permissions.TicketEdit);
+        attachments.MapPost("/from-drive", LinkFromDrive).RequireProjectPermission(Permissions.TicketEdit);
 
         app.MapGet("/api/org/storage", Usage);
     }
@@ -579,13 +584,48 @@ public static class DriveEndpoints
         }
 
         db.Links.RemoveRange(mine);
-        if (mine.Count == links.Count && await db.Files.FirstOrDefaultAsync(f => f.Id == fileId, ct) is { } file)
+        // Only an upload made as an attachment (Assets folder) goes to the trash with its last link; a file attached from the Drive stays in its folder.
+        if (mine.Count == links.Count && await db.Files.FirstOrDefaultAsync(f => f.Id == fileId, ct) is { } file
+            && await db.Folders.AnyAsync(d => d.Id == file.FolderId && d.Kind == FolderKind.Assets, ct))
         {
             file.DeletedAt = DateTimeOffset.UtcNow;
         }
 
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// POST tickets/{ticketId}/attachments/from-drive {fileId} (FR-17.5): links a Drive file of the same project to the ticket. No copy: one blob,
+    /// and the ticket shows in the file's "Used in". Linking twice is a no-op.
+    /// </summary>
+    /// <param name="projectId">The project.</param>
+    /// <param name="ticketId">The ticket.</param>
+    /// <param name="req">The file.</param>
+    /// <param name="http">The request (checked access).</param>
+    /// <param name="db">The module database.</param>
+    /// <param name="tickets">Tickets module API.</param>
+    /// <param name="ct">Cancels the request.</param>
+    private static async Task<IResult> LinkFromDrive(Guid projectId, Guid ticketId, LinkFileRequest req, HttpContext http, FilesDbContext db, ITicketsApi tickets, CancellationToken ct)
+    {
+        if (await tickets.GetAsync(ticketId, ct) is not { } ticket || ticket.ProjectId != projectId)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        var f = await db.Files.FirstOrDefaultAsync(x => x.Id == req.FileId && x.ProjectId == projectId && x.ConfirmedAt != null && x.DeletedAt == null, ct);
+        if (f is null)
+        {
+            return PermissionFilters.NotFound();
+        }
+
+        if (!await db.Links.AnyAsync(l => l.FileId == f.Id && l.TicketId == ticketId && l.CommentId == null, ct))
+        {
+            db.Links.Add(new FileLink { FileId = f.Id, ProjectId = projectId, TicketId = ticketId });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Results.Ok(View(f, await UsedInAsync(db, tickets, http.ProjectAccess().Key, [f.Id], ct)));
     }
 
     /// <summary>GET /api/org/storage: the org's used bytes and plan quota (Admin bar, Drive footer).</summary>

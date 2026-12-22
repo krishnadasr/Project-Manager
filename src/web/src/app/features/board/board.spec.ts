@@ -6,6 +6,9 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Project } from '../projects/projects.api';
 import { TicketRow } from '../tickets/tickets.api';
 import { ProjectBoard, rankBetween } from './project-board';
+import { iso } from './ticket-calendar';
+import { matches, readFilter } from './ticket-filter';
+import { convertToParamMap } from '@angular/router';
 
 const project = (permissions: string[]) =>
   ({
@@ -24,16 +27,17 @@ const row = (id: string, statusId: string, rank: number): TicketRow => ({
 describe('Board', () => {
   const flush = () => new Promise((r) => setTimeout(r));
 
-  async function render(permissions: string[]) {
+  async function render(permissions: string[], lanes?: 'assignee') {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     TestBed.inject(AuthService).me.set({ userId: 'u9', name: 'Me', email: 'me@x.dev', orgId: 'o', orgName: 'Acme', orgRole: 'Member', permissions: [] });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(ProjectBoard);
     fixture.componentRef.setInput('id', 'p1');
+    if (lanes) fixture.componentRef.setInput('lanes', lanes);
     fixture.detectChanges();
     await flush();
     http.expectOne('/api/projects/p1').flush(project(permissions));
-    http.expectOne('/api/projects/p1/tickets').flush([row('a', 's1', 1), row('b', 's1', 2), row('c', 's2', 3)]);
+    http.expectOne('/api/projects/p1/tickets').flush([row('a', 's1', 1), row('b', 's1', 2), { ...row('c', 's2', 3), assigneeUserId: null }, row('d', 's2', 4)]);
     http.expectOne('/api/projects/p1/members').flush([{ id: 'm1', userId: 'u1', name: 'Asha K', email: 'a@x.dev', role: 'Developer', pending: false }]);
     http.expectOne('/api/projects/p1/sprints').flush([]);
     await flush();
@@ -45,12 +49,11 @@ describe('Board', () => {
 
   it('moves a card at once and saves status + rank', async () => {
     const { fixture, board, el, http } = await render(['project.view', 'ticket.transition.any']);
-    expect(el.textContent).toContain('In progress · 1');
-    expect(el.querySelector('.over')).toBeNull();
+    expect(el.textContent).toContain('In progress · 2');
 
     const move = board.move(row('a', 's1', 1), 's2', rankBetween(3, undefined));
     fixture.detectChanges();
-    expect(el.textContent).toContain('In progress · 2');
+    expect(el.textContent).toContain('In progress · 3');
     expect(el.querySelector('.over')?.textContent).toContain('WIP limit 1'); // over the limit shows
 
     const req = http.expectOne('/api/tickets/a');
@@ -63,13 +66,33 @@ describe('Board', () => {
   it('gives a Viewer no move controls, and a refused move snaps back', async () => {
     const { fixture, board, el, http } = await render(['project.view']);
     expect(el.querySelector('[aria-label^="Move "]')).toBeNull();
-    expect(el.querySelectorAll('.tcard.cdk-drag-disabled').length).toBe(3);
+    expect(el.querySelectorAll('.tcard.cdk-drag-disabled').length).toBe(4);
 
     const move = board.move(row('a', 's1', 1), 's2', 4);
     http.expectOne('/api/tickets/a').flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
     await move;
     fixture.detectChanges();
-    expect(el.textContent).toContain('In progress · 1');
+    expect(el.textContent).toContain('In progress · 2');
+  });
+
+  it('Week 11: swimlanes by assignee, collapsible, red header over the WIP limit (main)', async () => {
+    const { fixture, el } = await render(['project.view'], 'assignee');
+    const heads = [...el.querySelectorAll('.lane-head')].map((h) => h.textContent!.trim());
+    expect(heads[0]).toContain('Asha K');
+    expect(heads[1]).toContain('Unassigned'); // the no-assignee lane comes last
+    expect(el.querySelector('.over-limit')).not.toBeNull(); // In progress holds 2 > limit 1 across lanes
+    (el.querySelector('.lane-head') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('.lane-head')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Week 11: the URL filter defaults to the active sprint and reads "me" (edge)', () => {
+    const t = { ...row('a', 's1', 1), sprintId: 'old' } as TicketRow;
+    const ctx = { me: 'u1', activeSprint: 'now', openPr: new Set<string>() };
+    expect(matches(t, readFilter(convertToParamMap({})), ctx)).toBe(false); // not in the active sprint
+    expect(matches(t, readFilter(convertToParamMap({ sprint: 'all', assignee: 'me' })), ctx)).toBe(true);
+    expect(matches(t, readFilter(convertToParamMap({ sprint: 'all', pr: '1' })), ctx)).toBe(false);
+    expect(iso(new Date(2027, 0, 5))).toBe('2027-01-05');
   });
 
   it('ranks between neighbours', () => {

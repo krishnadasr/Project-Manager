@@ -147,6 +147,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
               }
             </select>
           </label>
+          <label class="label">Start date <input appField type="date" [value]="t.startDate ?? ''" [max]="t.dueDate ?? ''" [disabled]="!canEdit()" (change)="save({ startDate: $any($event.target).value || null })" /></label>
           <label class="label">Due date <input appField type="date" [value]="t.dueDate ?? ''" [disabled]="!canEdit()" (change)="save({ dueDate: $any($event.target).value || null })" /></label>
           <label class="label">Points <input appField type="number" min="0" step="0.5" [value]="t.points ?? ''" [disabled]="!canEdit()" (change)="save({ points: num($event) })" /></label>
           <label class="label">Hours <input appField type="number" min="0" step="0.25" [value]="t.hours ?? ''" [disabled]="!canEdit()" (change)="save({ hours: num($event) })" /></label>

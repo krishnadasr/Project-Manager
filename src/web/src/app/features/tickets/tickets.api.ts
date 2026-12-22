@@ -60,6 +60,10 @@ export interface TicketRow {
   hours: number | null;
   labels: string[];
   dueDate: string | null;
+  /** Optional start date (timeline). */
+  startDate?: string | null;
+  /** The ticket blocking this one (timeline arrows). */
+  blockedByTicketId?: string | null;
   parentId: string | null;
   /** Milestone or release. */
   milestoneId?: string | null;
@@ -89,6 +93,8 @@ export interface Ticket {
   points: number | null;
   hours: number | null;
   labels: string[];
+  /** Optional start date (timeline). */
+  startDate?: string | null;
   dueDate: string | null;
   steps: string | null;
   expected: string | null;

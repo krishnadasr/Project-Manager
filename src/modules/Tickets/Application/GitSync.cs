@@ -160,9 +160,10 @@ public sealed class GitSync(TicketsDbContext db, IProjectsApi projects, TimeProv
         }
 
         var statuses = await projects.GetStatusesAsync(t.ProjectId, ct);
-        var target = rules.PrMerged && merged ? statuses.FirstOrDefault(s => QaStates.IsReadyForQa(s.Name))
-            : rules.PrOpened && opened.Any(p => p.State == "open") ? statuses.FirstOrDefault(s => QaStates.IsInReview(s.Name))
-            : rules.BranchCreated && await db.GitLinks.AnyAsync(l => l.TicketId == ticketId && l.Kind == "branch", ct) ? QaStates.BackToWork(statuses)
+        var to = rules.Targets(statuses);
+        var target = rules.PrMerged && merged ? to.Merged
+            : rules.PrOpened && opened.Any(p => p.State == "open") ? to.Opened
+            : rules.BranchCreated && await db.GitLinks.AnyAsync(l => l.TicketId == ticketId && l.Kind == "branch", ct) ? to.Branch
             : null;
         var current = statuses.FirstOrDefault(s => s.Id == t.StatusId);
         if (target is null || current is null || current.Category == StatusCategory.Done || target.Position <= current.Position)

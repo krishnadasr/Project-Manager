@@ -18,6 +18,7 @@ public static class CommentsModule
         services.AddScoped<ModuleDbContext>(sp => sp.GetRequiredService<CommentsDbContext>());
         services.AddScoped<IPersonalData, Comments.Infrastructure.CommentsPersonalData>();
         services.AddOutboxHandler<ProjectDeleted, DeleteProjectComments>();
+        services.AddScoped<ISearchSource, Comments.Application.CommentSearch>();
         services.AddOutboxHandler<Tickets.Domain.TicketsMoved, MoveTicketComments>();
         return services;
     }

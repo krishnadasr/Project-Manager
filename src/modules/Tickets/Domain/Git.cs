@@ -64,6 +64,24 @@ public sealed class GitAutomation : IOrgScoped
     public bool PrMerged { get; set; }
     /// <summary>First branch → In progress.</summary>
     public bool BranchCreated { get; set; }
+    /// <summary>Target of "PR opened" (null = default: the status named In review).</summary>
+    public Guid? PrOpenedStatusId { get; set; }
+    /// <summary>Target of "PR merged" (null = default: the status named Ready for QA).</summary>
+    public Guid? PrMergedStatusId { get; set; }
+    /// <summary>Target of "first branch" (null = default: In progress, else the first plain in-progress status).</summary>
+    public Guid? BranchStatusId { get; set; }
+
+    /// <summary>
+    /// The status each rule moves to: the PM's pick while it still exists, else the default by name or category. Null = "Not set".
+    /// </summary>
+    /// <param name="statuses">The project's live statuses.</param>
+    public (Projects.Application.StatusInfo? Opened, Projects.Application.StatusInfo? Merged, Projects.Application.StatusInfo? Branch) Targets(IReadOnlyList<Projects.Application.StatusInfo> statuses)
+    {
+        Projects.Application.StatusInfo? Pick(Guid? id) => id is { } x ? statuses.FirstOrDefault(s => s.Id == x) : null;
+        return (Pick(PrOpenedStatusId) ?? statuses.FirstOrDefault(s => QaStates.IsInReview(s.Name)),
+            Pick(PrMergedStatusId) ?? statuses.FirstOrDefault(s => QaStates.IsReadyForQa(s.Name)),
+            Pick(BranchStatusId) ?? QaStates.BackToWork(statuses));
+    }
 }
 
 /// <summary>A branch seen in a linked repo.</summary>

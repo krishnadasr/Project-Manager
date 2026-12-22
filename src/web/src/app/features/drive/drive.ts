@@ -12,6 +12,7 @@ import { firstValueFrom } from 'rxjs';
 import { LAST_PROJECT_KEY } from '../board/project-board';
 import { Project, ProjectsApi } from '../projects/projects.api';
 import { Attachments } from './attachments';
+import { openPreview } from './file-preview';
 import { Drive as DriveData, DriveApi, DriveFile, DriveFolder, UsedIn, fileKind, fileSize } from './drive.api';
 
 /** Where the user is: every live file, the trash, the Assets folder, or one folder. */
@@ -259,7 +260,7 @@ interface Group {
               @if (f.image) {
                 <img class="preview" [src]="thumb(f)" [alt]="'Preview of ' + f.name" />
               } @else if (f.preview) {
-                <a appButton [href]="url(f)" target="_blank" rel="noopener"><app-icon name="expand" [size]="16" />Open preview</a>
+                <a appButton [href]="url(f)" target="_blank" rel="noopener" (click)="preview($event, f)"><app-icon name="expand" [size]="16" />Open preview</a>
               }
               <div class="mut small">{{ size(f.size) }} · added {{ f.createdAt | date: 'd MMM y' }} by {{ f.uploadedByName }}</div>
               @if (f.deletedAt) {
@@ -337,6 +338,15 @@ export class Drive {
   private readonly overlays = inject(Overlays);
   /** The signed-in user. */
   private readonly auth = inject(AuthService);
+
+  /**
+   * PDF inline in a dialog on wide screens; phones open a new tab.
+   * @param e The click.
+   * @param f The file.
+   */
+  protected preview(e: MouseEvent, f: DriveFile): void {
+    if (this.project() && openPreview(this.overlays, this.project()!.id, f)) e.preventDefault();
+  }
 
   /** The project (name, permissions, time zone). */
   protected readonly project = signal<Project | null>(null);
