@@ -1,5 +1,5 @@
 # Remaining development (all pending features, billing last)
-Updated 22 Dec 2026 (Week 12) · Owner decision: build every remaining feature first, and do billing last.
+Updated 24 Dec 2026 (Week 13) · Owner decision: build every remaining feature first, and do billing last.
 Source: the requirements doc FR list, compared with the Week 1 to 7 reports and DECISIONS. "Missing" means not built. "Partial" means some of it ships. **Claude Code starts each week by checking this list against the code, because I matched it from reports, not from the source.**
 
 ## Gap list by requirement
@@ -20,9 +20,9 @@ Source: the requirements doc FR list, compared with the Week 1 to 7 reports and 
 | People FR-1, FR-2 | 2FA TOTP, with Admin able to make it mandatory (1.2); deactivate and reassign work (1.4); teams (2.2); org settings, working days and holidays (2.1); profile skills, capacity, time zone (2.4); org chart (2.3) | 12 (done 22 Dec) |
 | Workload FR-6 | Workload view (6.2), assignment suggestion (6.3), over-capacity warning (6.4), sprint capacity check (5.2, 3.8) | 12 (done 22 Dec) |
 | Admin FR-12 | Admin console complete (teams, templates, integrations), audit log (12.2), CSV/JSON export + CSV import (12.3) | 12 (done 22 Dec) |
-| Insights FR-7, FR-8 | Cycle and lead time (7.1), activity feeds per project and user (7.5), Deep dive (8.1), customise widgets (8.5), cycle-time trend, upcoming milestones widget, workload heatmap | 13 |
-| Onboarding FR-13 | Google / Microsoft sign-in (13.1, 1.5), onboarding wizard (13.2), sample project with demo data (13.3), activation events (13.4) | 13 |
-| Theming FR-18 | 5 presets, custom theme builder (Business), org default glass levels | 13 |
+| Insights FR-7, FR-8 | Cycle and lead time (7.1), activity feeds per project and user (7.5), Deep dive (8.1), customise widgets (8.5), cycle-time trend, upcoming milestones widget, workload heatmap | 13 (done 24 Dec; the 4-week capacity widget is the heatmap; Team velocity widget from the canvas proposed for after launch) |
+| Onboarding FR-13 | Google / Microsoft sign-in (13.1, 1.5), onboarding wizard (13.2), sample project with demo data (13.3), activation events (13.4) | 13 (done 24 Dec; Google / Microsoft built but **switched off** until the brand and domain exist) |
+| Theming FR-18 | 5 presets, custom theme builder (Business), org default glass levels | 13 (done 24 Dec; the custom builder is open to all until billing ships) |
 | Timesheets FR-7.3 | Weekly timesheet reports (Phase 2 in the doc: after launch unless the owner moves it) | later |
 
 ## Order after the features
@@ -33,5 +33,6 @@ Source: the requirements doc FR list, compared with the Week 1 to 7 reports and 
 
 ## Owner decisions still open (needed before the week that uses them)
 - File size limit: 25 MB (built) or 100 MB (proposed in FR-17.9). Malware scanning: paid, or skip it until revenue. **Week 11**
-- Google / Microsoft sign-in in this phase, or after launch (FR-1.5 says Phase 2, FR-13.1 says at sign-up). **Week 13**
+- ~~Google / Microsoft sign-in in this phase, or after launch.~~ Decided 24 Dec: built, switched off until brand and domain exist.
+- Proposed for after launch, needs your OK: GitLab and Azure DevOps, weekly timesheet reports, AI insights, working-time cycle metrics, SCIM and enterprise SSO, Team velocity widget.
 - Brand name + domain, billing country, payment provider. **Before billing**
