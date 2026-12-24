@@ -13,8 +13,8 @@ import { MarketingApi } from './marketing.api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, Button, Field],
   template: `
-    <section class="box mk-form" aria-labelledby="contact-h">
-      <h2 id="contact-h" style="margin:0">Contact us</h2>
+    <section class="lg mk-form" aria-labelledby="contact-h">
+      <h2 id="contact-h">Contact us</h2>
       @if (sent()) {
         <div class="notice" role="status">Thanks, your message is on its way. We reply within 2 working days.</div>
       } @else {
@@ -77,11 +77,13 @@ export class ContactForm {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ContactForm],
   template: `
-    <section class="mk-hero">
-      <h1>Contact</h1>
-      <p class="mut">Questions about the beta, pricing or your data? Send us a message.</p>
-    </section>
-    <div style="max-width:560px"><app-contact-form /></div>
+    <div class="mk-split">
+      <section class="mk-hero">
+        <h1>Contact</h1>
+        <p class="mk-lead">Questions about the beta, pricing or your data? Send us a message.</p>
+      </section>
+      <app-contact-form />
+    </div>
   `,
 })
 export class ContactPage {}
@@ -92,7 +94,7 @@ export class ContactPage {}
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ContactForm, RouterLink],
   template: `
-    <div class="mk-split" style="align-items:start">
+    <div class="mk-split">
       <section class="mk-prose">
         <h1>About us</h1>
         <p>
@@ -115,15 +117,15 @@ export class AboutPage {}
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, Button, Field],
   template: `
-    <div class="mk-split" style="align-items:start">
-      <section class="mk-hero" style="padding-top:0">
+    <div class="mk-split">
+      <section class="mk-hero">
         <h1>Join the beta</h1>
-        <p class="mut">The private beta is by invitation. Leave your email and we will send an invite as places open. Free during the beta.</p>
-        <p class="small mut">
+        <p class="mk-lead">The private beta is by invitation. Leave your email and we will send an invite as places open. Free during the beta.</p>
+        <p class="small mut" style="margin:0">
           Already have an invite code? <a routerLink="/app/sign-up" (click)="consent.event('signup_start')">Create your workspace</a>
         </p>
       </section>
-      <section class="box mk-form" aria-label="Waitlist">
+      <section class="lg mk-form" aria-label="Waitlist">
         @switch (state()) {
           @case ('confirmed') {
             <div class="notice" role="status">You are on the list. We will email you when your invite is ready.</div>

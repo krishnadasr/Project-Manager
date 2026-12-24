@@ -7,11 +7,14 @@ import { Button } from '../../shared/ui/button';
   selector: 'app-not-found',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, Button],
+  styles: `
+    section { align-self: center; width: min(100%, 680px); margin: clamp(24px, 8vh, 90px) 0; padding: clamp(36px, 7vw, 72px) clamp(20px, 5vw, 56px); display: flex; flex-direction: column; gap: 18px; align-items: center; text-align: center; }
+  `,
   template: `
-    <section style="max-width:520px;margin:0 auto;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;padding-top:80px">
+    <section class="lg">
       <h1>Page not found</h1>
-      <div class="mut">The page may have moved, or the link may be wrong.</div>
-      <div class="mk-ctas">
+      <div class="mk-lead">The page may have moved, or the link may be wrong.</div>
+      <div class="mk-ctas" style="justify-content:center">
         <a appButton="primary" routerLink="/">Go to the home page</a>
         <a appButton routerLink="/app/sign-in">Sign in</a>
       </div>

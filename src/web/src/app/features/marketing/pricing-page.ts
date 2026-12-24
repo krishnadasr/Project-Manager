@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { Badge } from '../../shared/ui/avatar-badge';
-import { Button } from '../../shared/ui/button';
 import { Consent } from './consent';
+import { Cta } from './cta';
+import { PlanCards } from './plan-cards';
 import { PRICING } from './pricing';
 import { PRICING_FAQ } from './pricing-faq';
 
@@ -10,67 +9,60 @@ import { PRICING_FAQ } from './pricing-faq';
 @Component({
   selector: 'app-pricing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Button, Badge],
+  host: { class: 'mk-tight' },
+  imports: [Cta, PlanCards],
   styles: `
-    .price { font-size: 28px; font-weight: 700; color: var(--ink); }
-    ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-    .table { width: 100%; border-collapse: collapse; }
-    dt { font-weight: 600; }
-    dd { margin: 4px 0 14px; }
+    .wrap { padding: clamp(18px, 2.4vw, 32px); }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { padding: 14px 10px; text-align: left; border-top: 1px solid var(--line); }
+    thead th { border-top: 0; font: 700 17px var(--display); }
+    tbody th { font-weight: 500; color: var(--mut); }
+    td { font-weight: 600; }
+    .faq { display: grid; gap: 12px; }
+    details { padding: 0 clamp(18px, 2.4vw, 28px); border-radius: 22px; }
+    summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 60px; padding: 10px 0; font-weight: 600; font-size: 17px; cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font: 500 26px/1 var(--display); color: var(--mut); }
+    details[open] summary::after { content: '−'; }
+    details p { margin: 0 0 20px; max-width: 72ch; }
+    @media (max-width: 479px) { .wrap { padding: 12px 10px; } table { font-size: 13px; } th, td { padding: 12px 4px; } thead th { font-size: 14px; } }
   `,
   template: `
     <section class="mk-hero">
       <h1>Simple pricing for software teams</h1>
-      <p class="mut">Prices are per user per month, billed yearly. Every plan includes unlimited projects and tickets.</p>
+      <p class="mk-lead">Prices are per user per month, billed yearly. Every plan includes unlimited projects and tickets.</p>
     </section>
-    <div class="mk-grid">
-      @for (p of pricing.plans; track p.id) {
-        <section class="box mk-card" [attr.aria-labelledby]="'plan-' + p.id">
-          <div class="row-wrap" style="gap:8px;align-items:center">
-            <h2 [id]="'plan-' + p.id">{{ p.name }}</h2>
-            @if (p.price > 0 && !pricing.billingLive) {
-              <app-badge tone="ok">Free during beta</app-badge>
-            }
-          </div>
-          <div><span class="price num">\${{ p.price }}</span> <span class="mut">per user / month</span></div>
-          <ul class="mut">
-            @for (h of p.highlights; track h) {
-              <li>{{ h }}</li>
-            }
-          </ul>
-          @if (p.price === 0) {
-            <a appButton="primary" routerLink="/join-beta">Join the beta</a>
-          } @else {
-            <a appButton routerLink="/join-beta" [queryParams]="{ plan: p.id }">Notify me</a>
-          }
-        </section>
-      }
-    </div>
+    <section aria-labelledby="plans">
+      <h2 id="plans" class="sr-only">Plans</h2>
+      <app-plan-cards />
+    </section>
 
-    <section class="box mk-card" aria-labelledby="compare">
+    <section class="mk-section" aria-labelledby="compare">
       <h2 id="compare">Compare plans</h2>
-      <table class="table keep">
-        <thead>
-          <tr><th scope="col">Limit</th>@for (p of pricing.plans; track p.id) {<th scope="col">{{ p.name }}</th>}</tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Users</th>@for (p of pricing.plans; track p.id) {<td>{{ p.maxUsers ?? 'Unlimited' }}</td>}</tr>
-          <tr><th scope="row">Custom fields per project</th>@for (p of pricing.plans; track p.id) {<td>{{ p.maxCustomFields ?? 'Unlimited' }}</td>}</tr>
-          <tr><th scope="row">Storage</th>@for (p of pricing.plans; track p.id) {<td>{{ p.storageGb }} GB</td>}</tr>
-          <tr><th scope="row">Largest file</th>@for (p of pricing.plans; track p.id) {<td>{{ pricing.maxFileMb }} MB</td>}</tr>
-        </tbody>
-      </table>
+      <div class="lg wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">Limit</th>@for (p of pricing.plans; track p.id) {<th scope="col">{{ p.name }}</th>}</tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Users</th>@for (p of pricing.plans; track p.id) {<td>{{ p.maxUsers ?? 'Unlimited' }}</td>}</tr>
+            <tr><th scope="row">Custom fields per project</th>@for (p of pricing.plans; track p.id) {<td>{{ p.maxCustomFields ?? 'Unlimited' }}</td>}</tr>
+            <tr><th scope="row">Storage</th>@for (p of pricing.plans; track p.id) {<td>{{ p.storageGb }} GB</td>}</tr>
+            <tr><th scope="row">Largest file</th>@for (p of pricing.plans; track p.id) {<td>{{ pricing.maxFileMb }} MB</td>}</tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
-    <section class="box mk-card" aria-labelledby="faq">
+    <section class="mk-section" aria-labelledby="faq">
       <h2 id="faq">Questions</h2>
-      <dl>
-        @for (q of faq; track q.q) {
-          <dt>{{ q.q }}</dt>
-          <dd class="mut">{{ q.a }}</dd>
+      <div class="faq">
+        @for (q of faq; track q.q; let first = $first) {
+          <details class="lg" [open]="first"><summary>{{ q.q }}</summary><p class="mut">{{ q.a }}</p></details>
         }
-      </dl>
+      </div>
     </section>
+    <app-cta />
   `,
 })
 export class PricingPage {

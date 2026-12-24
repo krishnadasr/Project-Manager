@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ViewportScroller } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { BRAND } from '../../core/brand';
@@ -8,61 +9,62 @@ import { Button } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Consent, ConsentBanner } from './consent';
 
-/** Marketing layout (canvas "Design · Marketing"): header, page, footer, consent banner. */
+/** Public site layout: floating glass header, page, glass footer, consent banner (docs/landing-redesign/DECISIONS.md). */
 @Component({
   selector: 'app-site',
   host: { '(document:keydown.escape)': 'menu.set(false)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, Button, Icon, ConsentBanner],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Button, Icon, ConsentBanner],
   template: `
-    <div class="blob" aria-hidden="true" style="width:620px;height:620px;background:var(--blob1);left:-160px;top:-220px;opacity:calc(.75*var(--bop))"></div>
-    <div class="blob" aria-hidden="true" style="width:560px;height:560px;background:var(--blob2);right:-140px;top:380px;opacity:calc(.55*var(--bop))"></div>
-    <a class="skip sr-only" href="#main">Skip to content</a>
+    <div class="mk-bg" aria-hidden="true"></div>
+    <a class="skip sr-only" href="#main" (click)="$event.preventDefault(); main.focus()">Skip to content</a>
     <header class="mk-head">
-      <a routerLink="/" class="mk-logo"><span class="logo" aria-hidden="true"></span><b>{{ brand.name }}</b></a>
-      <nav aria-label="Site" class="mk-nav">
-        <a routerLink="/features">Features</a>
-        <a routerLink="/pricing">Pricing</a>
-      </nav>
-      <div class="mk-actions">
-        <button
-          appButton="icon"
-          type="button"
-          [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-          (click)="theme.toggle()"
-        >
-          <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
-        </button>
-        <a appButton class="mk-wide" routerLink="/app/sign-in">Sign in</a>
-        <a appButton="primary" class="mk-wide" routerLink="/join-beta">Join the beta</a>
-        <button
-          appButton="icon"
-          type="button"
-          class="mk-menu-btn"
-          aria-controls="mk-sheet"
-          [attr.aria-expanded]="menu()"
-          [attr.aria-label]="menu() ? 'Close menu' : 'Open menu'"
-          (click)="menu.set(!menu())"
-        >
-          <app-icon [name]="menu() ? 'close' : 'menu'" />
-        </button>
+      <div class="mk-bar lg">
+        <a routerLink="/" class="mk-logo"><span class="logo" aria-hidden="true"></span>{{ brand.name }}</a>
+        <nav aria-label="Site" class="mk-nav">
+          @for (l of links; track l.path) {
+            <a [routerLink]="l.path" routerLinkActive="on" ariaCurrentWhenActive="page">{{ l.name }}</a>
+          }
+        </nav>
+        <div class="mk-actions">
+          <button
+            appButton="icon"
+            type="button"
+            [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+            (click)="theme.toggle()"
+          >
+            <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+          </button>
+          <a appButton class="mk-wide" routerLink="/app/sign-in">Sign in</a>
+          <a appButton="primary" class="mk-wide" routerLink="/join-beta">Join the beta</a>
+          <button
+            appButton="icon"
+            type="button"
+            class="mk-menu-btn"
+            aria-controls="mk-sheet"
+            [attr.aria-expanded]="menu()"
+            [attr.aria-label]="menu() ? 'Close menu' : 'Open menu'"
+            (click)="menu.set(!menu())"
+          >
+            <app-icon [name]="menu() ? 'close' : 'menu'" />
+          </button>
+        </div>
       </div>
       @if (menu()) {
-        <nav id="mk-sheet" class="mk-sheet card" aria-label="Menu">
-          <a routerLink="/features">Features</a>
-          <a routerLink="/pricing">Pricing</a>
-          <a routerLink="/about">About</a>
-          <a routerLink="/contact">Contact</a>
+        <nav id="mk-sheet" class="mk-sheet" aria-label="Menu">
+          @for (l of links; track l.path) {
+            <a [routerLink]="l.path" routerLinkActive="on" ariaCurrentWhenActive="page">{{ l.name }}</a>
+          }
           <a appButton routerLink="/app/sign-in">Sign in</a>
           <a appButton="primary" routerLink="/join-beta">Join the beta</a>
         </nav>
       }
     </header>
-    <main id="main" class="mk-main"><router-outlet /></main>
-    <footer class="mk-foot">
+    <main id="main" #main tabindex="-1" class="mk-main"><router-outlet /></main>
+    <footer class="mk-foot lg">
       <div>
-        <b>{{ brand.name }}</b>
-        <div class="mut">Project management for software teams</div>
+        <a routerLink="/" class="mk-logo"><span class="logo" aria-hidden="true"></span>{{ brand.name }}</a>
+        <p class="mut">Project management for software teams</p>
       </div>
       <nav aria-label="Product" class="mk-col">
         <b>Product</b>
@@ -83,14 +85,21 @@ import { Consent, ConsentBanner } from './consent';
         <a routerLink="/legal/acceptable-use">Acceptable use</a>
         <a routerLink="/legal/subprocessors">Subprocessors</a>
         <a routerLink="/legal/dpa">DPA</a>
-        <button type="button" class="linkish" (click)="consent.open.set(true)">Cookie settings</button>
+        <button type="button" (click)="consent.open.set(true)">Cookie settings</button>
       </nav>
-      <div class="mut small mk-copy">© {{ year }} {{ brand.name }}</div>
+      <div class="mut mk-copy">© {{ year }} {{ brand.name }}</div>
     </footer>
     <app-consent-banner />
   `,
 })
 export class Site {
+  /** Header and menu links. */
+  protected readonly links = [
+    { path: '/features', name: 'Features' },
+    { path: '/pricing', name: 'Pricing' },
+    { path: '/about', name: 'About' },
+    { path: '/contact', name: 'Contact' },
+  ];
   /** Product name. */
   protected readonly brand = BRAND;
   /** Light/dark theme. */
@@ -105,6 +114,10 @@ export class Site {
 
   constructor() {
     this.consent.start();
+    // Links to a heading stop below the floating header.
+    const scroller = inject(ViewportScroller);
+    scroller.setOffset([0, 100]);
+    inject(DestroyRef).onDestroy(() => scroller.setOffset([0, 0]));
     inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => this.menu.set(false));
   }
 }
