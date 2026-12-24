@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,8 @@ public static class AccountsModule
     /// <summary>Registers Identity, the auth cookie, signing keys in the DB and the accounts DbContext.</summary>
     /// <param name="services">The DI container to add to.</param>
     /// <param name="connectionString">PostgreSQL connection string.</param>
-    public static IServiceCollection AddAccountsModule(this IServiceCollection services, string connectionString)
+    /// <param name="config">App configuration (external sign-in).</param>
+    public static IServiceCollection AddAccountsModule(this IServiceCollection services, string connectionString, IConfiguration config)
     {
         services.AddDbContext<AccountsDbContext>(o => o.UseNpgsql(connectionString,
             n => n.MigrationsHistoryTable("__ef_migrations", AccountsDbContext.SchemaName)));
@@ -24,7 +26,9 @@ public static class AccountsModule
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
             new ConfigureOptions<KeyManagementOptions>(o => o.XmlRepository = new DbKeyRepository(sp.GetRequiredService<IServiceScopeFactory>())));
 
-        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        var auth = services.AddAuthentication(IdentityConstants.ApplicationScheme);
+        auth.AddIdentityCookies();
+        ExternalLogins.Add(auth, config);
         services.AddAuthorization();
         services.AddSingleton<SecurityLog>();
         services.AddIdentityCore<AppUser>(o =>

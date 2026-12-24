@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Problem, problem } from '../../core/api/api';
@@ -6,24 +6,31 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Button, Field } from '../../shared/ui/button';
 import { TERMS_VERSION } from '../marketing/legal.config';
 import { AuthCard } from './auth-card';
+import { ExternalButtons } from './external-buttons';
+import { ExternalApi } from './external.api';
 
 @Component({
   selector: 'app-sign-up',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthCard, ReactiveFormsModule, RouterLink, Button, Field],
+  imports: [AuthCard, ReactiveFormsModule, RouterLink, Button, ExternalButtons, Field],
   template: `
     <app-auth-card style="--w: 440px">
       <h1>Create your workspace</h1>
       <div class="mut">Free for up to 10 users. No card needed.</div>
-      <button appButton type="button" disabled>Continue with Google (January)</button>
-      <div class="mut" style="text-align:center">or</div>
+      @if (person(); as p) {
+        <div class="notice row-wrap"><span class="grow">Signing up as <b>{{ p.email }}</b> with {{ p.provider }}.</span><a routerLink="/app/sign-up">Use a password instead</a></div>
+      } @else {
+        <app-external-buttons />
+      }
       <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label class="label">Full name <input appField formControlName="name" autocomplete="name" placeholder="Your name" required /></label>
+        @if (!person()) {
         <label class="label">Work email <input appField type="email" formControlName="email" autocomplete="email" placeholder="you@company.com" required /></label>
         <label class="label"
           >Password
           <input appField type="password" formControlName="password" autocomplete="new-password" placeholder="At least 12 characters" required />
         </label>
+        }
         <label class="label"
           >Organization name <input appField formControlName="orgName" autocomplete="organization" placeholder="Acme Dev" required />
           <span class="small">Becomes your workspace; you are its Owner.</span>
@@ -54,6 +61,11 @@ import { AuthCard } from './auth-card';
 export class SignUp {
   /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
+  /** Set when Google or Microsoft sent the person here to finish (?external=1). */
+  readonly external = input<string>();
+  private readonly externalApi = inject(ExternalApi);
+  /** Who the provider said it is; null = the normal form with a password. */
+  protected readonly person = signal<{ provider: string; email: string; name: string } | null>(null);
   /** Router, for navigation. */
   private readonly router = inject(Router);
   /** Sign-up fields: name, email, password, workspace, terms, beta code. */
@@ -72,14 +84,43 @@ export class SignUp {
   /** Error text to show; null when none. */
   protected readonly error = signal<Problem | null>(null);
 
+  /** Loads the waiting person whenever the page is opened that way, and forgets them when it is not. */
+  constructor() {
+    effect(() => {
+      if (!this.external()) {
+        this.person.set(null);
+        return;
+      }
+      this.externalApi.pending().then(
+        (p) => {
+          this.person.set(p);
+          if (!this.form.controls.name.value) this.form.controls.name.setValue(p.name);
+        },
+        (e: unknown) => this.error.set(problem(e)),
+      );
+    });
+  }
+
+  /** Creates the account of a Google or Microsoft person: signed in at once when the provider proved the address, else by the emailed link. */
+  private async finish(): Promise<void> {
+    const { name, orgName, acceptTerms, inviteCode } = this.form.getRawValue();
+    const r = await this.externalApi.signUp({ name, orgName, acceptTerms, inviteCode });
+    if (r.verify) {
+      await this.router.navigate(['/app/verify-email'], { queryParams: { email: r.email } });
+      return;
+    }
+    await this.auth.load();
+    await this.router.navigateByUrl('/app/welcome');
+  }
+
   /** Checks the form and creates the account and workspace. */
   protected async submit(): Promise<void> {
     const f = this.form.controls;
     const msg = f.name.invalid
       ? 'Enter your name.'
-      : f.email.invalid
+      : !this.person() && f.email.invalid
         ? 'Enter a valid email address.'
-        : f.password.invalid
+        : !this.person() && f.password.invalid
           ? 'Use at least 12 characters for your password.'
           : f.orgName.invalid
             ? 'Name your organization.'
@@ -93,6 +134,7 @@ export class SignUp {
     this.busy.set(true);
     this.error.set(null);
     try {
+      if (this.person()) return await this.finish();
       await this.auth.signUp(this.form.getRawValue());
       await this.router.navigate(['/app/verify-email'], { queryParams: { email: f.email.value } });
     } catch (e) {

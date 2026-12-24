@@ -1,15 +1,25 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Problem, problem } from '../../core/api/api';
 import { AuthService, safeReturnUrl } from '../../core/auth/auth.service';
 import { Button, Field } from '../../shared/ui/button';
+import { Toasts } from '../../shared/ui/toast';
 import { AuthCard } from './auth-card';
+import { ExternalButtons } from './external-buttons';
+import { ExternalApi } from './external.api';
+
+const EXTERNAL: Record<string, string> = {
+  failed: 'That sign-in was cancelled or took too long. Try again.',
+  deactivated: 'Your account was deactivated. Ask an admin of your organization.',
+  unverified: 'Verify your email first. Use the link we sent you.',
+  'no-email': 'That account shares no email address with us. Use another way to sign in.',
+};
 
 @Component({
   selector: 'app-sign-in',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthCard, ReactiveFormsModule, RouterLink, Button, Field],
+  imports: [AuthCard, ReactiveFormsModule, RouterLink, Button, ExternalButtons, Field],
   template: `
     <app-auth-card>
       @if (needsCode()) {
@@ -30,6 +40,11 @@ import { AuthCard } from './auth-card';
         <div class="mut small">Lost your phone and your codes? Ask an admin of your organization to reset two-factor.</div>
       } @else {
       <h1>Sign in</h1>
+      @if (external() === 'link') {
+        <div class="notice" role="status">You already have an account with this email address. Sign in with your password once to connect the two. No password yet, or forgot it? Use "Forgot password?", then start again.</div>
+      } @else {
+        <app-external-buttons [returnUrl]="returnUrl()" />
+      }
       <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <label class="label">Email <input appField type="email" formControlName="email" autocomplete="email" required /></label>
         <label class="label">Password <input appField type="password" formControlName="password" autocomplete="current-password" required /></label>
@@ -56,6 +71,10 @@ import { AuthCard } from './auth-card';
 export class SignIn {
   /** Page to return to after sign-in (query param). */
   readonly returnUrl = input<string>();
+  /** Why Google or Microsoft sent the person back here (ExternalAuthEndpoints.Done). */
+  readonly external = input<string>();
+  private readonly externalApi = inject(ExternalApi);
+  private readonly toasts = inject(Toasts);
   /** Signed-in user and auth calls. */
   private readonly auth = inject(AuthService);
   /** Router, for navigation. */
@@ -76,6 +95,26 @@ export class SignIn {
   /** True once the email has been sent. */
   protected readonly sent = signal(false);
 
+  /** Shows what happened at the provider. */
+  constructor() {
+    afterNextRender(() => {
+      const state = this.external();
+      if (state === 'code') this.needsCode.set(true);
+      else if (state && EXTERNAL[state]) this.error.set({ status: 0, title: EXTERNAL[state] });
+    });
+  }
+
+  /** Signed in: connects the waiting Google or Microsoft login when that is why the person is here, then opens the app. */
+  private async enter(): Promise<void> {
+    if (this.external() === 'link') {
+      await this.externalApi.link().then(
+        () => this.toasts.show('Connected. Next time you can use that button to sign in.'),
+        (e: unknown) => this.toasts.show(problem(e).title),
+      );
+    }
+    await this.router.navigateByUrl(safeReturnUrl(this.returnUrl()));
+  }
+
   /** Signs in, then returns to the page the user came from. */
   protected async submit(): Promise<void> {
     if (this.form.invalid) {
@@ -90,7 +129,7 @@ export class SignIn {
         this.needsCode.set(true);
         return;
       }
-      await this.router.navigateByUrl(safeReturnUrl(this.returnUrl()));
+      await this.enter();
     } catch (e) {
       this.error.set(problem(e));
     } finally {
@@ -108,7 +147,7 @@ export class SignIn {
     this.error.set(null);
     try {
       await this.auth.twoFactor(code, this.recovery(), remember && !this.recovery());
-      await this.router.navigateByUrl(safeReturnUrl(this.returnUrl()));
+      await this.enter();
     } catch (e) {
       const p = problem(e);
       this.error.set(p);

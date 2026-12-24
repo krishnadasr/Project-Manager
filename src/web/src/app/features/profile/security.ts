@@ -4,6 +4,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Toasts } from '../../shared/ui/toast';
+import { ExternalApi } from '../accounts/external.api';
 import { SecurityApi } from './security.api';
 import { RecoveryCodes, TwoFactorSetup } from './two-factor-setup';
 
@@ -70,6 +71,14 @@ import { RecoveryCodes, TwoFactorSetup } from './two-factor-setup';
         <div class="row-wrap"><button appButton type="button" (click)="show('password')">Change password</button></div>
       }
     </div>
+    @if (connected().length) {
+      <div class="part">
+        <b>Connected sign-ins</b>
+        @for (p of connected(); track p) {
+          <div class="row-wrap"><span class="grow">{{ p }}</span><button appButton type="button" [disabled]="busy()" (click)="disconnect(p)">Disconnect<span class="sr-only"> {{ p }}</span></button></div>
+        }
+      </div>
+    }
     <div class="part">
       <b>Devices</b>
       <div class="row-wrap"><button appButton type="button" [disabled]="busy()" (click)="endOthers()">Sign out other devices</button></div>
@@ -96,6 +105,10 @@ export class Security {
   protected readonly busy = signal(false);
   /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Google or Microsoft sign-in API. */
+  private readonly external = inject(ExternalApi);
+  /** Connected Google or Microsoft sign-ins. */
+  protected readonly connected = signal<string[]>([]);
 
   /** Reads the two-factor state. */
   constructor() {
@@ -170,8 +183,22 @@ export class Security {
     }
   }
 
-  /** Reads the two-factor state. */
+  /**
+   * Removes a connected sign-in.
+   * @param provider Its name.
+   */
+  protected disconnect(provider: string): Promise<void> {
+    return this.run(async () => {
+      await this.external.disconnect(provider);
+      this.connected.update((all) => all.filter((p) => p !== provider));
+      this.toasts.show(`${provider} is disconnected.`);
+    });
+  }
+
+  /** Reads the two-factor state, and the connected sign-ins when any provider is switched on. */
   private async load(): Promise<void> {
     this.state.set(await this.api.twoFactor().catch(() => null));
+    const providers = await this.external.providers().catch(() => []);
+    if (providers.length) this.connected.set(await this.external.connected().catch(() => []));
   }
 }

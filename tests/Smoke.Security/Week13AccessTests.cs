@@ -65,4 +65,19 @@ public sealed class Week13AccessTests(TestApp app) : IClassFixture<TestApp>
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/admin/activation")).StatusCode);
         }
     }
+
+    [Fact]
+    public async Task External_sign_in_does_not_exist_while_it_is_switched_off()
+    {
+        var client = await app.SignUpAsync("Flo Flag", "flo@s13f.dev", "Flag Co");
+        foreach (var url in new[] { "", "/google/start", "/microsoft/start", "/google/callback", "/microsoft/callback", "/done", "/pending" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/auth/external" + url)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/auth/external/signup", new { name = "x", orgName = "x", acceptTerms = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/auth/external/link", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/me/external-logins")).StatusCode);
+        Assert.Equal("{\"providers\":[]}", await client.GetStringAsync("/api/public/sign-in-options"));
+    }
 }
