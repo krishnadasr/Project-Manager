@@ -221,7 +221,7 @@
     <div class="board">
       @for (c of lane.columns; track c.status.id) {
         <section
-          [attr.id]="lane.name ? null : 'col-' + c.status.id"
+          [id]="'col-' + lane.key + '-' + c.status.id"
           class="box column"
           [class.over-limit]="!!c.status.wipLimit && c.total > c.status.wipLimit"
           [attr.aria-label]="(lane.name ? lane.name + ', ' : '') + c.status.name"

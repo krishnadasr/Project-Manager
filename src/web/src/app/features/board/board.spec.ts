@@ -25,15 +25,19 @@ const row = (id: string, statusId: string, rank: number): TicketRow => ({
 });
 
 describe('Board', () => {
+  afterEach(() => vi.restoreAllMocks());
   const flush = () => new Promise((r) => setTimeout(r));
 
-  async function render(permissions: string[], lanes?: 'assignee') {
+  async function render(permissions: string[], lanes?: 'assignee', phone = false) {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     TestBed.inject(AuthService).me.set({ userId: 'u9', name: 'Me', email: 'me@x.dev', orgId: 'o', orgName: 'Acme', orgRole: 'Member', permissions: [] });
     const http = TestBed.inject(HttpTestingController);
+    if (phone) vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
     const fixture = TestBed.createComponent(ProjectBoard);
     fixture.componentRef.setInput('id', 'p1');
-    if (lanes) fixture.componentRef.setInput('lanes', lanes);
+    // Like the router (withComponentInputBinding): an absent query param is set to undefined.
+    fixture.componentRef.setInput('view', undefined);
+    fixture.componentRef.setInput('lanes', lanes);
     fixture.detectChanges();
     await flush();
     http.expectOne('/api/projects/p1').flush(project(permissions));
@@ -84,6 +88,28 @@ describe('Board', () => {
     (el.querySelector('.lane-head') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(el.querySelector('.lane-head')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens as a board without swimlanes when the URL has no view or lanes', async () => {
+    const { el } = await render(['project.view']);
+    expect(el.querySelector('.views [aria-selected="true"]')?.textContent).toContain('Board');
+    expect(el.querySelector('.lane-head')).toBeNull();
+    expect((el.querySelector('[aria-label="Swimlanes"]') as HTMLSelectElement | null)?.value).toBe('none');
+  });
+
+  it.each([undefined, 'assignee'] as const)('phone: a column chip scrolls every lane to that column (lanes: %s)', async (lanes) => {
+    const { el } = await render(['project.view'], lanes, true);
+    const boards = [...el.querySelectorAll<HTMLElement>('.board')];
+    expect(boards.length).toBe(lanes ? 2 : 1);
+    const ids = [...el.querySelectorAll('.column')].map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const scrolls = boards.map((b) => {
+      Object.defineProperty(b.children[0], 'offsetLeft', { value: 16 });
+      Object.defineProperty(b.children[1], 'offsetLeft', { value: 386 });
+      return (b.scrollTo = vi.fn());
+    });
+    ([...el.querySelectorAll('.col-tabs button')].find((b) => b.textContent!.includes('In progress')) as HTMLButtonElement).click();
+    for (const s of scrolls) expect(s).toHaveBeenCalledWith(expect.objectContaining({ left: 370 }));
   });
 
   it('Week 11: the URL filter defaults to the active sprint and reads "me" (edge)', () => {
