@@ -27,18 +27,51 @@ export async function json<T = any>(res: Promise<import('@playwright/test').APIR
   return r.status() === 204 ? (undefined as T) : r.json();
 }
 
-/** Demo workspace: three projects, a running sprint, a blocker, a bug, time this week, a file in the Drive. */
-export async function seed(api: APIRequestContext): Promise<string> {
+/** Signs up a new demo organisation. Sends an email, and the API sends at most 10 an hour. */
+export async function signUp(api: APIRequestContext): Promise<void> {
   const email = `demo.${run}@demo.test`;
   await json(api.post('/api/auth/signup', { headers: h, data: { name: 'Alex Demo', email, password: `demo-pass-${run}`, orgName: 'Demo Software Co', acceptTerms: true } }));
   const v = await link(email);
   await json(api.post('/api/auth/verify-email', { headers: h, data: { userId: v.searchParams.get('userId'), token: v.searchParams.get('token') } }));
+}
+
+/** A new organisation with a demo workspace; returns its main project. */
+export async function seed(api: APIRequestContext): Promise<string> {
+  await signUp(api);
+  return (await workspace(api)).main;
+}
+
+/** A demo workspace: its project ids, and the main project's tickets by title and statuses by name. */
+export interface Workspace {
+  main: string;
+  others: string[];
+  tickets: Record<string, { id: string; key: string }>;
+  statuses: Record<string, string>;
+  sprint: string;
+}
+
+/** Puts the demo organisation's earlier projects and logged time away. */
+async function clear(api: APIRequestContext): Promise<void> {
+  const monday = day(-((new Date().getDay() + 6) % 7));
+  for (const e of await json<{ id: string }[]>(api.get(`/api/time/week?start=${monday}`))) await json(api.delete(`/api/time/${e.id}`, { headers: h }));
+  for (const p of await json<{ id: string; key: string }[]>(api.get('/api/projects'))) await json(api.post(`/api/projects/${p.id}/archive`, { headers: h, data: { confirmKey: p.key } }));
+}
+
+/** Demo workspace: three projects, a running sprint, a blocker, a bug, time this week, a file in the Drive. */
+export async function workspace(api: APIRequestContext): Promise<Workspace> {
+  await clear(api);
   const me = await json(api.get('/api/auth/me'));
+  // Archived projects keep their keys, so each new set takes the next free letter: CKA … CKZ, CKAA …
+  const used = new Set((await json<{ key: string }[]>(api.get('/api/projects?archived=true'))).map((p) => p.key));
+  const suffix = (n: number): string => (n >= 26 ? suffix(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + (n % 26));
+  let n = 0;
+  while (['CK', 'MB', 'PA'].some((k) => used.has(k + suffix(n)))) n++;
+  const letter = suffix(n);
 
   const project = async (name: string, key: string) =>
     (await json(api.post('/api/projects', { headers: h, data: { template: 'Scrum', name, key, sprintLengthWeeks: 2, estimates: 'PointsAndHours', visibility: 'Org', people: [] } }))).id as string;
-  const main = await project('Checkout revamp', `CK${run.slice(-1).toUpperCase().replace(/[^A-Z]/, 'X')}`);
-  const others = [await project('Mobile app', `MB${run.slice(-1).toUpperCase().replace(/[^A-Z]/, 'X')}`), await project('Public API', `PA${run.slice(-1).toUpperCase().replace(/[^A-Z]/, 'X')}`)];
+  const main = await project('Checkout revamp', `CK${letter}`);
+  const others = [await project('Mobile app', `MB${letter}`), await project('Public API', `PA${letter}`)];
 
   const statuses: Record<string, string> = Object.fromEntries(
     (await json(api.get(`/api/projects/${main}`))).statuses.map((s: { name: string; id: string }) => [s.name, s.id]),
@@ -80,7 +113,8 @@ export async function seed(api: APIRequestContext): Promise<string> {
   const put = await fetch(up.uploadUrl, { method: 'PUT', headers: { 'x-ms-blob-type': 'BlockBlob', 'Content-Type': 'image/png' }, body: png });
   if (put.ok) await json(api.post(`/api/projects/${main}/drive/files/${up.id ?? up.fileId}/confirm`, { headers: h, data: {} }));
   else console.warn(`Drive upload skipped (blob storage answered ${put.status})`);
-  return main;
+  const all = await json<{ id: string; key: string; title: string }[]>(api.get(`/api/projects/${main}/tickets`));
+  return { main, others, statuses, sprint: sprint.id, tickets: Object.fromEntries(all.map((t) => [t.title, t])) };
 }
 
 /** PNG screenshot → WebP, encoded by Chromium (no image tool needed). */

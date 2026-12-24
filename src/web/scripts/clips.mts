@@ -2,13 +2,14 @@
 //   public/clips/<name>-<size>-<theme>.webm (VP9) and its first frame, .webp, as the still image.
 // Uses the ffmpeg that comes with Playwright (npx playwright install ffmpeg); no other tool needed.
 // Needs the same servers as shots.mts.
-// Run: BASE=http://localhost:4300 MAIL_DIR=<drop folder> node --import ./scripts/ts-resolve.mjs scripts/clips.mts
+// Run: BASE=http://localhost:4300 MAIL_DIR=<drop folder> STATE=<file> node --import ./scripts/ts-resolve.mjs scripts/clips.mts [name…]
+// STATE keeps the demo sign-in between runs; without it every run signs up a new organisation (at most 10 emails an hour).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { BASE, h, json, seed, webp } from './demo.mts';
+import { chromium, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
+import { BASE, h, json, signUp, webp, workspace, type Workspace } from './demo.mts';
 
 const FPS = 30;
 const OUT = 'public/clips';
@@ -36,9 +37,20 @@ function addPointer(): void {
   });
 }
 
+/** Where an element is, once it has stopped moving (smooth scrolling, dialogs sliding in). */
+async function settled(page: Page, el: Locator) {
+  await el.waitFor();
+  for (let last = await el.boundingBox(); ; ) {
+    await page.waitForTimeout(90);
+    const now = await el.boundingBox();
+    if (now && last && now.x === last.x && now.y === last.y) return now;
+    last = now;
+  }
+}
+
 /** Moves the pointer smoothly to an element, then clicks it. */
 async function tap(page: Page, el: Locator): Promise<void> {
-  const b = (await el.boundingBox())!;
+  const b = await settled(page, el);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: page.viewportSize()!.width < 768 ? 12 : 24 });
   await page.waitForTimeout(180);
   await page.mouse.down();
@@ -49,7 +61,8 @@ async function tap(page: Page, el: Locator): Promise<void> {
 /** Scrolls smoothly until the element is at the given place. */
 async function glide(page: Page, el: Locator, block: ScrollLogicalPosition): Promise<void> {
   await el.evaluate((e, b) => e.scrollIntoView({ behavior: 'smooth', block: b }), block);
-  await page.waitForTimeout(650);
+  await settled(page, el);
+  await page.waitForTimeout(250);
 }
 
 /** Records what `play` does, at a steady frame rate. */
@@ -82,66 +95,247 @@ async function record(page: Page, name: string, play: () => Promise<void>): Prom
   console.log(`clip ${name}: ${(end - start).toFixed(1)} s, ${frames.length} frames, ${Math.round(statSync(file).size / 1024)} KB`);
 }
 
-/** Test cases for the QA clip; returns a function that starts a fresh run. */
-async function seedQa(api: APIRequestContext, project: string): Promise<() => Promise<string>> {
-  const qa = `/api/projects/${project}/qa`;
-  const tickets = await json<{ id: string; title: string }[]>(api.get(`/api/projects/${project}/tickets`));
-  const cases = [
-    ['Apply a promo code', 'Promo code field', 'Add an item to the cart|Enter the code SAVE10', '10% is taken off the total'],
-    ['Cart total with 3 items', 'Order summary redesign', 'Add 3 items at $9.99|Open the order summary', 'Total shows $29.97'],
-    ['Pay with a saved card', 'Card form validation', 'Open the cart|Pay with the saved card', 'The order is confirmed'],
-  ];
-  for (const [title, story, steps, expected] of cases) {
-    const storyIds = tickets.filter((t) => t.title === story).map((t) => t.id);
-    await json(api.post(`${qa}/cases`, { headers: h, data: { title, steps: steps.split('|'), expected, priority: 'High', tags: [], storyIds } }));
-  }
-  return async () => (await json(api.post(`${qa}/runs`, { headers: h, data: { name: 'Release 1.4 smoke test', environment: 'Staging', suiteIds: [], tags: [] } }))).id;
+interface ClipScript {
+  /** Adds what this clip needs to a fresh demo workspace; returns the page to open. */
+  prepare(api: APIRequestContext, w: Workspace, browser: Browser): Promise<string>;
+  /** What happens in the clip. */
+  play(page: Page, phone: boolean): Promise<void>;
 }
 
-/** QA: pass one case, fail the next with a note, turn it into a bug that has the steps filled in. */
-async function playQa(page: Page, phone: boolean): Promise<void> {
-  const item = (title: string) => page.getByRole('region', { name: title });
-  const [ok, bad] = [item('Apply a promo code'), item('Cart total with 3 items')];
-  if (phone) await glide(page, ok, 'start');
-  await tap(page, ok.getByRole('button', { name: 'Pass', exact: true }));
-  await bad.getByLabel('Note').waitFor();
-  await page.waitForTimeout(500);
-  if (phone) await glide(page, bad, 'center');
-  await tap(page, bad.getByLabel('Note'));
-  await page.keyboard.type('Total shows $29.96', { delay: 45 });
-  await page.waitForTimeout(250);
-  await tap(page, bad.getByRole('button', { name: 'Fail', exact: true }));
-  const bug = bad.getByRole('button', { name: 'Create bug' });
-  await bug.waitFor();
-  await page.waitForTimeout(500);
-  await glide(page, bug, 'center');
-  await tap(page, bug);
-  const steps = page.getByRole('dialog').getByLabel(/steps/i).first();
-  await steps.waitFor();
-  await page.waitForTimeout(1100);
-  await glide(page, steps, 'start');
-  await page.waitForTimeout(1700);
+/** Opens a page from the main menu (phones: the More page). */
+async function menu(page: Page, name: string, phone: boolean): Promise<void> {
+  if (phone) {
+    await tap(page, page.getByRole('link', { name: 'More pages' }));
+    await page.getByRole('heading', { name: 'More' }).waitFor();
+  }
+  const link = page.getByRole('link', { name, exact: true }).filter({ visible: true }).first();
+  if (phone) await glide(page, link, 'center');
+  await tap(page, link);
 }
+
+/** A made-up product screen, so the Drive has something to preview. */
+async function picture(browser: Browser, title: string, rows: string[], button: string, tone: string): Promise<Buffer> {
+  const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+  await page.setContent(`<body style="margin:0;height:600px;display:grid;place-items:center;background:linear-gradient(135deg,#dfe7f5,#f6ead6);font:22px 'Segoe UI',system-ui,sans-serif;color:#0f1b33">
+    <div style="width:520px;padding:36px;border-radius:24px;background:#fff;box-shadow:0 20px 60px rgba(15,27,51,.18)"><b style="font-size:34px">${title}</b>
+    ${rows.map((x) => `<div style="display:flex;justify-content:space-between;margin-top:22px;padding-bottom:14px;border-bottom:1px solid #e3e6ee"><span>${x.split('|')[0]}</span><b>${x.split('|')[1]}</b></div>`).join('')}
+    <div style="margin-top:30px;padding:16px;border-radius:14px;background:${tone};color:#fff;text-align:center;font-weight:600">${button}</div></div></body>`);
+  const png = await page.screenshot();
+  await page.close();
+  return png;
+}
+
+const CLIPS: Record<string, ClipScript> = {
+  /** Dashboard: open one project and see what pulls its health score down. */
+  dashboard: {
+    async prepare(api, w) {
+      await json(api.post('/api/org/setup/close', { headers: h, data: {} }));
+      const move = (title: string, status: string) => json(api.patch(`/api/tickets/${w.tickets[title].id}`, { headers: h, data: { statusId: w.statuses[status] } }));
+      for (const t of ['Order summary redesign', 'Address autocomplete']) await move(t, 'Done');
+      await move('Card form validation', 'Reopened');
+      for (const t of ['Receipt email template', 'Checkout analytics events', 'Total rounds wrong with 3 items']) await json(api.patch(`/api/tickets/${w.tickets[t].id}`, { headers: h, data: { sprintId: w.sprint } }));
+      // Background jobs count the reopened ticket and the added scope, then store the score for the portfolio: wait for both.
+      const ready = async () => {
+        const health = await json<{ score: number; lines: unknown[] }>(api.get(`/api/projects/${w.main}/health`));
+        const { projectRows } = await json<{ projectRows: { id: string; health: number }[] }>(api.get('/api/dashboard'));
+        return health.lines.length === 3 && projectRows.find((p) => p.id === w.main)?.health === health.score;
+      };
+      for (let i = 0; !(await ready()); i++) {
+        if (i === 60) throw new Error('the dashboard still shows an old health score');
+        await new Promise((ok) => setTimeout(ok, 500));
+      }
+      return '/app/dashboard';
+    },
+    async play(page, phone) {
+      const projects = page.getByRole('heading', { name: 'Projects', exact: true });
+      if (phone) await glide(page, projects, 'center');
+      await page.waitForTimeout(900);
+      if (phone) await glide(page, page.getByRole('tablist', { name: 'Scope' }), 'center');
+      await tap(page, page.getByRole('tab', { name: 'Project', exact: true }));
+      const health = page.getByRole('heading', { name: 'Project health' });
+      await health.waitFor();
+      await page.waitForTimeout(700);
+      await glide(page, health, phone ? 'center' : 'nearest');
+      await page.waitForTimeout(1500);
+      await tap(page, page.locator('app-health-card').getByRole('link').first());
+      await page.waitForLoadState('networkidle');
+      await page.waitForTimeout(2200);
+    },
+  },
+
+  /** Sprints: move two tickets from the backlog into the next sprint, then start it. */
+  sprints: {
+    async prepare(api, w) {
+      const project = w.others[0];
+      const me = await json(api.get('/api/auth/me'));
+      const add = async (title: string, points: number, done = false) => {
+        const t = await json(api.post(`/api/projects/${project}/tickets`, { headers: h, data: { type: 'Story', title, points, assigneeUserId: me.userId, priority: 'Medium' } }));
+        return { id: t.id as string, done };
+      };
+      const statuses = (await json(api.get(`/api/projects/${project}`))).statuses as { id: string; name: string }[];
+      const sprints = `/api/projects/${project}/sprints`;
+      const at = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+      const into = (id: string, sprintId: string) => json(api.patch(`/api/tickets/${id}`, { headers: h, data: { sprintId } }));
+      // The last sprint, finished: its points give the capacity of the next one.
+      const last = await json(api.post(sprints, { headers: h, data: { name: 'Sprint 1', goal: '', startDate: at(-14), endDate: at(-1) } }));
+      const finished = [await add('Sign in with a passkey', 8), await add('Dark theme', 5)];
+      for (const t of finished) await into(t.id, last.id);
+      await json(api.post(`${sprints}/${last.id}/start`, { headers: h, data: {} }));
+      for (const t of finished) await json(api.patch(`/api/tickets/${t.id}`, { headers: h, data: { statusId: statuses.find((s) => s.name === 'Done')!.id } }));
+      await json(api.post(`${sprints}/${last.id}/complete`, { headers: h, data: { carryOver: 'Backlog' } }));
+      const next = await json(api.post(sprints, { headers: h, data: { name: 'Sprint 2', goal: 'Shop without a connection', startDate: at(0), endDate: at(13) } }));
+      await into((await add('Save the cart on the device', 5)).id, next.id);
+      return `/app/projects/${project}/backlog`;
+    },
+    async play(page, phone) {
+      const sprint = page.getByRole('region', { name: 'Sprint 2' });
+      const row = (title: string) => page.getByRole('region', { name: 'Backlog', exact: true }).locator('.row').filter({ hasText: title });
+      for (const title of ['Offline cart', 'Push notifications']) {
+        const more = row(title).getByRole('button', { name: /^Move/ });
+        if (phone) await glide(page, more, 'center');
+        await tap(page, more);
+        await tap(page, page.getByRole('menuitem', { name: 'Sprint 2' }));
+        await sprint.getByText(title).waitFor();
+        await page.waitForTimeout(700);
+      }
+      const start = sprint.getByRole('button', { name: 'Start sprint' });
+      if (phone) await glide(page, start, 'center');
+      await tap(page, start);
+      await page.locator('app-burndown').waitFor();
+      await page.waitForTimeout(500);
+      if (phone) await glide(page, page.locator('app-burndown'), 'center');
+      await page.waitForTimeout(2200);
+    },
+  },
+
+  /** QA: pass one case, fail the next with a note, turn it into a bug that has the steps filled in. */
+  qa: {
+    async prepare(api, w) {
+      const qa = `/api/projects/${w.main}/qa`;
+      const cases = [
+        ['Apply a promo code', 'Promo code field', 'Add an item to the cart|Enter the code SAVE10', '10% is taken off the total'],
+        ['Cart total with 3 items', 'Order summary redesign', 'Add 3 items at $9.99|Open the order summary', 'Total shows $29.97'],
+        ['Pay with a saved card', 'Card form validation', 'Open the cart|Pay with the saved card', 'The order is confirmed'],
+      ];
+      for (const [title, story, steps, expected] of cases) {
+        await json(api.post(`${qa}/cases`, { headers: h, data: { title, steps: steps.split('|'), expected, priority: 'High', tags: [], storyIds: [w.tickets[story].id] } }));
+      }
+      const run = await json(api.post(`${qa}/runs`, { headers: h, data: { name: 'Release 1.4 smoke test', environment: 'Staging', suiteIds: [], tags: [] } }));
+      return `/app/projects/${w.main}/qa/runs/${run.id}`;
+    },
+    async play(page: Page, phone: boolean): Promise<void> {
+      const item = (title: string) => page.getByRole('region', { name: title });
+      const [ok, bad] = [item('Apply a promo code'), item('Cart total with 3 items')];
+      if (phone) await glide(page, ok, 'start');
+      await tap(page, ok.getByRole('button', { name: 'Pass', exact: true }));
+      await bad.getByLabel('Note').waitFor();
+      await page.waitForTimeout(500);
+      if (phone) await glide(page, bad, 'center');
+      await tap(page, bad.getByLabel('Note'));
+      await page.keyboard.type('Total shows $29.96', { delay: 45 });
+      await page.waitForTimeout(250);
+      await tap(page, bad.getByRole('button', { name: 'Fail', exact: true }));
+      const bug = bad.getByRole('button', { name: 'Create bug' });
+      await bug.waitFor();
+      await page.waitForTimeout(500);
+      await glide(page, bug, 'center');
+      await tap(page, bug);
+      const steps = page.getByRole('dialog').getByLabel(/steps/i).first();
+      await steps.waitFor();
+      await page.waitForTimeout(1100);
+      await glide(page, steps, 'start');
+      await page.waitForTimeout(1700);
+    },
+  },
+
+  /** Drive: open a folder, look at a file, see which tickets use it. */
+  drive: {
+    async prepare(api, w, browser) {
+      const drive = `/api/projects/${w.main}/drive`;
+      const { folders, files } = await json<{ folders: { id: string; name: string }[]; files: { id: string }[] }>(api.get(drive));
+      for (const f of files) await json(api.delete(`${drive}/files/${f.id}`, { headers: h }));
+      const upload = async (name: string, body: Buffer, type: string, folderId: string | null) => {
+        const up = await json(api.post(`${drive}/uploads`, { headers: h, data: { name, size: body.length, folderId } }));
+        const put = await fetch(up.uploadUrl, { method: 'PUT', headers: { 'x-ms-blob-type': 'BlockBlob', 'Content-Type': type }, body: new Uint8Array(body) });
+        if (!put.ok) throw new Error(`blob storage answered ${put.status}`);
+        await json(api.post(`${drive}/files/${up.fileId}/confirm`, { headers: h, data: {} }));
+        return up.fileId as string;
+      };
+      const specs = folders.find((f) => f.name === 'Specs')!.id;
+      await upload('release-notes.txt', Buffer.from('Checkout revamp\n\n- Guest checkout\n- Promo codes\n'), 'text/plain', null);
+      await upload('payment-failed.png', await picture(browser, 'Payment failed', ['Card|•••• 4242', 'Reason|Card expired'], 'Try another card', '#b42318'), 'image/png', specs);
+      await upload('order-confirmed.png', await picture(browser, 'Thank you!', ['Order|#1042', 'Arrives|Friday'], 'Track the order', '#15803d'), 'image/png', specs);
+      const summary = await upload('order-summary.png', await picture(browser, 'Order summary', ['3 items|$29.97', 'Shipping|$4.00', 'Total|$33.97'], 'Pay now', '#1b2f5c'), 'image/png', specs);
+      for (const t of ['Order summary redesign', 'Guest checkout']) await json(api.post(`/api/projects/${w.main}/tickets/${w.tickets[t].id}/attachments/from-drive`, { headers: h, data: { fileId: summary } }));
+      return `/app/projects/${w.main}/drive`;
+    },
+    async play(page, phone) {
+      await tap(page, page.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: 'Specs' }));
+      await page.waitForTimeout(600);
+      const grid = page.getByRole('tab', { name: 'Grid' });
+      if (phone) await glide(page, grid, 'center');
+      await tap(page, grid);
+      await page.waitForTimeout(700);
+      const file = page.getByRole('button', { name: /order-summary\.png/ });
+      if (phone) await glide(page, file, 'center');
+      await tap(page, file);
+      const details = page.getByRole('complementary', { name: 'File details' });
+      await details.waitFor();
+      await page.waitForTimeout(600);
+      if (phone) await glide(page, details, 'start');
+      await page.waitForTimeout(700);
+      const used = details.getByRole('link', { name: /Order summary redesign/ });
+      const b = await settled(page, used);
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: phone ? 12 : 24 });
+      await page.waitForTimeout(1900);
+    },
+  },
+
+  /** Time: log time on a ticket, then see it on the week's timesheet. */
+  time: {
+    prepare: async (_api, w) => `/app/tickets/${w.tickets['Retry failed payments'].key}`,
+    async play(page, phone) {
+      const duration = page.getByLabel('Duration');
+      await glide(page, duration, 'center');
+      await tap(page, duration);
+      await page.keyboard.type('1h 30m', { delay: 70 });
+      const note = page.getByLabel('Note', { exact: true });
+      await tap(page, note);
+      await page.keyboard.type('Retry after a card timeout', { delay: 40 });
+      await tap(page, page.getByRole('button', { name: 'Log time' }));
+      await page.getByText('Retry after a card timeout').waitFor();
+      await page.waitForTimeout(1100);
+      await menu(page, 'Timesheet', phone);
+      await page.getByRole('heading', { name: 'Timesheet' }).waitFor();
+      await page.waitForTimeout(2400);
+    },
+  },
+};
 
 mkdirSync(OUT, { recursive: true });
+const STATE = process.env['STATE'];
+const wanted = process.argv.slice(2);
 const browser = await chromium.launch();
-const setup = await browser.newContext({ baseURL: BASE });
-const main = await seed(setup.request);
-const newRun = await seedQa(setup.request, main);
-const storageState = await setup.storageState();
+const setup = await browser.newContext({ baseURL: BASE, storageState: STATE && existsSync(STATE) ? STATE : undefined });
+if (!(STATE && existsSync(STATE))) await signUp(setup.request);
+const storageState = await setup.storageState({ path: STATE });
 for (const [size, options] of Object.entries(SIZES)) {
   // Without the flag a screencast ignores deviceScaleFactor, and the phone clip comes out blurry.
   const sized = await chromium.launch({ args: [`--force-device-scale-factor=${options.deviceScaleFactor}`] });
-  for (const theme of ['light', 'dark'] as const) {
-    const ctx = await sized.newContext({ baseURL: BASE, storageState, ...options });
-    await ctx.addInitScript((t) => localStorage.setItem('pm.theme', t), theme);
-    await ctx.addInitScript(addPointer);
-    const page = await ctx.newPage();
-    await page.goto(`/app/projects/${main}/qa/runs/${await newRun()}`);
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(700); // card rise animation
-    await record(page, `qa-${size}-${theme}`, () => playQa(page, size === 'phone'));
-    await ctx.close();
+  for (const [name, clip] of Object.entries(CLIPS)) {
+    if (wanted.length && !wanted.includes(name)) continue;
+    for (const theme of ['light', 'dark'] as const) {
+      const url = await clip.prepare(setup.request, await workspace(setup.request), browser);
+      const ctx = await sized.newContext({ baseURL: BASE, storageState, ...options });
+      await ctx.addInitScript((t) => localStorage.setItem('pm.theme', t), theme);
+      await ctx.addInitScript(addPointer);
+      const page = await ctx.newPage();
+      await page.goto(url);
+      await page.waitForLoadState('networkidle');
+      await page.waitForTimeout(700); // card rise animation
+      await record(page, `${name}-${size}-${theme}`, () => clip.play(page, size === 'phone'));
+      await ctx.close();
+    }
   }
   await sized.close();
 }
