@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Orgs.Application;
 using Platform;
+using Projects.Application;
 using Projects.Domain;
 using Tickets.Application;
 using Tickets.Domain;
@@ -24,6 +26,10 @@ public static class TicketsModule
         services.AddScoped<WorkQueries>();
         services.AddScoped<DashboardQueries>();
         services.AddScoped<WorkloadQueries>();
+        services.AddScoped<InsightQueries>();
+        services.AddScoped<FlowRecorder>();
+        services.AddScoped<SampleSeeder>();
+        services.AddSingleton<IHourlyJob, FlowJob>();
         services.AddOptions<SuggestionWeights>().BindConfiguration("Suggestions");
         services.AddScoped<IProjectExportPart, TicketsExport>();
         services.AddOutboxHandler<TicketCreated, ActivityWriter>();
@@ -52,14 +58,21 @@ public static class TicketsModule
 }
 
 /// <summary>Builds the activity log from ticket events; the message id makes replays harmless.</summary>
-internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<TicketCreated>, IOutboxHandler<TicketChanged>
+internal sealed class ActivityWriter(TicketsDbContext db, FlowRecorder flow, IProjectsApi projects, IOrgsApi orgs) : IOutboxHandler<TicketCreated>, IOutboxHandler<TicketChanged>
 {
     /// <summary>Logs a "Created" activity entry.</summary>
     /// <param name="message">The event payload.</param>
     /// <param name="messageId">Outbox message id (used to skip replays).</param>
     /// <param name="ct">Cancels the request.</param>
-    public Task HandleAsync(TicketCreated message, Guid messageId, CancellationToken ct) =>
-        WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Created", At = message.At }, ct);
+    public async Task HandleAsync(TicketCreated message, Guid messageId, CancellationToken ct)
+    {
+        await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Created", At = message.At }, ct);
+        await flow.RecordAsync(message.TicketId, ct);
+        if (await projects.GetKeyAsync(message.ProjectId, ct) is not null && !(await projects.GetSprintRulesAsync(message.ProjectId, ct)).IsSample)
+        {
+            await orgs.RecordActivationAsync(Activation.FirstTicketCreated, ct);
+        }
+    }
 
     /// <summary>Logs a "Changed" activity entry with the field changes.</summary>
     /// <param name="message">The event payload.</param>
@@ -74,6 +87,10 @@ internal sealed class ActivityWriter(TicketsDbContext db) : IOutboxHandler<Ticke
         }
 
         await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Changed", Changes = message.Changes, At = message.At }, ct);
+        if (message.Changes.Any(c => c.Field == "Status"))
+        {
+            await flow.RecordAsync(message.TicketId, ct);
+        }
     }
 
     /// <summary>Adds the entry unless it was already written (replayed message).</summary>
@@ -122,9 +139,12 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.TimeEntries.Where(e => e.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Timers.Where(x => x.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.FlowDays.Where(d => d.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Imports.Where(i => i.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.SavedViews.Where(v => v.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.DeleteTicketsAsync(ids, ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.GitAutomations.Where(a => a.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.GitRepoLinks.Where(l => l.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
     }
 }

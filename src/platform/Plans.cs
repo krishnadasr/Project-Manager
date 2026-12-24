@@ -18,6 +18,13 @@ public static class Plans
     /// <param name="plan">The org's plan name.</param>
     public static int? MaxCustomFields(string plan) => plan == Free ? 3 : null;
 
+    // shortcut: open to everyone while nothing can be bought; set to true when billing ships (docs/week-13/DECISIONS.md).
+    private static readonly bool BillingLive = false;
+
+    /// <summary>True when the plan includes a theme with the org's own colours, font and corners (FR-18.3, Business).</summary>
+    /// <param name="plan">Plan name.</param>
+    public static bool HasCustomTheme(string plan) => !BillingLive || plan == "Business";
+
     /// <summary>Largest single file (week-4 plan: 25 MB).</summary>
     public const long MaxFileBytes = 25L * 1024 * 1024;
 }

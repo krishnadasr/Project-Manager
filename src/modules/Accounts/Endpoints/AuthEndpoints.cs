@@ -78,6 +78,61 @@ public static class AuthEndpoints
         return codes.Length == 0 || codes.Contains(code?.Trim(), StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>What is wrong with the parts every kind of sign-up shares, by field.</summary>
+    internal static Dictionary<string, string[]> SignUpErrors(string? name, string? orgName, string? inviteCode, bool acceptTerms, IConfiguration config)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 100)
+        {
+            errors["name"] = ["Enter your name."];
+        }
+
+        if (string.IsNullOrWhiteSpace(orgName) || orgName.Length > 100)
+        {
+            errors["orgName"] = ["Name your organization."];
+        }
+
+        if (!BetaCodeOk(config, inviteCode))
+        {
+            errors["inviteCode"] = ["Enter the beta invite code you were sent."];
+        }
+
+        if (!acceptTerms)
+        {
+            errors["acceptTerms"] = ["Please accept the Terms and Privacy Policy."];
+        }
+
+        return errors;
+    }
+
+    /// <summary>A new account that accepted the current terms; not stored yet.</summary>
+    internal static AppUser NewUser(string address, string name) => new()
+    {
+        Id = Guid.CreateVersion7(), UserName = address, Email = address, DisplayName = name.Trim(),
+        TermsVersion = Legal.TermsVersion, TermsAcceptedAt = DateTimeOffset.UtcNow,
+    };
+
+    /// <summary>Creates the org of a just-stored account, or removes the account again.</summary>
+    /// <param name="first">Something else the account can't be without.</param>
+    internal static async Task CreateOrgAsync(AppUser user, string orgName, UserManager<AppUser> users, IOrgsApi orgs, CancellationToken ct, Func<Task<IdentityResult>>? first = null)
+    {
+        try
+        {
+            if (first is not null && !(await first()).Succeeded)
+            {
+                throw new InvalidOperationException("The account could not be completed.");
+            }
+
+            user.LastOrgId = await orgs.CreateOrgWithOwnerAsync(user.Id, user.DisplayName, user.Email!, orgName, ct);
+            await users.UpdateAsync(user);
+        }
+        catch
+        {
+            await users.DeleteAsync(user); // compensate: no account without its org
+            throw;
+        }
+    }
+
     /// <summary>POST /api/auth/signup: creates the account and its Free org, then emails a verify link.</summary>
     /// <param name="req">Name, email, password, org name, terms, beta code.</param>
     /// <param name="users">Identity user store.</param>
@@ -87,30 +142,10 @@ public static class AuthEndpoints
     /// <param name="ct">Cancels the request.</param>
     private static async Task<IResult> SignUp(SignUpRequest req, UserManager<AppUser> users, IOrgsApi orgs, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Length > 100)
-        {
-            errors["name"] = ["Enter your name."];
-        }
-
+        var errors = SignUpErrors(req.Name, req.OrgName, req.InviteCode, req.AcceptTerms, config);
         if (!IsEmail(req.Email))
         {
             errors["email"] = ["Enter a valid email address."];
-        }
-
-        if (string.IsNullOrWhiteSpace(req.OrgName) || req.OrgName.Length > 100)
-        {
-            errors["orgName"] = ["Name your organization."];
-        }
-
-        if (!BetaCodeOk(config, req.InviteCode))
-        {
-            errors["inviteCode"] = ["Enter the beta invite code you were sent."];
-        }
-
-        if (!req.AcceptTerms)
-        {
-            errors["acceptTerms"] = ["Please accept the Terms and Privacy Policy."];
         }
 
         if (errors.Count > 0)
@@ -124,27 +159,14 @@ public static class AuthEndpoints
             return Results.Problem(statusCode: 409, type: "email-taken", title: "This email is already registered. Sign in instead?");
         }
 
-        var user = new AppUser
-        {
-            Id = Guid.CreateVersion7(), UserName = address, Email = address, DisplayName = req.Name.Trim(),
-            TermsVersion = Legal.TermsVersion, TermsAcceptedAt = DateTimeOffset.UtcNow,
-        };
+        var user = NewUser(address, req.Name);
         var created = await users.CreateAsync(user, req.Password);
         if (!created.Succeeded)
         {
             return IdentityProblem(created, "password");
         }
 
-        try
-        {
-            user.LastOrgId = await orgs.CreateOrgWithOwnerAsync(user.Id, user.DisplayName, address, req.OrgName, ct);
-            await users.UpdateAsync(user);
-        }
-        catch
-        {
-            await users.DeleteAsync(user); // compensate: no account without its org
-            throw;
-        }
+        await CreateOrgAsync(user, req.OrgName, users, orgs, ct);
 
         await SendVerificationAsync(user, users, email, config, ct);
         return Results.Accepted(value: new { email = address });
@@ -193,12 +215,17 @@ public static class AuthEndpoints
     /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
     /// <param name="orgs">Orgs module API.</param>
     /// <param name="audit">Audit log.</param>
+    /// <param name="security">Platform security log (emails without an account).</param>
+    /// <param name="email">Email sender (burst alert).</param>
+    /// <param name="http">The request (client address).</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, IOrgsApi orgs, IAuditLog audit, CancellationToken ct)
+    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, IOrgsApi orgs, IAuditLog audit,
+        SecurityLog security, IEmailSender email, HttpContext http, CancellationToken ct)
     {
         var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
         if (user is null)
         {
+            await security.UnknownSignInAsync(req.Email, http.Connection.RemoteIpAddress, email, ct);
             return WrongCredentials();
         }
 
@@ -312,6 +339,8 @@ public static class AuthEndpoints
             orgRole = role,
             permissions = role is { } r ? Permissions.Org[r] : [],
             orgLogo = role is not null && await orgs.HasLogoAsync(ct),
+            theme = role is null ? null : await orgs.GetThemeAsync(ct),
+            setupOpen = role is OrgRole.Owner or OrgRole.Admin && (await orgs.GetSetupAsync(ct)).Open,
             twoFactorDeadline = user.TwoFactorEnabled ? null : (await session.GetSessionAsync(ct))?.TwoFactorDeadline,
         });
     }
@@ -416,7 +445,7 @@ public static class AuthEndpoints
     /// <param name="email">Email sender.</param>
     /// <param name="config">App configuration (base URL, beta codes).</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task SendVerificationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
+    internal static async Task SendVerificationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, IConfiguration config, CancellationToken ct)
     {
         var token = await users.GenerateEmailConfirmationTokenAsync(user);
         var link = $"{AppUrls.Base(config)}/app/verify-email?userId={user.Id}&token={Uri.EscapeDataString(token)}";
@@ -435,10 +464,10 @@ public static class AuthEndpoints
     /// <summary>Turns Identity errors into a validation problem on one form field.</summary>
     /// <param name="result">The failed Identity result.</param>
     /// <param name="field">Form field to attach the errors to.</param>
-    private static IResult IdentityProblem(IdentityResult result, string field) =>
+    internal static IResult IdentityProblem(IdentityResult result, string field) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = result.Errors.Select(e => e.Description).ToArray() });
 
     /// <summary>True for a non-empty, valid-looking email address.</summary>
     /// <param name="value">Text to check.</param>
-    private static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && new EmailAddressAttribute().IsValid(value);
+    internal static bool IsEmail(string? value) => !string.IsNullOrWhiteSpace(value) && new EmailAddressAttribute().IsValid(value);
 }

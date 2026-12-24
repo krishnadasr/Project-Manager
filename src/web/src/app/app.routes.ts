@@ -25,6 +25,7 @@ export const routes: Routes = [
     children: [
       // Listed one by one (their components stay lazy): a path-'' parent here would swallow '/' and render nothing.
       ...ACCOUNT_ROUTES,
+      { path: 'welcome', title: 'Set up your workspace', canActivate: [authGuard], loadComponent: () => import('./features/onboarding/welcome').then((m) => m.Welcome) },
       { path: 'unsubscribe', title: 'Unsubscribe', loadComponent: () => import('./features/notifications/unsubscribe').then((m) => m.Unsubscribe) },
       {
         path: '',
@@ -34,6 +35,7 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
           { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
           { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
+          { path: 'dashboard/deep-dive', title: 'Deep dive', loadComponent: () => import('./features/dashboard/deep-dive').then((m) => m.DeepDive) },
           { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
           { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
           { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
@@ -50,6 +52,7 @@ export const routes: Routes = [
           { path: 'settings', pathMatch: 'full', redirectTo: 'profile' },
           { path: 'profile', title: 'Profile', loadComponent: () => import('./features/profile/profile').then((m) => m.Profile) },
           { path: 'admin/inbox', title: 'Beta inbox', loadComponent: () => import('./features/admin/inbox').then((m) => m.Inbox) },
+          { path: 'admin/activation', title: 'Activation funnel', loadComponent: () => import('./features/admin/activation').then((m) => m.Activation) },
           { path: 'admin', loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES) },
           { path: 'notifications', title: 'Notifications', loadComponent: () => import('./features/notifications/notifications').then((m) => m.Notifications) },
           { path: 'more', title: 'More', loadComponent: () => import('./features/more/more').then((m) => m.More) },

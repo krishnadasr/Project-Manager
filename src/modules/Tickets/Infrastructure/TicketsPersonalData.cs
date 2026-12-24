@@ -27,6 +27,7 @@ internal sealed class TicketsPersonalData(TicketsDbContext db) : IPersonalData
         await db.TimeEntries.IgnoreQueryFilters().Where(e => e.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(e => e.UserName, PersonalData.DeletedName), ct);
         await db.Timers.IgnoreQueryFilters().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Todos.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.DashboardLayouts.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.MyDayPlans.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Watchers.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Standups.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

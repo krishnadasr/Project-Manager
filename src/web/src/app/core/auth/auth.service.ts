@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { OrgTheme } from '../theme/org-theme';
+import { OrgThemeService } from '../theme/org-theme.service';
 
 export type OrgRole = 'Owner' | 'Admin' | 'Member' | 'Guest';
 /** Org role → display label. */
@@ -19,12 +21,18 @@ export interface Me {
   twoFactorDeadline?: string | null;
   /** True when the org has a logo. */
   orgLogo?: boolean;
+  /** The org's look; null = built in. */
+  theme?: OrgTheme | null;
+  /** True for org admins while "Getting started" is open. */
+  setupOpen?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Applies the org's theme once the user is known. */
+  private readonly look = inject(OrgThemeService);
   /** The signed-in user; null when signed out. */
   readonly me = signal<Me | null>(null);
   /** True when a user is signed in. */
@@ -45,6 +53,7 @@ export class AuthService {
     } catch {
       this.me.set(null);
     }
+    if (this.me()) this.look.apply(this.me()!.theme);
     return this.me();
   }
 

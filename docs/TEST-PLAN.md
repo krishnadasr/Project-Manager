@@ -299,3 +299,20 @@ Weekly tests built: `Week12PeopleTests` (deactivation hands over tickets and the
 - Capacity with no estimates, weekly hours 0, a sprint with no working days left.
 - QR code scanned with Google Authenticator, Microsoft Authenticator and 1Password, light and dark, with a long email address.
 - Visual + keyboard pass: every new screen in **both** themes at desktop and 390 px; org chart by keyboard; multi-select menus; import steps with a screen reader.
+
+## Week 13: insights, onboarding, theming, external sign-in (Milestone 3)
+Weekly tests built: `Week13InsightsTests`, `Week13SampleTests`, `Week13ThemeTests`, `Week13SecurityLogTests`, `Week13ExternalLoginTests`, `Week13AccessTests` (smoke), and the specs `insights`, `welcome`, `org-theme`, `external`, `qr`, `two-factor-setup`.
+- Reopened tickets in cycle time: only the first Done counts, also after several reopenings.
+- Tickets that never started: in lead time, not in cycle time; a period with only such tickets.
+- Week buckets across time zones: a ticket finished at 23:30 in the project's zone; a zone change on a running project.
+- Dashboard layout after a new widget ships: saved layouts stay as they were, the widget is in the library.
+- Wizard resume: close the browser on each step, a second admin at the same time.
+- Sample deletion while its sprint is active, and while someone else has its board open.
+- Preset switch while a person has their own glass levels and light/dark choice.
+- Builder fonts: loading on slow 4G, layout shift (CLS), all three fonts, browser without the font.
+- Dark contrast: `#9DB8E6` on `#0A0A0B` = 9.83:1; every preset in dark.
+- External login: org-mandatory two-factor still applies after Google; a deactivated person; cancel at the provider; the waiting login expires.
+- External login: unlink with and without a password; provider account with no email or no verified email.
+- External login against **real** Google and Microsoft test apps, behind the production proxy, before switching it on.
+- Burst alert: event 4102 reaches Application Insights and the alert fires.
+- Visual + keyboard pass: every new screen in **both** themes at desktop and 390 px; customize mode, theme builder and wizard by keyboard and screen reader.

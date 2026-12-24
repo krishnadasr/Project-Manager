@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
-import { Avatar } from '../../shared/ui/avatar-badge';
+import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
@@ -16,7 +16,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
 @Component({
   selector: 'app-projects-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CdkMenu, CdkMenuItem, CdkMenuTrigger, Avatar, Button, Field, Icon],
+  imports: [RouterLink, CdkMenu, CdkMenuItem, CdkMenuTrigger, Avatar, Badge, Button, Field, Icon],
   styles: `
     .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
     .lead { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
@@ -61,6 +61,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
                     }
                     {{ p.name }}
                   </a>
+                  @if (p.isSample) { <app-badge tone="watch">Sample</app-badge> }
                   <div class="mut small">Key {{ p.key }}</div>
                 </td>
                 <td data-label="Lead">

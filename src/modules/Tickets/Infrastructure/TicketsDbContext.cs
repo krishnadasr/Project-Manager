@@ -26,6 +26,15 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<SprintDay> SprintDays => Set<SprintDay>();
     /// <summary>Project health score per day (FR-7.4).</summary>
     public DbSet<ProjectHealth> ProjectHealth => Set<ProjectHealth>();
+
+    /// <summary>First start, first finish and time per status of each ticket.</summary>
+    public DbSet<TicketFlow> TicketFlow => Set<TicketFlow>();
+
+    /// <summary>Tickets per status category at the end of each day.</summary>
+    public DbSet<FlowDay> FlowDays => Set<FlowDay>();
+
+    /// <summary>Saved dashboard layouts.</summary>
+    public DbSet<DashboardLayout> DashboardLayouts => Set<DashboardLayout>();
     /// <summary>Logged time.</summary>
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     /// <summary>Running timers (one per user).</summary>
@@ -119,6 +128,7 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
         await TimeEntries.Where(e => ids.Contains(e.TicketId)).ExecuteDeleteAsync(ct);
         await Timers.Where(x => ids.Contains(x.TicketId)).ExecuteDeleteAsync(ct);
         await GitLinks.Where(l => ids.Contains(l.TicketId)).ExecuteDeleteAsync(ct);
+        await TicketFlow.Where(f => ids.Contains(f.TicketId)).ExecuteDeleteAsync(ct);
         await Tickets.Where(t => ids.Contains(t.Id)).ExecuteDeleteAsync(ct);
     }
 
@@ -203,6 +213,31 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.Lines).HasColumnType("jsonb").HasConversion(
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
                 s => JsonSerializer.Deserialize<List<Application.HealthLine>>(s, (JsonSerializerOptions?)null) ?? new List<Application.HealthLine>());
+        });
+        modelBuilder.Entity<TicketFlow>(e =>
+        {
+            e.ToTable("ticket_flow");
+            e.HasKey(x => x.TicketId);
+            e.HasIndex(x => new { x.OrgId, x.DoneDay });
+            // Written by one SQL statement (FlowRecorder), so EF never tracks a change here.
+            e.Property(x => x.StatusHours).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                s => JsonSerializer.Deserialize<Dictionary<string, double>>(s, (JsonSerializerOptions?)null) ?? new Dictionary<string, double>());
+        });
+        modelBuilder.Entity<FlowDay>(e =>
+        {
+            e.ToTable("flow_days");
+            e.HasKey(x => new { x.ProjectId, x.Day });
+        });
+        modelBuilder.Entity<DashboardLayout>(e =>
+        {
+            e.ToTable("dashboard_layouts");
+            e.HasKey(x => new { x.OrgId, x.UserId, x.Scope });
+            e.Property(x => x.Scope).HasMaxLength(20);
+            // Replaced whole on every save.
+            e.Property(x => x.Widgets).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                s => JsonSerializer.Deserialize<List<WidgetPlace>>(s, (JsonSerializerOptions?)null) ?? new List<WidgetPlace>());
         });
         modelBuilder.Entity<TicketLink>(e =>
         {

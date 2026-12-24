@@ -24,6 +24,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         db.Members.Add(new OrgMember { UserId = userId, Name = name, Email = Normalize(emailAddress), Role = OrgRole.Owner });
         db.Outbox.Add(new MemberJoined(org.Id, userId, name, Normalize(emailAddress)));
         await db.SaveChangesAsync(ct);
+        await RecordActivationAsync(Activation.SignupCompleted, ct);
         return org.Id;
     }
 
@@ -70,6 +71,15 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         await db.Teams.AnyAsync(t => t.Id == teamId && t.ArchivedAt == null, ct)
             ? (await db.TeamMembers.Where(m => m.TeamId == teamId && db.Members.Any(o => o.UserId == m.UserId && o.DeactivatedAt == null)).Select(m => m.UserId).ToListAsync(ct)).ToHashSet()
             : null;
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TeamInfo>> GetTeamsAsync(CancellationToken ct = default)
+    {
+        var teams = await db.Teams.Where(t => t.ArchivedAt == null).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync(ct);
+        var people = (await db.TeamMembers.Where(m => db.Members.Any(o => o.UserId == m.UserId && o.DeactivatedAt == null)).Select(m => new { m.TeamId, m.UserId }).ToListAsync(ct))
+            .ToLookup(m => m.TeamId, m => m.UserId);
+        return [.. teams.Select(t => new TeamInfo(t.Id, t.Name, people[t.Id].ToHashSet()))];
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Leave>> GetLeaveAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
@@ -126,6 +136,38 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         await audit.WriteAsync(AuditActions.Deactivated, targetUserId: userId, ct: ct);
         await tx.CommitAsync(ct);
         return DeactivateOutcome.Done;
+    }
+
+    /// <inheritdoc />
+    public Task RecordActivationAsync(string name, CancellationToken ct = default)
+    {
+        var (key, now) = (Activation.OrgKey(db.CurrentOrgId), DateTimeOffset.UtcNow);
+        return db.Database.ExecuteSqlAsync($"INSERT INTO orgs.activation_events (org_key, name, at) VALUES ({key}, {name}, {now}) ON CONFLICT DO NOTHING", ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<OrgTheme?> GetThemeAsync(CancellationToken ct = default)
+    {
+        var org = db.CurrentOrgId;
+        return await db.Orgs.Where(o => o.Id == org).Select(o => o.Theme).FirstOrDefaultAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<SetupState> GetSetupAsync(CancellationToken ct = default)
+    {
+        var (org, key) = (db.CurrentOrgId, Activation.OrgKey(db.CurrentOrgId));
+        return new SetupState(
+            await db.Orgs.AnyAsync(o => o.Id == org && o.SetupClosedAt == null, ct),
+            await db.Activation.Where(a => a.OrgKey == key).Select(a => a.Name).ToListAsync(ct));
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<FunnelStep>> GetFunnelAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        // Orgs from before the events existed have no sign-up event, so they never bend the funnel.
+        var cohort = db.Activation.Where(a => a.Name == Activation.SignupCompleted && a.At >= since).Select(a => a.OrgKey);
+        var counts = await db.Activation.Where(a => cohort.Contains(a.OrgKey)).GroupBy(a => a.Name).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return [.. Activation.All.Select(n => new FunnelStep(n, counts.GetValueOrDefault(n)))];
     }
 
     /// <inheritdoc />
@@ -201,6 +243,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
         await audit.WriteAsync(AuditActions.Invited, address, role.ToString(), ct: ct);
         await SendInviteAsync(address, inviterName, token, ct);
+        await RecordActivationAsync(Activation.InviteSent, ct);
         return InviteOutcome.Sent;
     }
 
@@ -273,6 +316,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
         invite.AcceptedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        await RecordActivationAsync(Activation.FirstTeammateJoined, ct);
         return (AcceptOutcome.Joined, invite.OrgId);
     }
 

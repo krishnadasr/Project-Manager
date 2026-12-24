@@ -53,8 +53,8 @@ internal sealed class CommentsExport(CommentsDbContext db) : IProjectExportPart
     public string Section => "comments";
 
     /// <inheritdoc />
-    public async Task<object> ExportAsync(Guid projectId, CancellationToken ct) =>
-        await db.Comments.AsNoTracking().Where(c => c.ProjectId == projectId && c.DeletedAt == null).OrderBy(c => c.CreatedAt).ToListAsync(ct);
+    public Task<object> ExportAsync(Guid projectId, CancellationToken ct) =>
+        Task.FromResult<object>(db.Comments.AsNoTracking().Where(c => c.ProjectId == projectId && c.DeletedAt == null).OrderBy(c => c.CreatedAt).Rows());
 }
 
 internal sealed class DeleteProjectComments(CommentsDbContext db) : IOutboxHandler<ProjectDeleted>

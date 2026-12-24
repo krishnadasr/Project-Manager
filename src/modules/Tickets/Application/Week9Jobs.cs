@@ -58,6 +58,11 @@ internal sealed class EscalationJob(IServiceProvider services) : IHourlyJob
             var db = sp.GetRequiredService<TicketsDbContext>();
             var projects = sp.GetRequiredService<IProjectsApi>();
             var rules = await projects.GetSprintRulesAsync(projectId, ct2);
+            if (rules.IsSample)
+            {
+                return;
+            }
+
             var key = await projects.GetKeyAsync(projectId, ct2) ?? "?";
             var done = (await projects.GetStatusesAsync(projectId, ct2)).Where(s => s.Category == StatusCategory.Done).Select(s => s.Id).ToList();
             var people = await projects.GetPeopleAsync(projectId, ct2);
@@ -101,6 +106,11 @@ internal sealed class DueReminderJob(IServiceProvider services) : IHourlyJob
         {
             var db = sp.GetRequiredService<TicketsDbContext>();
             var projects = sp.GetRequiredService<IProjectsApi>();
+            if ((await projects.GetSprintRulesAsync(projectId, ct2)).IsSample)
+            {
+                return;
+            }
+
             var clock = sp.GetRequiredService<IUserClock>();
             var key = await projects.GetKeyAsync(projectId, ct2) ?? "?";
             var done = (await projects.GetStatusesAsync(projectId, ct2)).Where(s => s.Category == StatusCategory.Done).Select(s => s.Id).ToList();

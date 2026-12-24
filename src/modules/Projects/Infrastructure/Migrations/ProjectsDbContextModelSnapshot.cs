@@ -229,6 +229,10 @@ namespace Projects.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("inherit_calendar");
 
+                    b.Property<bool>("IsSample")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sample");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(10)

@@ -37,6 +37,13 @@ public static class OrgAdminEndpoints
         org.MapGet("/settings", Settings).RequireOrgPermission(Permissions.OrgAdmin);
         org.MapPut("/settings", SaveSettings).RequireOrgPermission(Permissions.OrgAdmin);
         org.MapPut("/two-factor", SetTwoFactor).RequireOrgPermission(Permissions.OrgAdmin);
+        org.MapGet("/theme", async (OrgsDbContext db, CancellationToken ct) =>
+        {
+            var id = db.CurrentOrgId;
+            var o = await db.Orgs.AsNoTracking().FirstAsync(x => x.Id == id, ct);
+            return Results.Ok(new { theme = o.Theme ?? new OrgTheme(), canCustomize = Plans.HasCustomTheme(o.Plan) });
+        }).RequireOrgPermission(Permissions.OrgAdmin);
+        org.MapPut("/theme", SaveTheme).RequireOrgPermission(Permissions.OrgAdmin);
         org.MapPut("/logo", SaveLogo).RequireOrgPermission(Permissions.OrgAdmin);
         org.MapDelete("/logo", async (OrgsDbContext db, CancellationToken ct) =>
         {
@@ -63,7 +70,7 @@ public static class OrgAdminEndpoints
     }
 
     /// <summary>PUT /api/org/settings: name and calendar. Projects that inherit the calendar follow within seconds (outbox).</summary>
-    private static async Task<IResult> SaveSettings(OrgSettingsRequest req, OrgsDbContext db, IAuditLog audit, CancellationToken ct)
+    private static async Task<IResult> SaveSettings(OrgSettingsRequest req, OrgsDbContext db, IOrgsApi orgs, IAuditLog audit, CancellationToken ct)
     {
         var name = req.Name?.Trim() ?? "";
         if (name.Length is 0 or > 100)
@@ -91,6 +98,7 @@ public static class OrgAdminEndpoints
         (o.Name, o.TimeZone, o.WorkingDays, o.Holidays) = (name, zone, [.. days.Distinct().Order()], [.. (req.Holidays ?? []).Distinct().Order()]);
         db.Outbox.Add(new OrgCalendarChanged(o.TimeZone, o.WorkingDays, o.Holidays, oldZone));
         await audit.WriteAsync(AuditActions.SettingsChanged, name, ct: ct);
+        await orgs.RecordActivationAsync(Activation.OrgNamed, ct);
         return Results.NoContent();
     }
 
@@ -104,6 +112,28 @@ public static class OrgAdminEndpoints
             await audit.WriteAsync(AuditActions.TwoFactorRule, detail: req.Required ? "Required for everyone" : "Optional", ct: ct);
         }
 
+        return Results.NoContent();
+    }
+
+    /// <summary>PUT /api/org/theme (FR-18): refused when a colour pair can't be read, whatever the page let through.</summary>
+    private static async Task<IResult> SaveTheme(OrgTheme req, OrgsDbContext db, IAuditLog audit, CancellationToken ct)
+    {
+        var id = db.CurrentOrgId;
+        var o = await db.Orgs.FirstAsync(x => x.Id == id, ct);
+        var custom = req.Preset == ThemeRules.Custom;
+        if (custom && !Plans.HasCustomTheme(o.Plan))
+        {
+            return Results.Problem(statusCode: 402, type: "plan-limit", title: "Your own theme is part of the Business plan. Presets work on every plan.");
+        }
+
+        if (ThemeRules.Problem(req) is { } problem)
+        {
+            return PeopleEndpoints.Invalid("theme", problem);
+        }
+
+        o.Theme = custom ? req : new OrgTheme(req.Preset, req.Mode, req.GlassCards, req.GlassButtons);
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(AuditActions.SettingsChanged, "Theme", req.Preset, ct: ct);
         return Results.NoContent();
     }
 

@@ -182,6 +182,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
       }
     </section>
 
+    @if (!importOnly()) {
     <section class="box" aria-labelledby="exp">
       <h2 id="exp">Export this project</h2>
       <div class="mut">Everything in it: tickets, comments, links and file names. CSV opens in a spreadsheet; JSON keeps every field. We email you when it is ready.</div>
@@ -205,11 +206,14 @@ const MAX_BYTES = 10 * 1024 * 1024;
         }
       </div>
     </section>
+    }
   `,
 })
 export class DataTab {
   /** The project. */
   readonly projectId = input.required<string>();
+  /** Setup wizard: only the import part. */
+  readonly importOnly = input(false);
   /** Import and export API client. */
   private readonly api = inject(DataApi);
   /** Opens dialogs. */

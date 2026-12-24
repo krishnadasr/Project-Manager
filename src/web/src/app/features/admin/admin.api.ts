@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { OrgTheme } from '../../core/theme/org-theme';
 import { Category, ProjectRole, Template } from '../projects/projects.api';
 
 export interface OrgSettingsView {
@@ -78,6 +79,19 @@ export class AdminApi {
    */
   saveSettings(body: Pick<OrgSettingsView, 'name' | 'timeZone' | 'workingDays' | 'holidays'>): Promise<unknown> {
     return firstValueFrom(this.http.put('/api/org/settings', body));
+  }
+
+  /** The org's look, and whether the plan allows its own colours. */
+  theme(): Promise<{ theme: OrgTheme; canCustomize: boolean }> {
+    return firstValueFrom(this.http.get<{ theme: OrgTheme; canCustomize: boolean }>('/api/org/theme'));
+  }
+
+  /**
+   * Saves the org's look; the server refuses unreadable colours.
+   * @param theme The theme.
+   */
+  saveTheme(theme: OrgTheme): Promise<unknown> {
+    return firstValueFrom(this.http.put('/api/org/theme', theme));
   }
 
   /**

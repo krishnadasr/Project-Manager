@@ -139,8 +139,9 @@ public sealed class WorkQueries(TicketsDbContext db, IProjectsApi projectsApi, I
     /// <param name="projectId">Limit to this project; null for all.</param>
     internal async Task<Scope> ScopeAsync(CancellationToken ct, Guid? projectId = null)
     {
-        var projects = (await projectsApi.GetVisibleProjectsAsync(ct)).Where(p => projectId is null || p.Id == projectId).ToList();
-        return new Scope(projects);
+        var visible = await projectsApi.GetVisibleProjectsAsync(ct);
+        // Demo data stays out of org-wide numbers (FR-13.3). Until there is a real project it is all there is to show.
+        return new Scope([.. visible.Where(p => projectId is null ? !p.IsSample || visible.All(x => x.IsSample) : p.Id == projectId)]);
     }
 
     internal sealed class Scope(IReadOnlyList<VisibleProject> projects)

@@ -13,6 +13,10 @@ public static class AuditActions
     public const string TwoFactorOn = "Turned on two-factor";
     /// <summary>Two-factor turned off by its owner.</summary>
     public const string TwoFactorOff = "Turned off two-factor";
+    /// <summary>Google or Microsoft sign-in connected to an account.</summary>
+    public const string LoginConnected = "Connected a sign-in";
+    /// <summary>Google or Microsoft sign-in removed.</summary>
+    public const string LoginDisconnected = "Disconnected a sign-in";
     /// <summary>An admin reset someone's two-factor.</summary>
     public const string TwoFactorReset = "Reset two-factor";
     /// <summary>The org's two-factor rule changed.</summary>

@@ -23,15 +23,21 @@ export class ThemeService {
    * @param theme Light or dark.
    */
   set(theme: Theme): void {
-    const apply = () => {
-      this.theme.set(theme);
-      this.root.classList.toggle('dark', theme === 'dark');
-    };
+    const apply = () => this.show(theme);
     // Cross-fade the whole page (styles.scss sets the timing). Browsers without View Transitions, or with reduced motion, switch at once.
     const doc = this.root.ownerDocument;
     if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
     else apply();
     // shortcut: saved per browser only; moves to the user profile when Accounts (Task 2) has one.
     localStorage.setItem(THEME_KEY, theme);
+  }
+
+  /**
+   * Applies a theme without saving it (the org's default).
+   * @param theme Light or dark.
+   */
+  show(theme: Theme): void {
+    this.theme.set(theme);
+    this.root.classList.toggle('dark', theme === 'dark');
   }
 }

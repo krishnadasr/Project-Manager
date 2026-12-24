@@ -24,6 +24,27 @@ namespace Orgs.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Orgs.Domain.ActivationEvent", b =>
+                {
+                    b.Property<string>("OrgKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("org_key");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.HasKey("OrgKey", "Name");
+
+                    b.ToTable("activation_events", "orgs");
+                });
+
             modelBuilder.Entity("Orgs.Domain.AuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -166,6 +187,14 @@ namespace Orgs.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("plan");
+
+                    b.Property<DateTimeOffset?>("SetupClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("setup_closed_at");
+
+                    b.Property<string>("Theme")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("theme");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()

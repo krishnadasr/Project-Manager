@@ -29,11 +29,11 @@ internal sealed class ExportBuilder(
             return;
         }
 
-        // shortcut: the file is built in memory; stream to the blob when projects pass ~100k tickets.
-        using var data = new MemoryStream();
+        // A temporary file, so a large project never sits in the worker's memory.
+        await using var data = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         if (e.Format == ExportFormat.Csv)
         {
-            data.Write(Csv.Bytes(await tickets.ExportCsvAsync(e.ProjectId, ct)));
+            await tickets.ExportCsvAsync(e.ProjectId, data, ct);
         }
         else
         {

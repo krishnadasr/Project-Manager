@@ -1,3 +1,4 @@
+using Orgs.Domain;
 using Platform;
 
 namespace Orgs.Application;
@@ -22,6 +23,12 @@ public sealed record MemberInfo(
 /// <param name="WorkingDays">Working weekdays (0 = Sunday).</param>
 /// <param name="Holidays">Days off.</param>
 public sealed record OrgCalendar(string TimeZone, IReadOnlyList<int> WorkingDays, IReadOnlyList<DateOnly> Holidays);
+
+/// <summary>A team and who is in it.</summary>
+/// <param name="Id">The team.</param>
+/// <param name="Name">Team name.</param>
+/// <param name="UserIds">Active people.</param>
+public sealed record TeamInfo(Guid Id, string Name, IReadOnlySet<Guid> UserIds);
 
 /// <summary>Leave without its reason: what planning needs, and all anyone else may know.</summary>
 /// <param name="UserId">Who.</param>
@@ -136,6 +143,10 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlySet<Guid>?> GetTeamAsync(Guid teamId, CancellationToken ct = default);
 
+    /// <summary>Every active team with its active people.</summary>
+    /// <param name="ct">Cancels the query.</param>
+    Task<IReadOnlyList<TeamInfo>> GetTeamsAsync(CancellationToken ct = default);
+
     /// <summary>Leave that touches the period.</summary>
     /// <param name="from">First day.</param>
     /// <param name="to">Last day.</param>
@@ -156,6 +167,24 @@ public interface IOrgsApi
     /// <param name="by">Who does it.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<DeactivateOutcome> DeactivateAsync(Guid userId, Guid by, CancellationToken ct = default);
+
+    /// <summary>Records an activation event once per org (see <see cref="Activation"/>).</summary>
+    /// <param name="name">Event name.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task RecordActivationAsync(string name, CancellationToken ct = default);
+
+    /// <summary>The current org's look; null = the built-in theme.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<OrgTheme?> GetThemeAsync(CancellationToken ct = default);
+
+    /// <summary>Setup progress of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<SetupState> GetSetupAsync(CancellationToken ct = default);
+
+    /// <summary>The funnel over every org that signed up since a moment. Counts only; for the platform operator.</summary>
+    /// <param name="since">Start of the period.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<FunnelStep>> GetFunnelAsync(DateTimeOffset since, CancellationToken ct = default);
 
     /// <summary>Lets a deactivated member back in; null when there is no such member, false when the plan is full.</summary>
     /// <param name="userId">The member.</param>

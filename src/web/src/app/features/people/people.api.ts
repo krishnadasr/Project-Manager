@@ -47,7 +47,6 @@ export interface PersonProfile extends PersonRef {
 
 export interface PersonWork {
   open: WorkItem[];
-  recent: { at: string; kind: string; fields: string[]; key: string; title: string }[];
 }
 
 export interface Team {
@@ -83,7 +82,7 @@ export class PeopleApi {
   }
 
   /**
-   * Open tickets and recent changes the caller may see.
+   * Open tickets the caller may see.
    * @param userId The person.
    */
   work(userId: string): Promise<PersonWork> {

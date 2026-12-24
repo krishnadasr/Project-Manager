@@ -35,6 +35,7 @@ export class Admin {
     { path: 'members', label: 'Users and roles', icon: 'workload' },
     { path: 'teams', label: 'Teams', icon: 'projects' },
     { path: 'organization', label: 'Organization', icon: 'settings' },
+    { path: 'theme', label: 'Theme', icon: 'sun' },
     { path: 'workflows', label: 'Workflow templates', icon: 'workflow' },
     { path: 'integrations', label: 'Integrations', icon: 'git' },
     { path: 'storage', label: 'Storage', icon: 'drive' },

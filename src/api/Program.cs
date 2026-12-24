@@ -34,7 +34,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddPlatform();
-builder.Services.AddAccountsModule(db);
+builder.Services.AddAccountsModule(db, builder.Configuration);
 builder.Services.AddOrgsModule(db);
 builder.Services.AddProjectsModule(db);
 builder.Services.AddTicketsModule(db);
@@ -155,6 +155,7 @@ app.Use(async (ctx, next) =>
     await next(ctx);
 });
 
+app.UseExternalLoginAddress(app.Configuration);
 app.UseAuthentication();
 app.UseSessionGate();
 app.UseAuthorization();
@@ -187,6 +188,10 @@ app.MapQaEndpoints();
 app.MapStandupEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
+app.MapInsightEndpoints();
+app.MapExternalAuthEndpoints(app.Configuration);
+app.MapSetupEndpoints();
+app.MapSampleEndpoints();
 app.MapTimeEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();

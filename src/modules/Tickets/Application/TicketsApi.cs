@@ -31,10 +31,11 @@ public interface ITicketsApi
     /// <param name="ct">Cancels the request.</param>
     Task WatchAsync(Guid ticketId, Guid userId, CancellationToken ct = default);
 
-    /// <summary>Every ticket of a project as CSV, with its custom fields (FR-12.3).</summary>
+    /// <summary>Writes every ticket of a project as CSV, with its custom fields (FR-12.3).</summary>
     /// <param name="projectId">The project.</param>
+    /// <param name="to">Where the file goes; stays open.</param>
     /// <param name="ct">Cancels the export.</param>
-    Task<string> ExportCsvAsync(Guid projectId, CancellationToken ct = default);
+    Task ExportCsvAsync(Guid projectId, Stream to, CancellationToken ct = default);
 }
 
 internal sealed class TicketsApi(TicketsDbContext db, IProjectsApi projects) : ITicketsApi
@@ -56,7 +57,7 @@ internal sealed class TicketsApi(TicketsDbContext db, IProjectsApi projects) : I
             .ToListAsync(ct);
 
     /// <inheritdoc />
-    public Task<string> ExportCsvAsync(Guid projectId, CancellationToken ct = default) => TicketExport.CsvAsync(db, projects, projectId, ct);
+    public Task ExportCsvAsync(Guid projectId, Stream to, CancellationToken ct = default) => TicketExport.CsvAsync(db, projects, projectId, to, ct);
 
     /// <summary>Adds the watcher row.</summary>
     /// <param name="ticketId">The ticket.</param>
