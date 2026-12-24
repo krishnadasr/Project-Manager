@@ -18,7 +18,6 @@ describe('Clip', () => {
     const f = TestBed.createComponent(Clip);
     f.componentRef.setInput('name', 'qa');
     f.componentRef.setInput('alt', 'QA');
-    f.componentRef.setInput('caption', 'A test run');
     f.autoDetectChanges();
     await f.whenStable();
     return f;
@@ -50,5 +49,18 @@ describe('Clip', () => {
     await f.whenStable();
     expect(play).toHaveBeenCalled();
     expect(b.getAttribute('aria-label')).toBe('Pause the clip');
+  });
+
+  it('stays paused when another clip is chosen', async () => {
+    const f = await open(false);
+    see(true);
+    await f.whenStable();
+    el(f).querySelector('button')!.click();
+    await f.whenStable();
+    play.mockClear();
+    f.componentRef.setInput('name', 'drive');
+    await f.whenStable();
+    expect(el(f).querySelector('video')!.src).toContain('/clips/drive-wide-light.webm');
+    expect(play).not.toHaveBeenCalled();
   });
 });

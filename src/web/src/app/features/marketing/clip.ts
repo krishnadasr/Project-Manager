@@ -43,7 +43,7 @@ import { ThemeService } from '../../core/theme/theme.service';
           }
         </div>
       </div>
-      <figcaption class="mut">{{ caption() }}</figcaption>
+      <figcaption class="mut"><ng-content /></figcaption>
     </figure>
   `,
 })
@@ -52,8 +52,6 @@ export class Clip {
   readonly name = input.required<string>();
   /** Alt text of the still image. */
   readonly alt = input.required<string>();
-  /** What happens in the clip, in words. */
-  readonly caption = input.required<string>();
   /** Both themes. */
   protected readonly themes = ['light', 'dark'] as const;
   /** True in the browser, once the page is up. */

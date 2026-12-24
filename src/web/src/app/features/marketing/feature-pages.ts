@@ -48,7 +48,7 @@ export class FeaturesIndex {}
       </section>
       <div class="screen">
         <span class="mk-orb" aria-hidden="true"></span>
-        <app-clip [name]="f.slug" [caption]="f.clip" [alt]="f.name + ', shown in the app with demo data'" />
+        <app-clip [name]="f.slug" [alt]="f.name + ', shown in the app with demo data'">{{ f.clip }}</app-clip>
       </div>
       <div class="mk-grid" [class.two]="f.sections.length === 2">
         @for (s of f.sections; track s.title) {

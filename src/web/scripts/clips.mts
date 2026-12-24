@@ -1,7 +1,7 @@
 // Short silent feature clips, recorded from the real app with demo data (run by hand, outputs committed; not part of the build):
 //   public/clips/<name>-<size>-<theme>.webm (VP9) and its first frame, .webp, as the still image.
 // Uses the ffmpeg that comes with Playwright (npx playwright install ffmpeg); no other tool needed.
-// Needs the same servers as shots.mts.
+// Needs: the API with Email:DropFolder (launch config "api-e2e") and `ng serve` on BASE (launch config "web-e2e").
 // Run: BASE=http://localhost:4300 MAIL_DIR=<drop folder> STATE=<file> node --import ./scripts/ts-resolve.mjs scripts/clips.mts [name…]
 // STATE keeps the demo sign-in between runs; without it every run signs up a new organisation (at most 10 emails an hour).
 import { spawn } from 'node:child_process';
@@ -160,6 +160,47 @@ const CLIPS: Record<string, ClipScript> = {
       await tap(page, page.locator('app-health-card').getByRole('link').first());
       await page.waitForLoadState('networkidle');
       await page.waitForTimeout(2200);
+    },
+  },
+
+  /** Board: move a ticket along (desktop: drag it from review to QA), then open the blocked one to read why. */
+  board: {
+    prepare: async (_api, w) => `/app/projects/${w.main}?view=board&lanes=none`,
+    async play(page, phone) {
+      const card = (title: string) => page.locator('.tcard').filter({ hasText: title });
+      const qa = page.getByRole('region', { name: 'Ready for QA', exact: true });
+      if (phone) {
+        const chips = page.getByRole('tablist', { name: 'Columns' });
+        const ticket = card('Tax calculation by region');
+        await glide(page, ticket, 'center');
+        await tap(page, ticket.getByRole('button', { name: /^Move/ }));
+        await tap(page, page.getByRole('menuitem', { name: 'In progress' }));
+        await chips.getByRole('tab', { name: 'In progress 3' }).waitFor();
+        await page.waitForTimeout(900);
+        await glide(page, chips.getByRole('tab', { name: 'In QA' }), 'nearest');
+        await page.waitForTimeout(700);
+      } else {
+        await qa.evaluate((e) => e.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }));
+        const ticket = card('Order summary redesign');
+        const from = await settled(page, ticket);
+        const to = await settled(page, qa);
+        await page.mouse.move(from.x + 90, from.y + 16, { steps: 24 });
+        await page.waitForTimeout(200);
+        await page.mouse.down();
+        await page.mouse.move(to.x + 100, to.y + 70, { steps: 40 });
+        await page.waitForTimeout(250);
+        await page.mouse.up();
+        await qa.locator('.tcard').filter({ hasText: 'Order summary redesign' }).waitFor();
+        await page.waitForTimeout(1000);
+      }
+      const blocked = card('Promo code field').getByRole('button', { name: 'Promo code field' });
+      await glide(page, blocked, phone ? 'nearest' : 'center');
+      await tap(page, blocked);
+      const why = page.getByRole('region', { name: 'Blocked', exact: true });
+      await settled(page, why);
+      await page.waitForTimeout(400);
+      await glide(page, why, 'center');
+      await page.waitForTimeout(2000);
     },
   },
 

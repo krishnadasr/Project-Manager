@@ -1,4 +1,4 @@
-// Shared by shots.mts and clips.mts: the demo workspace (made-up names, no real customer data) and the WebP encoder.
+// For clips.mts: the demo workspace (made-up names, no real customer data) and the WebP encoder.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
@@ -33,12 +33,6 @@ export async function signUp(api: APIRequestContext): Promise<void> {
   await json(api.post('/api/auth/signup', { headers: h, data: { name: 'Alex Demo', email, password: `demo-pass-${run}`, orgName: 'Demo Software Co', acceptTerms: true } }));
   const v = await link(email);
   await json(api.post('/api/auth/verify-email', { headers: h, data: { userId: v.searchParams.get('userId'), token: v.searchParams.get('token') } }));
-}
-
-/** A new organisation with a demo workspace; returns its main project. */
-export async function seed(api: APIRequestContext): Promise<string> {
-  await signUp(api);
-  return (await workspace(api)).main;
 }
 
 /** A demo workspace: its project ids, and the main project's tickets by title and statuses by name. */

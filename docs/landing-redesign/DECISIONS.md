@@ -37,8 +37,8 @@ Design boards: https://claude.ai/artifact/Hwx8aKzWDSDQjShyNLs9ux
 | 10 | Legal pages: new layout and links between the six documents. **The wording is the same**, compared word for word. | Text awaits legal review. | `legal-page.ts`. |
 | 11 | The scores in the feature-card drawings (85, 68, 44) are examples; the drawings are decoration, hidden from screen readers. | Not customer numbers. | `feature-grid.ts`. |
 | 12 | The glass is toned down after the owner saw it: denser panels, softer rim, less colour boost, fainter orbs. | Owner: "liquid glass can reduce little bit". | `--mk-lg-drop`, `--mk-edge-hi` in `_tokens.scss`; `.lg`, `.mk-orb` in `_marketing.scss`. |
-| 13 | Every feature page shows a **short silent clip of the real app** instead of a screenshot. It loads only when on screen, has a Pause button, and waits for Play with reduced motion or data saver. Desktop and phone have their own recordings, in light and dark. | Owner asked for motion on the feature pages. | Revert the two clip commits: the screenshots are still in `public/shots` (the home page uses them). |
-| 14 | Clips are recorded by `scripts/clips.mts` with demo data and committed (`public/clips`, 20 files, up to 0.4 MB each; a visitor loads one per page). WebM only; a browser that cannot play it keeps the still image. | No new package: it uses the ffmpeg that comes with Playwright. | Re-run the script after a UI change. |
+| 13 | Every feature page and the five tabs on the home page show a **short silent clip of the real app** instead of a screenshot. It loads only when on screen, has a Pause button, and waits for Play with reduced motion or data saver. Desktop and phone have their own recordings, in light and dark. | Owner asked for motion on the feature pages, then in the home tabs. | Revert the clip commits: that also brings back `public/shots` and the screenshot component. `scripts/shots.mts` now makes only the OG cards. |
+| 14 | Clips are recorded by `scripts/clips.mts` with demo data and committed (`public/clips`, 24 files, up to 0.4 MB each; a visitor loads only the one on screen). WebM only; a browser that cannot play it keeps the still image. | No new package: it uses the ffmpeg that comes with Playwright. | Re-run the script after a UI change. |
 
 ## Checked
 - 18 pages x 8 sizes x 2 themes: no sideways scroll, no cut-off text, no uneven cards, no small targets.
@@ -49,4 +49,3 @@ Design boards: https://claude.ai/artifact/Hwx8aKzWDSDQjShyNLs9ux
 
 ## Seen, not changed
 - The main button loses its colour for one frame while the page wakes up (hydration). It did that before the redesign too.
-- The screenshots still show the app's gel-style buttons. New ones need the demo data.
