@@ -193,12 +193,17 @@ public static class AuthEndpoints
     /// <param name="signIn">Identity sign-in manager (sets the cookie).</param>
     /// <param name="orgs">Orgs module API.</param>
     /// <param name="audit">Audit log.</param>
+    /// <param name="security">Platform security log (emails without an account).</param>
+    /// <param name="email">Email sender (burst alert).</param>
+    /// <param name="http">The request (client address).</param>
     /// <param name="ct">Cancels the request.</param>
-    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, IOrgsApi orgs, IAuditLog audit, CancellationToken ct)
+    private static async Task<IResult> SignIn(SignInRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, IOrgsApi orgs, IAuditLog audit,
+        SecurityLog security, IEmailSender email, HttpContext http, CancellationToken ct)
     {
         var user = IsEmail(req.Email) ? await users.FindByEmailAsync(req.Email.Trim()) : null;
         if (user is null)
         {
+            await security.UnknownSignInAsync(req.Email, http.Connection.RemoteIpAddress, email, ct);
             return WrongCredentials();
         }
 

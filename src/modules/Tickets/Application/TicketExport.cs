@@ -13,12 +13,13 @@ namespace Tickets.Application;
 /// <summary>A whole project's tickets as CSV (FR-12.3). The headers are the ones the import knows, so the file can come back in.</summary>
 internal static class TicketExport
 {
-    /// <summary>Builds the CSV; every cell goes through <see cref="Csv.Cell"/> (formula-safe).</summary>
+    /// <summary>Writes the CSV row by row; every cell goes through <see cref="Csv.Cell"/> (formula-safe).</summary>
     /// <param name="db">The module database.</param>
     /// <param name="projects">Projects module API.</param>
     /// <param name="projectId">The project.</param>
+    /// <param name="to">Where the UTF-8 text goes; stays open.</param>
     /// <param name="ct">Cancels the export.</param>
-    public static async Task<string> CsvAsync(TicketsDbContext db, IProjectsApi projects, Guid projectId, CancellationToken ct)
+    public static async Task CsvAsync(TicketsDbContext db, IProjectsApi projects, Guid projectId, Stream to, CancellationToken ct)
     {
         var key = await projects.GetKeyAsync(projectId, ct);
         var statuses = (await projects.GetStatusesAsync(projectId, ct)).ToDictionary(s => s.Id, s => s.Name);
@@ -30,13 +31,14 @@ internal static class TicketExport
         // Name(id): a person's name; someone who left the project stays "Former member".
         string Name(Guid? id) => id is { } u ? people.GetValueOrDefault(u, "Former member") : "";
 
-        var csv = new StringBuilder(Csv.Line([
+        await using var csv = new StreamWriter(to, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
+        await csv.WriteAsync(Csv.Line([
             "Key", "Title", "Type", "Status", "Assignee", "Reporter", "Priority", "Severity", "Points", "Hours", "Sprint", "Milestone", "Parent", "Start", "Due", "Labels", "Blocked",
             "Created", "Updated", "Description", "Steps", "Expected", "Actual", "Environment", .. fields.Select(f => f.Name)]));
         await foreach (var t in db.Tickets.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Number).AsAsyncEnumerable().WithCancellation(ct))
         {
             var custom = CustomValues.Read(t.Fields);
-            csv.Append(Csv.Line([
+            await csv.WriteAsync(Csv.Line([
                 $"{key}-{t.Number}", t.Title, t.Type.ToString(), statuses.GetValueOrDefault(t.StatusId, ""), Name(t.AssigneeUserId), Name(t.ReporterUserId), t.Priority.ToString(), t.Severity?.ToString() ?? "",
                 t.Points?.ToString(CultureInfo.InvariantCulture) ?? "", t.Hours?.ToString(CultureInfo.InvariantCulture) ?? "",
                 t.SprintId is { } s ? sprints.GetValueOrDefault(s, "") : "", t.MilestoneId is { } m ? milestones.GetValueOrDefault(m, "") : "",
@@ -45,8 +47,6 @@ internal static class TicketExport
                 t.Description ?? "", t.Steps ?? "", t.Expected ?? "", t.Actual ?? "", t.Environment ?? "",
                 .. fields.Select(f => Value(f, custom?[f.Id.ToString()], Name))]));
         }
-
-        return csv.ToString();
     }
 
     private static string Day(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
@@ -68,23 +68,23 @@ internal sealed class TicketsExport(TicketsDbContext db) : IProjectExportPart
     public string Section => "work";
 
     /// <inheritdoc />
-    public async Task<object> ExportAsync(Guid projectId, CancellationToken ct)
+    public Task<object> ExportAsync(Guid projectId, CancellationToken ct)
     {
         var ids = db.Tickets.Where(t => t.ProjectId == projectId).Select(t => t.Id);
         var runs = db.TestRuns.Where(r => r.ProjectId == projectId).Select(r => r.Id);
-        return new
+        return Task.FromResult<object>(new
         {
-            Sprints = await db.Sprints.AsNoTracking().Where(s => s.ProjectId == projectId).OrderBy(s => s.Number).ToListAsync(ct),
-            Milestones = await db.Milestones.AsNoTracking().Where(m => m.ProjectId == projectId).ToListAsync(ct),
-            Tickets = await db.Tickets.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Number).ToListAsync(ct),
-            Links = await db.Links.AsNoTracking().Where(l => ids.Contains(l.TicketId)).ToListAsync(ct),
-            Checklists = await db.Checklist.AsNoTracking().Where(c => ids.Contains(c.TicketId)).ToListAsync(ct),
-            Activity = await db.Activity.AsNoTracking().Where(a => ids.Contains(a.TicketId)).OrderBy(a => a.At).ToListAsync(ct),
-            Time = await db.TimeEntries.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct),
-            TestSuites = await db.TestSuites.AsNoTracking().Where(x => x.ProjectId == projectId).ToListAsync(ct),
-            TestCases = await db.TestCases.AsNoTracking().Where(x => x.ProjectId == projectId).ToListAsync(ct),
-            TestRuns = await db.TestRuns.AsNoTracking().Where(x => x.ProjectId == projectId).ToListAsync(ct),
-            TestResults = await db.TestResults.AsNoTracking().Where(x => runs.Contains(x.RunId)).ToListAsync(ct),
-        };
+            Sprints = db.Sprints.AsNoTracking().Where(s => s.ProjectId == projectId).OrderBy(s => s.Number).Rows(),
+            Milestones = db.Milestones.AsNoTracking().Where(m => m.ProjectId == projectId).Rows(),
+            Tickets = db.Tickets.AsNoTracking().Where(t => t.ProjectId == projectId).OrderBy(t => t.Number).Rows(),
+            Links = db.Links.AsNoTracking().Where(l => ids.Contains(l.TicketId)).Rows(),
+            Checklists = db.Checklist.AsNoTracking().Where(c => ids.Contains(c.TicketId)).Rows(),
+            Activity = db.Activity.AsNoTracking().Where(a => ids.Contains(a.TicketId)).OrderBy(a => a.At).Rows(),
+            Time = db.TimeEntries.AsNoTracking().Where(e => e.ProjectId == projectId).Rows(),
+            TestSuites = db.TestSuites.AsNoTracking().Where(x => x.ProjectId == projectId).Rows(),
+            TestCases = db.TestCases.AsNoTracking().Where(x => x.ProjectId == projectId).Rows(),
+            TestRuns = db.TestRuns.AsNoTracking().Where(x => x.ProjectId == projectId).Rows(),
+            TestResults = db.TestResults.AsNoTracking().Where(x => runs.Contains(x.RunId)).Rows(),
+        });
     }
 }
