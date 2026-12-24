@@ -22,3 +22,8 @@
 **/package-lock.json
 **/yarn.lock
 **/pnpm-lock.yaml
+
+# Generated pictures and clips: one agent each to read, nothing about the code in them
+src/web/public/clips/
+src/web/public/icons/
+src/web/public/og/
