@@ -26,6 +26,8 @@ public sealed class Week13SampleTests(TestApp app) : IClassFixture<TestApp>
         var orgId = (await owner.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("orgId").GetGuid();
         var before = await RowsAsync(orgId);
 
+        // The name Chrome reports in India; this PostgreSQL build does not know it.
+        await owner.PutAsJsonAsync("/api/org/settings", new { name = "Sample Co", timeZone = "Asia/Calcutta", workingDays = new[] { 1, 2, 3, 4, 5 } });
         var id = await SampleAsync(owner);
         Assert.Equal(id, await SampleAsync(owner)); // a second click opens the same one
 

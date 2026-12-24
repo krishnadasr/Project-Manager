@@ -45,7 +45,7 @@ const PERIODS = [
     } @else if (steps(); as s) {
       <section class="box" aria-label="Funnel">
         @for (x of s; track x.name) {
-          <div class="step"><span>{{ label[x.name] ?? x.name }}</span><div class="meter"><div [style.width.%]="share(x.orgs)"></div></div><span class="n num"><b>{{ x.orgs }}</b> <span class="mut small">{{ total() ? share(x.orgs) + '%' : '' }}</span></span></div>
+          <div class="step"><span>{{ label[x.name] ?? x.name }}</span><div class="meter"><div [style.width.%]="share(x.orgs)"></div></div><span class="n num"><b>{{ x.orgs }}</b>&ngsp;<span class="mut small">{{ total() ? share(x.orgs) + '%' : '' }}</span></span></div>
         }
         <div class="mut small">Organizations that signed up in the period and reached each step. Counts only: no names, no users.</div>
       </section>

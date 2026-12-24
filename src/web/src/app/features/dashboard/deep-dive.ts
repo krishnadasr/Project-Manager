@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, TitleCasePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -21,7 +21,7 @@ const SCOPE_LABEL: Record<DashboardScope, string> = { Portfolio: 'All projects',
 @Component({
   selector: 'app-deep-dive',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Card, DatePipe, Field, FlowChart, HealthCard, Icon, RouterLink],
+  imports: [Button, Card, DatePipe, Field, FlowChart, HealthCard, Icon, RouterLink, TitleCasePipe],
   styles: `
     .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 14px 16px; }
     .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--mut); min-width: 0; }
@@ -87,7 +87,7 @@ const SCOPE_LABEL: Record<DashboardScope, string> = { Portfolio: 'All projects',
             @if (t.rows.length) {
               <table class="table">
                 <thead>
-                  <tr><th scope="col">{{ groupLabel() }}</th><th scope="col" class="r">Tickets</th><th scope="col" class="r">Points</th>@if (info().days) { <th scope="col" class="r">Median days</th><th scope="col" class="r">85% within</th> }</tr>
+                  <tr><th scope="col">{{ groupLabel() | titlecase }}</th><th scope="col" class="r">Tickets</th><th scope="col" class="r">Points</th>@if (info().days) { <th scope="col" class="r">Median days</th><th scope="col" class="r">85% within</th> }</tr>
                 </thead>
                 <tbody>
                   @for (r of t.rows; track r.value) {

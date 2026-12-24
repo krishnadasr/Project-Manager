@@ -40,10 +40,13 @@ internal sealed class FlowRecorder(TicketsDbContext db, IProjectsApi projects)
 
         var rules = await projects.GetSprintRulesAsync(projectId, ct);
         // The project's time zone may have changed since the ticket was finished.
-        await db.Database.ExecuteSqlAsync($"""
-            UPDATE tickets.ticket_flow f SET done_day = (f.done_at AT TIME ZONE {rules.TimeZone})::date FROM tickets.tickets t
-            WHERE t.id = f.ticket_id AND t.project_id = {projectId} AND f.org_id = {db.CurrentOrgId} AND f.done_day <> (f.done_at AT TIME ZONE {rules.TimeZone})::date
-            """, ct);
+        // Worked out here, not in SQL: browsers send zone names (Asia/Calcutta) that not every PostgreSQL build knows.
+        var finished = await db.TicketFlow.Where(f => f.DoneAt != null && all.Any(t => t.Id == f.TicketId)).Select(f => new { f.TicketId, f.DoneAt, f.DoneDay }).ToListAsync(ct);
+        foreach (var day in finished.Select(f => (f.TicketId, f.DoneDay, Day: Dates.DateIn(f.DoneAt!.Value, rules.TimeZone))).Where(f => f.DoneDay != f.Day).GroupBy(f => f.Day, f => f.TicketId))
+        {
+            var ids = day.ToList();
+            await db.TicketFlow.Where(f => ids.Contains(f.TicketId)).ExecuteUpdateAsync(s => s.SetProperty(f => f.DoneDay, day.Key), ct);
+        }
 
         var category = await CategoriesAsync(projectId, ct);
         var rows = await all.Select(t => new Row(t.Id, t.CreatedAt, t.StatusId)).ToListAsync(ct);

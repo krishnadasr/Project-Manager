@@ -25,6 +25,7 @@ const SERIES = [
     .grid { stroke: var(--line); }
     .cross { stroke: var(--mut); }
     .axis { fill: var(--mut); font-size: 11px; }
+    @media (max-width: 640px) { .axis { font-size: 20px; } } /* the drawing is scaled down to about half */
     path { stroke: var(--bg); stroke-width: 1.5; }
     .legend { display: flex; gap: 14px; margin-bottom: 6px; }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }

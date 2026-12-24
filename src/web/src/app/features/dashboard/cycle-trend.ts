@@ -6,7 +6,7 @@ import { CycleTrend } from './insights.api';
 /** Chart box in SVG units (scales to its container). */
 const W = 640;
 const H = 220;
-const PAD = { l: 34, r: 12, t: 10, b: 24 };
+const PAD = { l: 34, r: 12, t: 18, b: 24 };
 const DAY = 86_400_000;
 
 /**
@@ -28,6 +28,7 @@ function addDays(day: string, n: number): string {
     svg { width: 100%; height: auto; display: block; overflow: visible; }
     .grid { stroke: var(--line); }
     .axis { fill: var(--mut); font-size: 11px; }
+    @media (max-width: 640px) { .axis { font-size: 20px; } } /* the drawing is scaled down to about half */
     .dot { fill: var(--chart-1); opacity: 0.35; cursor: pointer; }
     .dot:hover { opacity: 1; stroke: var(--bg); stroke-width: 2; }
     .median { fill: none; stroke: var(--chart-1); stroke-width: 2; stroke-linejoin: round; }
@@ -188,7 +189,7 @@ export class CycleTrendChart {
   template: `
     @let d = data();
     @if (d.leadMedian !== null) {
-      <div class="small"><b class="num">{{ d.leadMedian }} days</b> <span class="mut">median,</span> <b class="num">{{ d.leadP85 }} days</b> <span class="mut">for 85% of tickets</span></div>
+      <div class="small"><b class="num">{{ d.leadMedian }} days</b>&ngsp;<span class="mut">median,</span>&ngsp;<b class="num">{{ d.leadP85 }} days</b>&ngsp;<span class="mut">for 85% of tickets</span></div>
       <div class="cols" role="list" aria-label="Tickets by lead time in days">
         @for (b of d.lead; track b.from) {
           <div role="listitem" style="display:contents">
