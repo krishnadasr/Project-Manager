@@ -125,9 +125,11 @@ app-site .mk-menu-btn.btn { display: none; }
 /* Screenshot in a glass bezel */
 .mk-frame { display: block; padding: clamp(6px, 1vw, 14px); border-radius: clamp(20px, 2.6vw, 34px); }
 .mk-shot { display: block; width: 100%; height: auto; border-radius: clamp(14px, 1.8vw, 22px); }
-.mk-shot.dark { display: none; }
-:root.dark .mk-shot.light { display: none; }
-:root.dark .mk-shot.dark { display: block; }
+/* Variables, not ":root.dark .mk-shot": the CSS inlined in a prerendered page keeps these, so the other theme's image never shows or loads. */
+:root { --shot-light: block; --shot-dark: none; }
+:root.dark { --shot-light: none; --shot-dark: block; }
+.mk-shot.light { display: var(--shot-light); }
+.mk-shot.dark { display: var(--shot-dark); }
 
 /* Navy call to action */
 .mk-cta { position: relative; isolation: isolate; overflow: hidden; border-radius: 36px; padding: clamp(36px, 6vw, 80px) clamp(24px, 6vw, 80px); color: var(--mk-cta-ink); background: radial-gradient(70% 120% at 88% 0%, var(--mk-cta-2), transparent 70%), var(--mk-cta); box-shadow: var(--mk-lg-shadow), inset 0 1px 1px rgb(255 255 255 / 0.35); }

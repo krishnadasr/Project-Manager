@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Button } from '../../shared/ui/button';
+import { Clip } from './clip';
 import { Consent } from './consent';
 import { Cta } from './cta';
 import { FeatureGrid } from './feature-grid';
 import { FEATURES } from './features';
-import { Shot } from './shot';
 
 /** /features: every feature from the registry. */
 @Component({
@@ -29,12 +29,11 @@ export class FeaturesIndex {}
   selector: 'app-feature-page',
   host: { class: 'mk-tight' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Button, Cta, Shot],
+  imports: [RouterLink, Button, Clip, Cta],
   styles: `
     .screen { position: relative; }
     .mk-orb { width: min(34%, 380px); right: -5%; top: -13%; }
     .h { font-size: 19px; line-height: 1.3; letter-spacing: -0.015em; font-weight: 700; }
-    @media (max-width: 767px) { app-shot { --shot-ratio: 4 / 4.6; --shot-x: 37%; } }
   `,
   template: `
     @if (f(); as f) {
@@ -49,7 +48,7 @@ export class FeaturesIndex {}
       </section>
       <div class="screen">
         <span class="mk-orb" aria-hidden="true"></span>
-        <app-shot [name]="shot()" [alt]="f.name + ': ' + f.sections[0].title" />
+        <app-clip [name]="f.slug" [alt]="f.name + ', shown in the app with demo data'">{{ f.clip }}</app-clip>
       </div>
       <div class="mk-grid" [class.two]="f.sections.length === 2">
         @for (s of f.sections; track s.title) {
@@ -77,8 +76,6 @@ export class FeaturePage {
   readonly feature = input.required<string>();
   /** The feature. */
   protected readonly f = computed(() => FEATURES.find((x) => x.slug === this.feature()));
-  /** Its screenshot. */
-  protected readonly shot = computed(() => this.f()?.sections.find((s) => s.shot)?.shot ?? 'dashboard');
   /** The other features (internal links). */
   protected readonly others = computed(() => FEATURES.filter((x) => x.slug !== this.feature()));
   /** Conversion events. */

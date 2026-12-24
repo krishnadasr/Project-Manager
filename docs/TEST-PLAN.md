@@ -325,3 +325,4 @@ Built: `health-demo.spec.ts`. Checked by script in Chromium: 8 sizes, 2 themes, 
 - Glass strength 0, 60 and 100 set in the profile, then the public pages.
 - Print a legal page.
 - Windows high contrast (forced colours).
+- App clips (five feature pages, home tabs) in Safari, Firefox and on real phones: it plays, or the still image stays; low power mode shows Play.
