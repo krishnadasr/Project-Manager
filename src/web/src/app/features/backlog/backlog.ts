@@ -121,7 +121,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
               }
               <div class="list" [class.empty]="!s.tickets.length" cdkDropList [cdkDropListData]="s.id" [cdkDropListDisabled]="!b.canPlan || narrow()" (cdkDropListDropped)="drop($any($event))" [attr.aria-label]="'Tickets in ' + s.name">
                 @for (t of s.tickets; track t.id) {
-                  <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: t, sprintId: s.id }" />
+                  <ng-container [ngTemplateOutlet]="row" ngTemplateOutletInjector="outlet" [ngTemplateOutletContext]="{ $implicit: t, sprintId: s.id }" />
                 } @empty {
                   {{ b.canPlan ? 'Drag tickets here, or use Move to on a backlog ticket.' : 'No tickets yet.' }}
                 }
@@ -138,7 +138,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
             </div>
             <div class="list" [class.empty]="!b.backlog.length" cdkDropList [cdkDropListData]="null" [cdkDropListDisabled]="!b.canPlan || narrow()" (cdkDropListDropped)="drop($any($event))" aria-label="Backlog tickets">
               @for (t of b.backlog; track t.id) {
-                <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: t, sprintId: null }" />
+                <ng-container [ngTemplateOutlet]="row" ngTemplateOutletInjector="outlet" [ngTemplateOutletContext]="{ $implicit: t, sprintId: null }" />
               } @empty {
                 The backlog is empty.
               }
@@ -162,6 +162,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
         </aside>
       </div>
 
+      <!-- Stamp with ngTemplateOutletInjector="outlet": cdkDrag must find the cdkDropList around the outlet, not around this template. -->
       <ng-template #row let-t let-sprintId="sprintId">
         <div class="row" [class.done]="t.done" cdkDrag [cdkDragData]="t">
           <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="menu" [size]="16" /></span>
