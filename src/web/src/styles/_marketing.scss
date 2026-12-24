@@ -37,8 +37,8 @@ app-site {
   border-radius: 28px;
   background: linear-gradient(150deg, rgb(var(--mk-lg-rgb) / calc(1 - (var(--mk-lg-drop) - 0.16) * var(--gc))), rgb(var(--mk-lg-rgb) / calc(1 - var(--mk-lg-drop) * var(--gc))));
   box-shadow: var(--mk-lg-shadow), inset 0 1px 1px var(--mk-edge-hi), inset 0 -14px 24px -20px var(--mk-edge-hi), inset 14px 0 24px -22px var(--mk-edge-hi);
-  backdrop-filter: blur(calc(30px * var(--gc))) saturate(calc(1 + 1.2 * var(--gc)));
-  -webkit-backdrop-filter: blur(calc(30px * var(--gc))) saturate(calc(1 + 1.2 * var(--gc)));
+  backdrop-filter: blur(calc(24px * var(--gc))) saturate(calc(1 + 0.6 * var(--gc)));
+  -webkit-backdrop-filter: blur(calc(24px * var(--gc))) saturate(calc(1 + 0.6 * var(--gc)));
 }
 .lg::before {
   content: '';
@@ -57,6 +57,7 @@ app-site {
   position: absolute;
   z-index: -1; /* always behind text, never over it */
   aspect-ratio: 1;
+  opacity: 0.7;
   border-radius: 50%;
   pointer-events: none;
   background:
@@ -130,7 +131,7 @@ app-site .mk-menu-btn.btn { display: none; }
 
 /* Navy call to action */
 .mk-cta { position: relative; isolation: isolate; overflow: hidden; border-radius: 36px; padding: clamp(36px, 6vw, 80px) clamp(24px, 6vw, 80px); color: var(--mk-cta-ink); background: radial-gradient(70% 120% at 88% 0%, var(--mk-cta-2), transparent 70%), var(--mk-cta); box-shadow: var(--mk-lg-shadow), inset 0 1px 1px rgb(255 255 255 / 0.35); }
-.mk-cta .mk-orb { right: -90px; bottom: -190px; width: 420px; opacity: 0.55; }
+.mk-cta .mk-orb { right: -90px; bottom: -190px; width: 420px; opacity: 0.4; }
 .mk-cta > div { position: relative; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; max-width: 620px; }
 app-site .mk-cta h2 { color: inherit; font-size: clamp(30px, 20.8px + 2.6vw, 52px); }
 .mk-cta p { margin: 0; color: var(--mk-cta-mut); font-size: 17px; }

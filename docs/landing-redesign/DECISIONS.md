@@ -36,6 +36,7 @@ Design boards: https://claude.ai/artifact/Hwx8aKzWDSDQjShyNLs9ux
 | 9 | New copy on the home page: section titles and eight smaller features. Each one is in the app today. **GitHub is left out** until the GitHub App is set up on the server. | Advertise only what works. | `MORE` in `home.ts`. |
 | 10 | Legal pages: new layout and links between the six documents. **The wording is the same**, compared word for word. | Text awaits legal review. | `legal-page.ts`. |
 | 11 | The scores in the feature-card drawings (85, 68, 44) are examples; the drawings are decoration, hidden from screen readers. | Not customer numbers. | `feature-grid.ts`. |
+| 12 | The glass is toned down after the owner saw it: denser panels, softer rim, less colour boost, fainter orbs. | Owner: "liquid glass can reduce little bit". | `--mk-lg-drop`, `--mk-edge-hi` in `_tokens.scss`; `.lg`, `.mk-orb` in `_marketing.scss`. |
 
 ## Checked
 - 18 pages x 8 sizes x 2 themes: no sideways scroll, no cut-off text, no uneven cards, no small targets.

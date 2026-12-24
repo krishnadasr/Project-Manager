@@ -18,7 +18,7 @@ const SCREENS = [
   imports: [RouterLink, Shot],
   styles: `
     :host { display: flex; flex-direction: column; gap: 18px; position: relative; }
-    .orb { width: 34%; left: -9%; top: 20%; opacity: 0.85; }
+    .orb { width: 34%; left: -9%; top: 20%; }
     .tabs { margin: 0; padding: 6px; gap: 4px; align-self: center; max-width: 100%; border-radius: 999px; overflow: visible; }
     .tabs button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--mut); font: 600 15px var(--font); cursor: pointer; }
     .tabs button[aria-selected='true'] { background: var(--pri); color: var(--pri-ink); }
