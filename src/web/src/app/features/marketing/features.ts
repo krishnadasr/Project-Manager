@@ -18,6 +18,8 @@ export interface Feature {
   h1: string;
   intro: string;
   sections: FeatureSection[];
+  /** A clip shown instead of the screenshot: base name in /clips, and what happens in it. */
+  clip?: { name: string; caption: string };
   reviewed: false;
 }
 
@@ -60,6 +62,7 @@ export const FEATURES: readonly Feature[] = [
       { title: 'Bugs with severity', body: 'Bug tickets carry severity and priority separately, so a cosmetic bug and a data-loss bug do not look the same.' },
       { title: 'Reopen rate', body: 'Tickets that come back from Done are counted over the last 14 days and feed the project health score.' },
     ],
+    clip: { name: 'qa', caption: 'A test run: pass one case, fail the next with a note, and turn it into a bug with the steps, expected and actual result filled in.' },
     reviewed: false,
   },
   {

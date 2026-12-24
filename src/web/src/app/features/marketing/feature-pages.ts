@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Button } from '../../shared/ui/button';
+import { Clip } from './clip';
 import { Consent } from './consent';
 import { Cta } from './cta';
 import { FeatureGrid } from './feature-grid';
@@ -29,7 +30,7 @@ export class FeaturesIndex {}
   selector: 'app-feature-page',
   host: { class: 'mk-tight' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Button, Cta, Shot],
+  imports: [RouterLink, Button, Clip, Cta, Shot],
   styles: `
     .screen { position: relative; }
     .mk-orb { width: min(34%, 380px); right: -5%; top: -13%; }
@@ -49,7 +50,11 @@ export class FeaturesIndex {}
       </section>
       <div class="screen">
         <span class="mk-orb" aria-hidden="true"></span>
-        <app-shot [name]="shot()" [alt]="f.name + ': ' + f.sections[0].title" />
+        @if (f.clip; as c) {
+          <app-clip [name]="c.name" [caption]="c.caption" [alt]="f.name + ', shown in the app with demo data'" />
+        } @else {
+          <app-shot [name]="shot()" [alt]="f.name + ': ' + f.sections[0].title" />
+        }
       </div>
       <div class="mk-grid" [class.two]="f.sections.length === 2">
         @for (s of f.sections; track s.title) {
