@@ -25,6 +25,9 @@ public sealed class Org
     /// <summary>Days people get to set up two-factor before they are blocked.</summary>
     public const int TwoFactorGraceDays = 7;
 
+    /// <summary>The org's look; null = the built-in theme (FR-18).</summary>
+    public OrgTheme? Theme { get; set; }
+
     /// <summary>When the "Getting started" card was closed; null while it shows (FR-13.2).</summary>
     public DateTimeOffset? SetupClosedAt { get; set; }
 }

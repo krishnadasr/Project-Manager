@@ -14,11 +14,15 @@
     <script>
       (function () {
         var r = document.documentElement, s = localStorage;
-        var t = s.getItem('pm.theme');
+        // The org's look (core/theme/org-theme.service.ts), kept from the last visit. Inside the app only: the public site keeps its own.
+        var o = {};
+        try { if (location.pathname.indexOf('/app') === 0) o = JSON.parse(s.getItem('pm.org')) || {}; } catch (e) {}
+        if (o.css) { var c = document.createElement('style'); c.id = 'org-theme'; c.textContent = o.css; document.head.appendChild(c); }
+        var t = s.getItem('pm.theme') || o.mode;
         if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) r.classList.add('dark');
         function lvl(k, d) { var n = parseInt(s.getItem(k), 10); return (isNaN(n) ? d : Math.min(100, Math.max(0, n))) / 100; }
-        r.style.setProperty('--gc', lvl('pm.glass.cards', 60));
-        r.style.setProperty('--gbn', lvl('pm.glass.buttons', 40));
+        r.style.setProperty('--gc', lvl('pm.glass.cards', 'cards' in o ? o.cards : 60));
+        r.style.setProperty('--gbn', lvl('pm.glass.buttons', 'buttons' in o ? o.buttons : 40));
         // Google Consent Mode v2: everything denied until the visitor accepts (features/marketing/consent.ts). Runs before any tag can load.
         window.dataLayer = window.dataLayer || [];
         window.gtag = function () { dataLayer.push(arguments); };

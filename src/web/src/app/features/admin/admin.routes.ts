@@ -16,6 +16,7 @@ export const ADMIN_ROUTES: Routes = [
       { path: 'members', title: 'Users and roles', loadComponent: () => import('./members').then((m) => m.Members) },
       { path: 'teams', title: 'Teams', loadComponent: () => import('./teams').then((m) => m.Teams) },
       { path: 'organization', title: 'Organization', loadComponent: () => import('./org-settings').then((m) => m.OrgSettings) },
+      { path: 'theme', title: 'Theme', loadComponent: () => import('./theme').then((m) => m.ThemePage) },
       { path: 'workflows', title: 'Workflow templates', loadComponent: () => import('./workflows').then((m) => m.Workflows) },
       { path: 'integrations', title: 'Integrations', loadComponent: () => import('./admin-status').then((m) => m.IntegrationsStatus) },
       { path: 'storage', title: 'Storage', loadComponent: () => import('./admin-status').then((m) => m.StorageStatus) },

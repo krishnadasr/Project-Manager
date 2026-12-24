@@ -192,6 +192,10 @@ namespace Orgs.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("setup_closed_at");
 
+                    b.Property<string>("Theme")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("theme");
+
                     b.Property<string>("TimeZone")
                         .IsRequired()
                         .HasMaxLength(64)

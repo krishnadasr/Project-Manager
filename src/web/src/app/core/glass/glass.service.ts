@@ -47,6 +47,21 @@ export class GlassService {
   /** Button glass level 0–100. */
   readonly buttons = signal(read('buttons'));
 
+  /** The org's levels (FR-18.2): used until the person sets their own. */
+  private defaults = GLASS_DEFAULTS;
+
+  /**
+   * Takes the org's default levels.
+   * @param cards Card level 0-100.
+   * @param buttons Button level 0-100.
+   */
+  setDefaults(cards: number, buttons: number): void {
+    this.defaults = { cards, buttons };
+    for (const kind of ['cards', 'buttons'] as const) {
+      if (localStorage.getItem(GLASS_KEYS[kind]) === null) this.show(kind, this.defaults[kind]);
+    }
+  }
+
   /**
    * Sets, applies and saves one glass level.
    * @param kind Cards or buttons.
@@ -54,9 +69,18 @@ export class GlassService {
    */
   set(kind: GlassKind, level: number): void {
     const v = Math.min(100, Math.max(0, Math.round(level)));
-    this[kind].set(v);
     localStorage.setItem(GLASS_KEYS[kind], String(v));
-    this.root.style.setProperty(VARS[kind], String(glassValue(v, this.reduced)));
+    this.show(kind, v);
+  }
+
+  /**
+   * Applies a level without saving it.
+   * @param kind Cards or buttons.
+   * @param level Level 0-100.
+   */
+  private show(kind: GlassKind, level: number): void {
+    this[kind].set(level);
+    this.root.style.setProperty(VARS[kind], String(glassValue(level, this.reduced)));
   }
 
   /**
@@ -69,8 +93,11 @@ export class GlassService {
     this.set('buttons', buttons);
   }
 
-  /** Back to the default levels. */
+  /** Back to the org's levels: forgets the personal ones. */
   reset(): void {
-    this.preset(GLASS_DEFAULTS.cards, GLASS_DEFAULTS.buttons);
+    for (const kind of ['cards', 'buttons'] as const) {
+      localStorage.removeItem(GLASS_KEYS[kind]);
+      this.show(kind, this.defaults[kind]);
+    }
   }
 }

@@ -47,4 +47,22 @@ public sealed class Week13AccessTests(TestApp app) : IClassFixture<TestApp>
         Assert.Contains("OPN-1", await uma.GetStringAsync($"/api/people/{ownerId}/feed"));
         Assert.Contains("WEB-1", await owner.GetStringAsync($"/api/people/{ownerId}/feed"));
     }
+
+    [Fact]
+    public async Task Members_cannot_change_the_theme_or_setup_and_customer_orgs_cannot_open_the_funnel()
+    {
+        var owner = await app.SignUpAsync("Theo Owner", "theo@s13t.dev", "Theme Guard");
+        var member = await app.InviteAndJoinAsync(owner, "Mia Member", "mia@s13t.dev", OrgRole.Member);
+        foreach (var url in new[] { "/api/org/theme", "/api/org/setup" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(url)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync("/api/org/theme", new { preset = "plum" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsync("/api/org/setup/close", null)).StatusCode);
+        foreach (var client in new[] { owner, member, app.CreateClient() })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/admin/activation")).StatusCode);
+        }
+    }
 }

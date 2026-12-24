@@ -1,3 +1,4 @@
+using Orgs.Domain;
 using Platform;
 
 namespace Orgs.Application;
@@ -171,6 +172,10 @@ public interface IOrgsApi
     /// <param name="name">Event name.</param>
     /// <param name="ct">Cancels the request.</param>
     Task RecordActivationAsync(string name, CancellationToken ct = default);
+
+    /// <summary>The current org's look; null = the built-in theme.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<OrgTheme?> GetThemeAsync(CancellationToken ct = default);
 
     /// <summary>Setup progress of the current org.</summary>
     /// <param name="ct">Cancels the request.</param>

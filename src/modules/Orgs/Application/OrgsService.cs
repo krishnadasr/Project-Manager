@@ -146,6 +146,13 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     }
 
     /// <inheritdoc />
+    public async Task<OrgTheme?> GetThemeAsync(CancellationToken ct = default)
+    {
+        var org = db.CurrentOrgId;
+        return await db.Orgs.Where(o => o.Id == org).Select(o => o.Theme).FirstOrDefaultAsync(ct);
+    }
+
+    /// <inheritdoc />
     public async Task<SetupState> GetSetupAsync(CancellationToken ct = default)
     {
         var (org, key) = (db.CurrentOrgId, Activation.OrgKey(db.CurrentOrgId));

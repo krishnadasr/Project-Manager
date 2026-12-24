@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Orgs.Domain;
 using Platform;
@@ -41,6 +42,9 @@ public sealed class OrgsDbContext(DbContextOptions<OrgsDbContext> options, ITena
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.Plan).HasMaxLength(20);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.Theme).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                s => JsonSerializer.Deserialize<OrgTheme>(s, (JsonSerializerOptions?)null));
         });
         modelBuilder.Entity<OrgMember>(e =>
         {
