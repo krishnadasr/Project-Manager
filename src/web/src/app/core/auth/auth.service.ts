@@ -19,6 +19,8 @@ export interface Me {
   twoFactorDeadline?: string | null;
   /** True when the org has a logo. */
   orgLogo?: boolean;
+  /** True for org admins while "Getting started" is open. */
+  setupOpen?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })

@@ -24,6 +24,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
         db.Members.Add(new OrgMember { UserId = userId, Name = name, Email = Normalize(emailAddress), Role = OrgRole.Owner });
         db.Outbox.Add(new MemberJoined(org.Id, userId, name, Normalize(emailAddress)));
         await db.SaveChangesAsync(ct);
+        await RecordActivationAsync(Activation.SignupCompleted, ct);
         return org.Id;
     }
 
@@ -138,6 +139,31 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
     }
 
     /// <inheritdoc />
+    public Task RecordActivationAsync(string name, CancellationToken ct = default)
+    {
+        var (key, now) = (Activation.OrgKey(db.CurrentOrgId), DateTimeOffset.UtcNow);
+        return db.Database.ExecuteSqlAsync($"INSERT INTO orgs.activation_events (org_key, name, at) VALUES ({key}, {name}, {now}) ON CONFLICT DO NOTHING", ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<SetupState> GetSetupAsync(CancellationToken ct = default)
+    {
+        var (org, key) = (db.CurrentOrgId, Activation.OrgKey(db.CurrentOrgId));
+        return new SetupState(
+            await db.Orgs.AnyAsync(o => o.Id == org && o.SetupClosedAt == null, ct),
+            await db.Activation.Where(a => a.OrgKey == key).Select(a => a.Name).ToListAsync(ct));
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<FunnelStep>> GetFunnelAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        // Orgs from before the events existed have no sign-up event, so they never bend the funnel.
+        var cohort = db.Activation.Where(a => a.Name == Activation.SignupCompleted && a.At >= since).Select(a => a.OrgKey);
+        var counts = await db.Activation.Where(a => cohort.Contains(a.OrgKey)).GroupBy(a => a.Name).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return [.. Activation.All.Select(n => new FunnelStep(n, counts.GetValueOrDefault(n)))];
+    }
+
+    /// <inheritdoc />
     public async Task<bool?> ReactivateAsync(Guid userId, CancellationToken ct = default)
     {
         var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
@@ -210,6 +236,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
         await audit.WriteAsync(AuditActions.Invited, address, role.ToString(), ct: ct);
         await SendInviteAsync(address, inviterName, token, ct);
+        await RecordActivationAsync(Activation.InviteSent, ct);
         return InviteOutcome.Sent;
     }
 
@@ -282,6 +309,7 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
 
         invite.AcceptedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        await RecordActivationAsync(Activation.FirstTeammateJoined, ct);
         return (AcceptOutcome.Joined, invite.OrgId);
     }
 

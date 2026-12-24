@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Orgs.Application;
 using Platform;
+using Projects.Application;
 using Projects.Domain;
 using Tickets.Application;
 using Tickets.Domain;
@@ -26,6 +28,7 @@ public static class TicketsModule
         services.AddScoped<WorkloadQueries>();
         services.AddScoped<InsightQueries>();
         services.AddScoped<FlowRecorder>();
+        services.AddScoped<SampleSeeder>();
         services.AddSingleton<IHourlyJob, FlowJob>();
         services.AddOptions<SuggestionWeights>().BindConfiguration("Suggestions");
         services.AddScoped<IProjectExportPart, TicketsExport>();
@@ -55,7 +58,7 @@ public static class TicketsModule
 }
 
 /// <summary>Builds the activity log from ticket events; the message id makes replays harmless.</summary>
-internal sealed class ActivityWriter(TicketsDbContext db, FlowRecorder flow) : IOutboxHandler<TicketCreated>, IOutboxHandler<TicketChanged>
+internal sealed class ActivityWriter(TicketsDbContext db, FlowRecorder flow, IProjectsApi projects, IOrgsApi orgs) : IOutboxHandler<TicketCreated>, IOutboxHandler<TicketChanged>
 {
     /// <summary>Logs a "Created" activity entry.</summary>
     /// <param name="message">The event payload.</param>
@@ -65,6 +68,10 @@ internal sealed class ActivityWriter(TicketsDbContext db, FlowRecorder flow) : I
     {
         await WriteAsync(new TicketActivity { Id = messageId, TicketId = message.TicketId, ActorName = message.ActorName, ActorUserId = message.ActorUserId, Kind = "Created", At = message.At }, ct);
         await flow.RecordAsync(message.TicketId, ct);
+        if (await projects.GetKeyAsync(message.ProjectId, ct) is not null && !(await projects.GetSprintRulesAsync(message.ProjectId, ct)).IsSample)
+        {
+            await orgs.RecordActivationAsync(Activation.FirstTicketCreated, ct);
+        }
     }
 
     /// <summary>Logs a "Changed" activity entry with the field changes.</summary>
@@ -137,5 +144,7 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.SavedViews.Where(v => v.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.DeleteTicketsAsync(ids, ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.GitAutomations.Where(a => a.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.GitRepoLinks.Where(l => l.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
     }
 }

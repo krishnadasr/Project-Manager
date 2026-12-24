@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { problem } from '../../core/api/api';
 import { Badge } from '../../shared/ui/avatar-badge';
@@ -15,14 +16,14 @@ interface InboxView {
 @Component({
   selector: 'app-inbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, Badge],
+  imports: [DatePipe, RouterLink, Badge],
   styles: `
     section { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
     h2 { margin: 0; font-size: 15px; }
     .msg { white-space: pre-wrap; }
   `,
   template: `
-    <div class="page-head"><h1>Beta inbox</h1></div>
+    <div class="page-head"><h1 class="grow">Beta inbox</h1><a routerLink="/app/admin/activation">Activation funnel</a></div>
     @if (data(); as d) {
       <section class="box" aria-labelledby="eq">
         <h2 id="eq">Email queue</h2>

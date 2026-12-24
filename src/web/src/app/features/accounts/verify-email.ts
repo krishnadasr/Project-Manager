@@ -59,7 +59,7 @@ export class VerifyEmail implements OnInit {
     }
     try {
       await this.auth.verifyEmail(userId, token);
-      await this.router.navigateByUrl('/app');
+      await this.router.navigateByUrl(this.auth.me()?.setupOpen ? '/app/welcome' : '/app');
     } catch (e) {
       this.error.set(problem(e).title);
     }

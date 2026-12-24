@@ -188,6 +188,8 @@ app.MapStandupEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
 app.MapInsightEndpoints();
+app.MapSetupEndpoints();
+app.MapSampleEndpoints();
 app.MapTimeEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();

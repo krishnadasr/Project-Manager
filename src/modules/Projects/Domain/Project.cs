@@ -136,6 +136,8 @@ public sealed class Project : IOrgScoped
     public Estimates Estimates { get; set; }
     /// <summary>Who can see it.</summary>
     public Visibility Visibility { get; set; }
+    /// <summary>The sample project with demo data (FR-13.3): marked everywhere, left out of org-wide numbers, deleted in one click.</summary>
+    public bool IsSample { get; init; }
     /// <summary>When it was archived; null while live.</summary>
     public DateTimeOffset? ArchivedAt { get; set; }
     /// <summary>Who created it.</summary>

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Orgs.Application;
 using Platform;
 
 namespace Accounts.Endpoints;
@@ -52,6 +53,10 @@ public static partial class PublicEndpoints
         pub.MapPost("/contact", Contact);
 
         app.MapGet("/api/admin/inbox", Inbox);
+        app.MapGet("/api/admin/activation", async (int? days, ICurrentUser me, UserManager<AppUser> users, IConfiguration config, IOrgsApi orgs, CancellationToken ct) =>
+            await IsOperatorAsync(me, users, config)
+                ? Results.Ok(await orgs.GetFunnelAsync(days is > 0 and <= 3650 ? DateTimeOffset.UtcNow.AddDays(-days.Value) : DateTimeOffset.UnixEpoch, ct))
+                : Results.Problem(statusCode: 404, title: "Not found."));
         app.MapGet("/api/me/export", Export);
         app.MapPost("/api/me/delete", Delete).RequireRateLimiting(AuthEndpoints.RateLimitPolicy);
     }

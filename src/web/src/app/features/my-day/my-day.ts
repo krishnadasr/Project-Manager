@@ -15,6 +15,7 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { TicketsApi } from '../tickets/tickets.api';
+import { GettingStarted } from '../onboarding/getting-started';
 import { StandupApi, StandupDialog } from '../standup/standup';
 
 /** One day in milliseconds. */
@@ -60,7 +61,7 @@ export function itemMeta(t: DayItem, today = localToday()): string {
 @Component({
   selector: 'app-my-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkMenu, CdkMenuItem, CdkMenuTrigger, Badge, Button, Field, Icon],
+  imports: [DatePipe, RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkMenu, CdkMenuItem, CdkMenuTrigger, Badge, Button, Field, GettingStarted, Icon],
   styles: `
     .buckets { display: grid; gap: 14px; }
     .sec { padding: 6px 0; }
@@ -100,6 +101,7 @@ export function itemMeta(t: DayItem, today = localToday()): string {
       <span class="mut small">{{ items().length }} item{{ items().length === 1 ? '' : 's' }}</span>
       <button appButton type="button" (click)="writeUpdate()">{{ posted() ? 'Edit today’s update' : 'Write today’s update' }}</button>
     </div>
+    <app-getting-started />
     @if (standupDue()) {
       <div class="notice row-wrap" role="status" style="margin-bottom:14px">
         <span class="grow">End of day: post your standup. It’s prefilled from today’s tickets and time.</span>

@@ -167,6 +167,20 @@ public interface IOrgsApi
     /// <param name="ct">Cancels the request.</param>
     Task<DeactivateOutcome> DeactivateAsync(Guid userId, Guid by, CancellationToken ct = default);
 
+    /// <summary>Records an activation event once per org (see <see cref="Activation"/>).</summary>
+    /// <param name="name">Event name.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task RecordActivationAsync(string name, CancellationToken ct = default);
+
+    /// <summary>Setup progress of the current org.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<SetupState> GetSetupAsync(CancellationToken ct = default);
+
+    /// <summary>The funnel over every org that signed up since a moment. Counts only; for the platform operator.</summary>
+    /// <param name="since">Start of the period.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<FunnelStep>> GetFunnelAsync(DateTimeOffset since, CancellationToken ct = default);
+
     /// <summary>Lets a deactivated member back in; null when there is no such member, false when the plan is full.</summary>
     /// <param name="userId">The member.</param>
     /// <param name="ct">Cancels the request.</param>

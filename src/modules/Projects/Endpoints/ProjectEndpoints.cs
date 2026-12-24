@@ -147,6 +147,18 @@ public static class ProjectEndpoints
             return Results.NoContent();
         }).RequireProjectPermission(Permissions.ProjectArchive);
         one.MapDelete("/", DeleteForGood).RequireProjectPermission(Permissions.ProjectView);
+        one.MapDelete("/sample", async (Guid projectId, ProjectsDbContext db, IOrgsApi orgs, IAuditLog audit, CancellationToken ct) =>
+        {
+            // One click, no archive and no waiting: this is demo data. A real project never gets here.
+            if (await db.Projects.FirstOrDefaultAsync(x => x.Id == projectId && x.IsSample, ct) is not { } p)
+            {
+                return Results.Problem(statusCode: 409, title: "Only the sample project can be deleted this way.");
+            }
+
+            await RemoveAsync(p, db, audit, ct);
+            await orgs.RecordActivationAsync(Activation.SampleDeleted, ct);
+            return Results.NoContent();
+        }).RequireProjectPermission(Permissions.ProjectArchive);
     }
 
     /// <summary>GET /api/projects: projects the user can see, with counts and stars.</summary>
@@ -187,6 +199,7 @@ public static class ProjectEndpoints
                 Starred = stars.Contains(x.p.Id),
                 x.p.ArchivedAt,
                 Permissions = x.perms,
+                x.p.IsSample,
             })
             .OrderByDescending(x => x.Starred);
         return Results.Ok(rows);
@@ -269,6 +282,7 @@ public static class ProjectEndpoints
             return KeyTaken(key);
         }
 
+        await orgs.RecordActivationAsync(Activation.FirstProjectCreated, ct);
         return Results.Created($"/api/projects/{project.Id}", new { project.Id, project.Key });
     }
 
@@ -318,6 +332,7 @@ public static class ProjectEndpoints
             MyRole = access.Role,
             access.OrgRole,
             Permissions = access.Permissions,
+            p.IsSample,
         });
     }
 
@@ -647,6 +662,14 @@ public static class ProjectEndpoints
             return Results.Problem(statusCode: 409, title: "A project can be deleted for good 30 days after it was archived.");
         }
 
+        await RemoveAsync(p, db, audit, ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>Deletes a project's own rows; every other module deletes its part when it gets ProjectDeleted.</summary>
+    private static async Task RemoveAsync(Project p, ProjectsDbContext db, IAuditLog audit, CancellationToken ct)
+    {
+        var projectId = p.Id;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Members.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
         await db.Statuses.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
@@ -658,7 +681,6 @@ public static class ProjectEndpoints
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         await audit.WriteAsync(AuditActions.ProjectDeleted, $"{p.Key} · {p.Name}", ct: ct);
-        return Results.NoContent();
     }
 
     /// <summary>Adds an org member by id, or by email: an existing org member directly, anyone else via an org invite (seat stays pending).</summary>

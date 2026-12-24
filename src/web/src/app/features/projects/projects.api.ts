@@ -42,6 +42,8 @@ export interface ProjectRow {
   starred: boolean;
   archivedAt: string | null;
   permissions: string[];
+  /** The sample project with demo data. */
+  isSample?: boolean;
 }
 
 export interface Status {
@@ -91,6 +93,8 @@ export interface Project {
   canDeleteAt: string | null;
   starred: boolean;
   statuses: Status[];
+  /** The sample project with demo data. */
+  isSample?: boolean;
   myRole: ProjectRole | null;
   orgRole: string;
   permissions: string[];

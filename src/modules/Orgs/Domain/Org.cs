@@ -24,6 +24,19 @@ public sealed class Org
 
     /// <summary>Days people get to set up two-factor before they are blocked.</summary>
     public const int TwoFactorGraceDays = 7;
+
+    /// <summary>When the "Getting started" card was closed; null while it shows (FR-13.2).</summary>
+    public DateTimeOffset? SetupClosedAt { get; set; }
+}
+
+public sealed class ActivationEvent
+{
+    /// <summary>Hash of the org id (Activation.OrgKey); the row names no org.</summary>
+    public required string OrgKey { get; init; }
+    /// <summary>Event name.</summary>
+    public required string Name { get; init; }
+    /// <summary>First time it happened.</summary>
+    public DateTimeOffset At { get; init; }
 }
 
 public sealed class OrgMember : IOrgScoped

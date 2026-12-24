@@ -29,6 +29,8 @@ public sealed class OrgsDbContext(DbContextOptions<OrgsDbContext> options, ITena
     public DbSet<OrgLogo> Logos => Set<OrgLogo>();
     /// <summary>The audit log (add only).</summary>
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+    /// <summary>Activation events, one per org and name; holds no org id (FR-13.4).</summary>
+    public DbSet<ActivationEvent> Activation => Set<ActivationEvent>();
 
     /// <summary>Maps orgs, members and invites (unique email per org, token hash index).</summary>
     /// <param name="modelBuilder">EF model builder.</param>
@@ -79,6 +81,13 @@ public sealed class OrgsDbContext(DbContextOptions<OrgsDbContext> options, ITena
         {
             e.Property(x => x.ContentType).HasMaxLength(20);
             e.HasIndex(x => x.OrgId).IsUnique();
+        });
+        modelBuilder.Entity<ActivationEvent>(e =>
+        {
+            e.ToTable("activation_events");
+            e.HasKey(x => new { x.OrgKey, x.Name });
+            e.Property(x => x.OrgKey).HasMaxLength(64);
+            e.Property(x => x.Name).HasMaxLength(40);
         });
         modelBuilder.Entity<AuditEntry>(e =>
         {

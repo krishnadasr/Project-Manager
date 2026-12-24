@@ -13,6 +13,7 @@ import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { Burndown } from '../backlog/burndown';
 import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
+import { GettingStarted } from '../onboarding/getting-started';
 import { PeopleApi, Team } from '../people/people.api';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { LoadTable } from '../workload/load-table';
@@ -47,7 +48,7 @@ const RISK = {
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Badge, Button, Card, Customize, CycleTrendChart, DatePipe, Icon, LeadTimes, RouterLink, Burndown, Burnup, HealthCard, LoadTable],
+  imports: [Avatar, Badge, Button, Card, Customize, CycleTrendChart, DatePipe, GettingStarted, Icon, LeadTimes, RouterLink, Burndown, Burnup, HealthCard, LoadTable],
   styles: `
     .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -94,6 +95,7 @@ const RISK = {
       <a appButton routerLink="/app/dashboard/deep-dive" [queryParams]="link('Cycle')">Deep dive</a>
       <button appButton type="button" class="desk" [disabled]="!data()" (click)="customizing.set(true)"><app-icon name="sliders" [size]="16" />Customize</button>
     </div>
+    <app-getting-started />
     <div class="bar" style="margin-bottom:16px">
       <div class="seg glass" role="tablist" aria-label="Scope">
         @for (s of scopes; track s.id) {

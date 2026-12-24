@@ -317,6 +317,7 @@ public static class AuthEndpoints
             orgRole = role,
             permissions = role is { } r ? Permissions.Org[r] : [],
             orgLogo = role is not null && await orgs.HasLogoAsync(ct),
+            setupOpen = role is OrgRole.Owner or OrgRole.Admin && (await orgs.GetSetupAsync(ct)).Open,
             twoFactorDeadline = user.TwoFactorEnabled ? null : (await session.GetSessionAsync(ct))?.TwoFactorDeadline,
         });
     }

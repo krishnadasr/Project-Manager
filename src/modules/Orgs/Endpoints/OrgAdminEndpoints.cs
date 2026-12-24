@@ -63,7 +63,7 @@ public static class OrgAdminEndpoints
     }
 
     /// <summary>PUT /api/org/settings: name and calendar. Projects that inherit the calendar follow within seconds (outbox).</summary>
-    private static async Task<IResult> SaveSettings(OrgSettingsRequest req, OrgsDbContext db, IAuditLog audit, CancellationToken ct)
+    private static async Task<IResult> SaveSettings(OrgSettingsRequest req, OrgsDbContext db, IOrgsApi orgs, IAuditLog audit, CancellationToken ct)
     {
         var name = req.Name?.Trim() ?? "";
         if (name.Length is 0 or > 100)
@@ -91,6 +91,7 @@ public static class OrgAdminEndpoints
         (o.Name, o.TimeZone, o.WorkingDays, o.Holidays) = (name, zone, [.. days.Distinct().Order()], [.. (req.Holidays ?? []).Distinct().Order()]);
         db.Outbox.Add(new OrgCalendarChanged(o.TimeZone, o.WorkingDays, o.Holidays, oldZone));
         await audit.WriteAsync(AuditActions.SettingsChanged, name, ct: ct);
+        await orgs.RecordActivationAsync(Activation.OrgNamed, ct);
         return Results.NoContent();
     }
 

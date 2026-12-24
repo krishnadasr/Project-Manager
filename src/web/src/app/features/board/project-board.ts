@@ -20,6 +20,7 @@ import { CustomField, CustomFieldsApi, fieldFilters } from '../tickets/custom-fi
 import { Milestone, MilestonesApi } from '../milestones/milestones.api';
 import { GitApi, GitIndicator } from '../projects/git.api';
 import { PRIORITIES } from '../tickets/tickets.api';
+import { SampleBanner } from '../onboarding/sample-banner';
 import { SavedViews } from './saved-views';
 import { TicketCalendar } from './ticket-calendar';
 import { TicketFilter, filterParams, matches, readFilter } from './ticket-filter';
@@ -59,7 +60,7 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
 @Component({
   selector: 'app-project-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, MultiSelect, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, MultiSelect, SampleBanner, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
   styleUrl: './project-board.scss',
   templateUrl: './project-board.html',
 })

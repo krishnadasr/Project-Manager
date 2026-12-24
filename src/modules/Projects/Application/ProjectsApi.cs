@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Orgs.Application;
 using Orgs.Domain;
 using Platform;
 using Projects.Domain;
@@ -28,7 +29,8 @@ public sealed record StatusInfo(Guid Id, string Name, StatusCategory Category, i
 /// <param name="Role">The user's project role, if a member.</param>
 /// <param name="Permissions">Effective permission names.</param>
 /// <param name="Statuses">Statuses in board order.</param>
-public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses);
+/// <param name="IsSample">The sample project.</param>
+public sealed record VisibleProject(Guid Id, string Key, string Name, ProjectRole? Role, IReadOnlySet<string> Permissions, IReadOnlyList<StatusInfo> Statuses, bool IsSample = false);
 
 /// <summary>A project's sprint and estimation settings (FR-3.7, FR-3.8, FR-5.5).</summary>
 /// <param name="LengthDays">Default sprint length in days.</param>
@@ -47,6 +49,8 @@ public sealed record SprintRules(
 {
     /// <summary>Today in the project's time zone, from the injected clock.</summary>
     public required DateOnly Today { get; init; }
+    /// <summary>The sample project: nobody gets reminders or escalations about demo data.</summary>
+    public bool IsSample { get; init; }
 }
 
 /// <summary>A live custom field (FR-3.6).</summary>
@@ -101,11 +105,15 @@ public interface IProjectsApi
     /// <summary>Gives someone's Project Manager or Team Lead role and project lead to another active member (who keeps a higher role).</summary>
     Task HandOverAsync(Guid projectId, Guid fromUserId, Guid toUserId, CancellationToken ct = default);
 
+    /// <summary>The org's sample project; created empty (Scrum, the caller as Project Manager) when there is none yet.</summary>
+    /// <param name="ct">Cancels the request.</param>
+    Task<Guid> GetOrCreateSampleAsync(CancellationToken ct = default);
+
     /// <summary>Marks all seats of a person (de)activated.</summary>
     Task SetActiveAsync(Guid userId, bool active, CancellationToken ct = default);
 }
 
-internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me, TimeProvider time) : IProjectAccess, IProjectsApi
+internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser me, IOrgsApi orgs, TimeProvider time) : IProjectAccess, IProjectsApi
 {
     /// <summary>The current user's role and effective permissions in a project; null if they can't see it.</summary>
     /// <param name="projectId">The project.</param>
@@ -189,6 +197,35 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     }
 
     /// <inheritdoc />
+    public async Task<Guid> GetOrCreateSampleAsync(CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two quick clicks must not make two samples.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"sample:" + db.CurrentOrgId}, 0))", ct);
+        if (await db.Projects.Where(p => p.IsSample).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct) is { } existing)
+        {
+            return existing;
+        }
+
+        var creator = await orgs.GetMemberAsync(me.UserId, ct) ?? throw new InvalidOperationException("Only a member can create the sample.");
+        var calendar = await orgs.GetCalendarAsync(ct);
+        var project = new Project
+        {
+            Key = await SuggestKeyAsync(db, "Sample", ct), Name = "Sample project", Description = "Demo data to look around in. Delete it in one click when you are done.",
+            Template = ProjectTemplate.Scrum, LeadUserId = me.UserId, Visibility = Visibility.Org, IsSample = true,
+            TimeZone = calendar.TimeZone, WorkingDays = [.. calendar.WorkingDays], Holidays = [.. calendar.Holidays], CreatedBy = me.UserId,
+        };
+        db.Projects.Add(project);
+        db.Keys.Add(new ProjectKey { ProjectId = project.Id, Key = project.Key });
+        // The built-in statuses, not the org's own template: the demo history uses their names.
+        db.Statuses.AddRange(WorkflowStatus.For(ProjectTemplate.Scrum).Select((s, i) => new WorkflowStatus { ProjectId = project.Id, Name = s.Name, Category = s.Category, Position = i }));
+        db.Members.Add(new ProjectMember { ProjectId = project.Id, UserId = me.UserId, Email = creator.Email, Name = creator.Name, Role = ProjectRole.ProjectManager });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return project.Id;
+    }
+
+    /// <inheritdoc />
     public Task SetActiveAsync(Guid userId, bool active, CancellationToken ct = default) =>
         db.Members.Where(m => m.UserId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.Deactivated, !active), ct);
 
@@ -209,7 +246,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
             .ToLookup(s => s.ProjectId, s => new StatusInfo(s.Id, s.Name, s.Category, s.Position, s.WipLimit));
         return projects
             .Select(p => (p, r: myRoles.TryGetValue(p.Id, out var r) ? r : (ProjectRole?)null))
-            .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList()))
+            .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList(), x.p.IsSample))
             .Where(x => x.Permissions.Count > 0)
             .ToList();
     }
@@ -221,7 +258,7 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
     {
         var p = await db.Projects.AsNoTracking().FirstAsync(x => x.Id == projectId, ct);
         return new SprintRules(p.SprintLengthDays, p.SprintStartDay, p.WorkingDays.Select(d => (DayOfWeek)d).ToList(), p.Holidays,
-            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays, p.FocusFactor, p.RequirePoints) { Today = time.TodayIn(p.TimeZone) };
+            p.SprintNamePattern, p.CarryOver, p.Estimates, p.PointScale, p.TimeZone, p.EscalateAfterDays, p.FocusFactor, p.RequirePoints) { Today = time.TodayIn(p.TimeZone), IsSample = p.IsSample };
     }
 
     /// <summary>The project's key, or null.</summary>
