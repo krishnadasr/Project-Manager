@@ -67,10 +67,10 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
 export class ProjectBoard {
   /** Project id (route param). */
   readonly id = input.required<string>();
-  /** Which view (query param). */
-  readonly view = input<ViewKind>('board');
-  /** Board swimlanes (query param). */
-  readonly lanes = input<Lanes>('none');
+  /** Which view (query param). The router sets undefined when the param is absent, so the default is in the transform. */
+  readonly view = input('board', { transform: (v: ViewKind | undefined): ViewKind => v || 'board' });
+  /** Board swimlanes (query param); same default rule as view. */
+  readonly lanes = input('none', { transform: (v: Lanes | undefined): Lanes => v || 'none' });
   /** The views, for the switcher. */
   protected readonly views = VIEWS;
 
@@ -370,12 +370,18 @@ export class ProjectBoard {
   }
 
   /**
-   * Scrolls a column into view (phone column tabs).
+   * Scrolls every lane to a column (phone column tabs).
    * @param statusId The column's status id.
    */
   protected showColumn(statusId: string): void {
     this.activeColumn.set(statusId);
-    document.getElementById(`col-${statusId}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'start', block: 'nearest' });
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    for (const lane of this.swimlanes()) {
+      const col = document.getElementById(`col-${lane.key}-${statusId}`);
+      const board = col?.parentElement;
+      // Not scrollIntoView: with several lanes it would also scroll the page down to the last one.
+      board?.scrollTo({ left: col!.offsetLeft - (board.firstElementChild as HTMLElement).offsetLeft, behavior });
+    }
   }
 
   /**

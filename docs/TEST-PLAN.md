@@ -87,6 +87,7 @@ During the week only the main case and one edge case per feature run (see CLAUDE
 - List: sort by every column both ways, `aria-sort` set; inline status change respects permissions; empty state. **Dropped** in this pass → Milestone 3.
 - Mobile 390 px: column tabs scroll to the column, swipe snaps one column, Move to menu works, no drag on touch. **Dropped**: touch needs a device; owner check.
 - Keyboard: Move to menu reachable from every card the user can move; title opens the side panel. **Done** (E2E beta flow uses Move to).
+- Board phone chips scroll to their column, and `/app/projects/:id` with no query opens as Board without swimlanes. **Done** (`board.spec.ts`; checked in Chromium at 390 px on 24 Dec 2026, with and without lanes). Safari and a real phone → Milestone 3.
 - `/board` opens the last project, else the first, else the empty state. **Dropped** in this pass → Milestone 3.
 
 ## Week 2 — Comments, mentions, notifications (FR-6, FR-9, FR-10)
