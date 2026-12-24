@@ -19,7 +19,7 @@ const SCREENS = [
   styles: `
     :host { display: flex; flex-direction: column; gap: 18px; position: relative; }
     .orb { width: 34%; left: -9%; top: 20%; opacity: 0.85; }
-    .tabs { margin: 0; padding: 6px; gap: 4px; align-self: center; max-width: 100%; border-radius: 999px; }
+    .tabs { margin: 0; padding: 6px; gap: 4px; align-self: center; max-width: 100%; border-radius: 999px; overflow: visible; }
     .tabs button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--mut); font: 600 15px var(--font); cursor: pointer; }
     .tabs button[aria-selected='true'] { background: var(--pri); color: var(--pri-ink); }
     .tabs button:focus-visible { outline-offset: -3px; }
@@ -27,7 +27,9 @@ const SCREENS = [
     p { margin: 0; text-align: center; text-wrap: balance; }
     /* A 1280 px screen is unreadable at phone width: show its working area, cropped. */
     @media (max-width: 767px) {
-      .tabs { align-self: stretch; border-radius: 24px; }
+      /* All five fit without scrolling: a scrolling strip drags its glass rim along and cuts the first tab. */
+      .tabs { align-self: stretch; padding: 5px; gap: 0; border-radius: 999px; }
+      .tabs button { flex: 1 1 auto; padding: 0 2px; font-size: clamp(12px, 3.6vw, 15px); }
       app-shot { --shot-ratio: 4 / 4.6; --shot-x: 37%; }
       .orb { width: 60%; }
     }
