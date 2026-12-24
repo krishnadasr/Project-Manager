@@ -316,3 +316,12 @@ Weekly tests built: `Week13InsightsTests`, `Week13SampleTests`, `Week13ThemeTest
 - External login against **real** Google and Microsoft test apps, behind the production proxy, before switching it on.
 - Burst alert: event 4102 reaches Application Insights and the alert fires.
 - Visual + keyboard pass: every new screen in **both** themes at desktop and 390 px; customize mode, theme builder and wizard by keyboard and screen reader.
+
+## Public site redesign (24 Dec 2026, branch `landing-redesign`)
+Built: `health-demo.spec.ts`. Checked by script in Chromium: 8 sizes, 2 themes, contrast, axe, keyboard.
+- Safari and Firefox: glass blur, slider look, the glass rim (mask), sticky header.
+- Real phones: scrolling speed with the glass header, menu, consent banner, sliders by touch.
+- Screen reader: health score sliders, product tour tabs, FAQ.
+- Glass strength 0, 60 and 100 set in the profile, then the public pages.
+- Print a legal page.
+- Windows high contrast (forced colours).

@@ -22,6 +22,16 @@ export interface LegalDoc {
 const who = `${LEGAL.companyName} (“we”), ${LEGAL.companyAddress}, registration ${LEGAL.companyRegistration}`;
 const contact = `Write to ${LEGAL.contactEmail}.`;
 
+/** The legal pages, in footer order. */
+export const LEGAL_LINKS = [
+  { id: 'terms', name: 'Terms' },
+  { id: 'privacy', name: 'Privacy' },
+  { id: 'cookies', name: 'Cookies' },
+  { id: 'acceptable-use', name: 'Acceptable use' },
+  { id: 'subprocessors', name: 'Subprocessors' },
+  { id: 'dpa', name: 'DPA' },
+] as const;
+
 /** Builds one legal document. */
 export function legalDoc(id: string): LegalDoc {
   const services = activeServices();

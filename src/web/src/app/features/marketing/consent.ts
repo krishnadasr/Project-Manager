@@ -94,12 +94,12 @@ export class Consent {
   imports: [Button, RouterLink],
   styles: `
     :host { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 50; display: flex; justify-content: center; pointer-events: none; }
-    .box { pointer-events: auto; max-width: 560px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+    .lg { pointer-events: auto; max-width: 640px; padding: 16px 18px; --mk-lg-drop: 0.02; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
     p { margin: 0; flex: 1 1 260px; }
   `,
   template: `
     @if (consent.open()) {
-      <section class="box" role="region" aria-label="Cookie consent">
+      <section class="lg" role="region" aria-label="Cookie consent">
         <p>
           We use only necessary storage unless you accept analytics.
           <a routerLink="/legal/cookies">Cookie policy</a>
