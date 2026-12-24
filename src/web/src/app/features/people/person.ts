@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { AuthService, ROLE_LABEL } from '../../core/auth/auth.service';
+import { Feed } from '../../shared/feed';
 import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
@@ -10,11 +11,11 @@ import { Overlays } from '../../shared/ui/overlays';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { PeopleApi, PersonProfile, PersonWork } from './people.api';
 
-/** One person: who they are, their team, capacity, open tickets and recent changes (FR-2.1). */
+/** One person: who they are, their team, capacity, open tickets and activity (FR-2.1, 7.5). */
 @Component({
   selector: 'app-person',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, Avatar, Badge, Button, Icon],
+  imports: [DatePipe, RouterLink, Avatar, Badge, Button, Feed, Icon],
   styles: `
     .head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px; margin: 10px 0 16px; }
     .head h1 { margin: 0; }
@@ -106,16 +107,7 @@ import { PeopleApi, PersonProfile, PersonWork } from './people.api';
           </section>
           <section class="box sec" aria-label="Recent activity">
             <h2>Recent activity</h2>
-            <div>
-              @for (a of work()?.recent; track $index) {
-                <button type="button" class="row" (click)="open(a.key)">
-                  <span class="key num">{{ a.key }}</span><span class="t">{{ did(a) }} <span class="mut">{{ a.title }}</span></span>
-                  <span class="mut small num">{{ a.at | date: 'd MMM, HH:mm' }}</span>
-                </button>
-              } @empty {
-                <span class="mut small">{{ work() ? 'Nothing yet in projects you can see.' : 'Loading…' }}</span>
-              }
-            </div>
+            <app-feed [source]="'/api/people/' + p.userId + '/feed'" />
           </section>
         </div>
       </div>
@@ -150,14 +142,6 @@ export class Person {
   }
 
   /**
-   * "changed status, assignee" or "created".
-   * @param a The activity entry.
-   */
-  protected did(a: PersonWork['recent'][number]): string {
-    return a.kind === 'Created' ? 'created' : a.fields.length ? `changed ${a.fields.join(', ').toLowerCase()}` : 'changed';
-  }
-
-  /**
    * Opens a ticket in the side panel.
    * @param key Ticket key.
    */
@@ -177,7 +161,7 @@ export class Person {
       if (id !== this.id()) return;
       this.person.set(p);
       this.error.set(null);
-      this.work.set(await this.api.work(id).catch(() => ({ open: [], recent: [] })));
+      this.work.set(await this.api.work(id).catch(() => ({ open: [] })));
     } catch (e) {
       this.error.set(problem(e).status === 404 ? 'This person is not in your organization.' : problem(e).title);
     }

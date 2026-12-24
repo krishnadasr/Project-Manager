@@ -97,12 +97,19 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
     /// <summary>Rows shown in each dashboard list.</summary>
     private const int ListSize = 8;
 
-    /// <summary>Null when a Project scope names a project the user can't see (→ 404).</summary>
-    /// <param name="scope">Portfolio, Mine or Project.</param>
+    /// <summary>The tickets a scope covers, after every permission check.</summary>
+    /// <param name="Scope">The projects the user can see.</param>
+    /// <param name="Tickets">The tickets.</param>
+    /// <param name="Members">Active people of the org.</param>
+    /// <param name="People">The user's reports, in a Team or Reports scope.</param>
+    internal sealed record Filtered(WorkQueries.Scope Scope, IQueryable<Ticket> Tickets, IReadOnlyList<Orgs.Application.MemberInfo> Members, IReadOnlyCollection<Guid> People);
+
+    /// <summary>Null when the project or team is not there for this user (→ 404).</summary>
+    /// <param name="scope">Whose work.</param>
     /// <param name="projectId">The project, for the Project scope.</param>
-    /// <param name="today">Today's date in the user's time zone.</param>
+    /// <param name="teamId">Only this team's work.</param>
     /// <param name="ct">Cancels the request.</param>
-    public async Task<Dashboard?> GetAsync(DashboardScope scope, Guid? projectId, DateOnly today, CancellationToken ct, Guid? teamId = null)
+    internal async Task<Filtered?> FilterAsync(DashboardScope scope, Guid? projectId, Guid? teamId, CancellationToken ct)
     {
         if (scope == DashboardScope.Project && projectId is null) return null;
         var s = await work.ScopeAsync(ct, scope == DashboardScope.Project ? projectId : null);
@@ -128,6 +135,21 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
             var teamIds = team.Select(p => (Guid?)p).ToList();
             all = all.Where(t => teamIds.Contains(t.AssigneeUserId));
         }
+
+        return new Filtered(s, all, members, people);
+    }
+
+    /// <summary>Null when a Project scope names a project the user can't see (→ 404).</summary>
+    /// <param name="scope">Portfolio, Mine or Project.</param>
+    /// <param name="projectId">The project, for the Project scope.</param>
+    /// <param name="today">Today's date in the user's time zone.</param>
+    /// <param name="ct">Cancels the request.</param>
+    public async Task<Dashboard?> GetAsync(DashboardScope scope, Guid? projectId, DateOnly today, CancellationToken ct, Guid? teamId = null)
+    {
+        if (await FilterAsync(scope, projectId, teamId, ct) is not { } f) return null;
+        var (s, all, members, people) = f;
+        var ids = s.ProjectIds;
+        var userId = me.UserId;
 
         // shortcut: one slim row per ticket, counted in memory; move to SQL GROUP BY when an org passes ~20k tickets.
         var rows = await all.Select(t => new { t.Id, t.ProjectId, t.Number, t.Title, t.StatusId, t.AssigneeUserId, t.Points, t.Hours, t.SprintId, t.DueDate, t.BlockedAt })
@@ -186,15 +208,10 @@ public sealed class DashboardQueries(TicketsDbContext db, WorkQueries work, IPro
         var activity = recent.Select(a => new ActivityItem(a.TicketId, keyOf[a.TicketId].Key, keyOf[a.TicketId].Title, a.ActorName, a.Kind, a.Changes, a.At))
             .ToList();
 
-        // Done this week = moved into a Done status in the last 7 days and still done.
-        var since = DateTimeOffset.UtcNow.AddDays(-7);
-        var doneNames = s.Projects.SelectMany(p => p.Statuses).Where(x => x.Category == StatusCategory.Done).Select(x => x.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var moves = await db.Activity.Where(a => a.At >= since && a.Kind == "Changed" && all.Any(t => t.Id == a.TicketId))
-            .Select(a => new { a.TicketId, a.Changes }).ToListAsync(ct);
-        var doneNow = rows.Where(r => category(r.StatusId) == StatusCategory.Done).Select(r => r.Id).ToHashSet();
-        var doneThisWeek = moves.Where(m => doneNow.Contains(m.TicketId) && m.Changes.Any(c => c.Field == "Status" && c.To is not null && doneNames.Contains(c.To)))
-            .Select(m => m.TicketId).Distinct().Count();
+        // Done this week = first finished in the last 7 days and still done: the same list the number opens (InsightMetric.Done).
+        var weekStart = today.AddDays(-6);
+        var finished = await all.Where(t => db.TicketFlow.Any(x => x.TicketId == t.Id && x.DoneDay >= weekStart)).Select(t => t.StatusId).ToListAsync(ct);
+        var doneThisWeek = finished.Count(x => category(x) == StatusCategory.Done);
 
         var now = DateTimeOffset.UtcNow;
         int Aged(double from, double to) => blocked.Count(r => (now - r.BlockedAt!.Value).TotalDays is var d && d >= from && d < to);

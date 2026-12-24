@@ -12,6 +12,7 @@ export const PROJECT_ROUTES: Routes = [
   { path: ':id/qa', title: 'QA', loadComponent: () => import('../qa/qa').then((m) => m.Qa) },
   { path: ':id/qa/runs/:runId', title: 'Test run', loadComponent: () => import('../qa/qa-run').then((m) => m.QaRun) },
   { path: ':id/standup', title: 'Standup', loadComponent: () => import('../standup/standup').then((m) => m.Standup) },
+  { path: ':id/activity', title: 'Activity', loadComponent: () => import('./project-activity').then((m) => m.ProjectActivity) },
   { path: ':id/backlog', title: 'Backlog and sprints', loadComponent: () => import('../backlog/backlog').then((m) => m.Backlog) },
   { path: ':id/settings', pathMatch: 'full', redirectTo: ':id/settings/general' },
   { path: ':id/settings/:tab', title: 'Project settings', loadComponent: () => import('./project-settings').then((m) => m.ProjectSettings) },

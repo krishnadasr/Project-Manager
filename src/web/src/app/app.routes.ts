@@ -34,6 +34,7 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
           { path: 'my-day', title: 'My Day', loadComponent: () => import('./features/my-day/my-day').then((m) => m.MyDay) },
           { path: 'dashboard', title: 'Dashboard', loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard) },
+          { path: 'dashboard/deep-dive', title: 'Deep dive', loadComponent: () => import('./features/dashboard/deep-dive').then((m) => m.DeepDive) },
           { path: 'projects', loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES) },
           { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
           { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },

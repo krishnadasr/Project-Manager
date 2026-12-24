@@ -23,6 +23,12 @@ public sealed record MemberInfo(
 /// <param name="Holidays">Days off.</param>
 public sealed record OrgCalendar(string TimeZone, IReadOnlyList<int> WorkingDays, IReadOnlyList<DateOnly> Holidays);
 
+/// <summary>A team and who is in it.</summary>
+/// <param name="Id">The team.</param>
+/// <param name="Name">Team name.</param>
+/// <param name="UserIds">Active people.</param>
+public sealed record TeamInfo(Guid Id, string Name, IReadOnlySet<Guid> UserIds);
+
 /// <summary>Leave without its reason: what planning needs, and all anyone else may know.</summary>
 /// <param name="UserId">Who.</param>
 /// <param name="Start">First day.</param>
@@ -135,6 +141,10 @@ public interface IOrgsApi
     /// <param name="teamId">The team.</param>
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlySet<Guid>?> GetTeamAsync(Guid teamId, CancellationToken ct = default);
+
+    /// <summary>Every active team with its active people.</summary>
+    /// <param name="ct">Cancels the query.</param>
+    Task<IReadOnlyList<TeamInfo>> GetTeamsAsync(CancellationToken ct = default);
 
     /// <summary>Leave that touches the period.</summary>
     /// <param name="from">First day.</param>

@@ -11,6 +11,7 @@
       }
     </div>
     <app-saved-views [projectId]="p.id" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
+    <a appButton="icon" [routerLink]="['/app/projects', p.id, 'activity']" aria-label="Activity" title="Activity"><app-icon name="timesheet" [size]="18" /></a>
     <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
     @if (can('ticket.create')) {
       <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>

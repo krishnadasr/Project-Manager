@@ -187,6 +187,7 @@ app.MapQaEndpoints();
 app.MapStandupEndpoints();
 app.MapSprintEndpoints();
 app.MapWorkEndpoints();
+app.MapInsightEndpoints();
 app.MapTimeEndpoints();
 app.MapCommentEndpoints();
 app.MapNotificationEndpoints();

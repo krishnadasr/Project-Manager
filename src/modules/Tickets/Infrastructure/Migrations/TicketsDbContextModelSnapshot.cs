@@ -110,6 +110,66 @@ namespace Tickets.Infrastructure.Migrations
                     b.ToTable("checklist_items", "tickets");
                 });
 
+            modelBuilder.Entity("Tickets.Domain.DashboardLayout", b =>
+                {
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Scope")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Widgets")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("widgets");
+
+                    b.HasKey("OrgId", "UserId", "Scope");
+
+                    b.HasIndex("OrgId");
+
+                    b.ToTable("dashboard_layouts", "tickets");
+                });
+
+            modelBuilder.Entity("Tickets.Domain.FlowDay", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<int>("Done")
+                        .HasColumnType("integer")
+                        .HasColumnName("done");
+
+                    b.Property<int>("InProgress")
+                        .HasColumnType("integer")
+                        .HasColumnName("in_progress");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<int>("ToDo")
+                        .HasColumnType("integer")
+                        .HasColumnName("to_do");
+
+                    b.HasKey("ProjectId", "Day");
+
+                    b.HasIndex("OrgId");
+
+                    b.ToTable("flow_days", "tickets");
+                });
+
             modelBuilder.Entity("Tickets.Domain.GitAutomation", b =>
                 {
                     b.Property<Guid>("ProjectId")
@@ -1547,6 +1607,43 @@ namespace Tickets.Infrastructure.Migrations
                     b.HasIndex("OrgId");
 
                     b.ToTable("ticket_counters", "tickets");
+                });
+
+            modelBuilder.Entity("Tickets.Domain.TicketFlow", b =>
+                {
+                    b.Property<Guid>("TicketId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<DateTimeOffset?>("DoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("done_at");
+
+                    b.Property<DateOnly?>("DoneDay")
+                        .HasColumnType("date")
+                        .HasColumnName("done_day");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("StatusHours")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("status_hours");
+
+                    b.HasKey("TicketId");
+
+                    b.HasIndex("OrgId");
+
+                    b.HasIndex("OrgId", "DoneDay");
+
+                    b.ToTable("ticket_flow", "tickets");
                 });
 
             modelBuilder.Entity("Tickets.Domain.TicketKeyAlias", b =>

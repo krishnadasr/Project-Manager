@@ -72,6 +72,15 @@ internal sealed class OrgsService(OrgsDbContext db, TenantContext tenant, IEmail
             : null;
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<TeamInfo>> GetTeamsAsync(CancellationToken ct = default)
+    {
+        var teams = await db.Teams.Where(t => t.ArchivedAt == null).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync(ct);
+        var people = (await db.TeamMembers.Where(m => db.Members.Any(o => o.UserId == m.UserId && o.DeactivatedAt == null)).Select(m => new { m.TeamId, m.UserId }).ToListAsync(ct))
+            .ToLookup(m => m.TeamId, m => m.UserId);
+        return [.. teams.Select(t => new TeamInfo(t.Id, t.Name, people[t.Id].ToHashSet()))];
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Leave>> GetLeaveAsync(DateOnly from, DateOnly to, CancellationToken ct = default) =>
         await db.TimeOff.Where(t => t.StartDate <= to && t.EndDate >= from).Select(t => new Leave(t.UserId, t.StartDate, t.EndDate, t.HalfDay)).ToListAsync(ct);
 

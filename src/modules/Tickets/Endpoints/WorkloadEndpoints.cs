@@ -75,7 +75,7 @@ public static class WorkloadEndpoints
         return Results.Ok(await q.AssigneesAsync(http.ProjectAccess(), subject, ct));
     }
 
-    /// <summary>GET /api/people/{userId}/work: their open tickets and latest changes, only in projects the caller can see.</summary>
+    /// <summary>GET /api/people/{userId}/work: their open tickets, only in projects the caller can see.</summary>
     private static async Task<IResult> PersonWork(Guid userId, TicketsDbContext db, WorkQueries work, IOrgsApi orgs, CancellationToken ct)
     {
         if ((await orgs.GetMembersAsync(ct, deactivated: true)).All(m => m.UserId != userId))
@@ -84,19 +84,8 @@ public static class WorkloadEndpoints
         }
 
         var scope = await work.ScopeAsync(ct);
-        var ids = scope.ProjectIds;
         var open = await scope.Open(db.Tickets).Where(t => t.AssigneeUserId == userId).OrderBy(t => t.DueDate == null).ThenBy(t => t.DueDate).ThenByDescending(t => t.Priority).Take(20).ToListAsync(ct);
-        var recent = await (from a in db.Activity
-                            join t in db.Tickets on a.TicketId equals t.Id
-                            where a.ActorUserId == userId && ids.Contains(t.ProjectId)
-                            orderby a.At descending
-                            select new { a.At, a.Kind, a.Changes, t.ProjectId, t.Number, t.Title }).Take(15).ToListAsync(ct);
-        var keys = scope.Projects.ToDictionary(p => p.Id, p => p.Key);
-        return Results.Ok(new
-        {
-            Open = scope.Items(open),
-            Recent = recent.Select(a => new { a.At, a.Kind, Fields = a.Changes.Select(c => c.Field), Key = $"{keys[a.ProjectId]}-{a.Number}", a.Title }),
-        });
+        return Results.Ok(new { Open = scope.Items(open) });
     }
 
     /// <summary>GET …/handover: the person's projects with role, open tickets and who can take over.</summary>
