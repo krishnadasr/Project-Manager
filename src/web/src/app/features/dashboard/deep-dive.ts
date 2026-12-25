@@ -29,7 +29,7 @@ const SCOPE_LABEL: Record<DashboardScope, string> = { Portfolio: 'All projects',
     h2 { margin: 0; font-size: 15px; font-weight: 600; }
     .link { all: unset; cursor: pointer; color: var(--link); font-weight: 600; min-height: 28px; display: inline-flex; align-items: center; }
     .link:hover { text-decoration: underline; } .link:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; border-radius: 4px; }
-    tr.on td { background: var(--pri-soft); }
+    tr.on { background: var(--pri-soft); }
     tfoot td { font-weight: 600; }
     .srow { display: grid; grid-template-columns: 120px minmax(0, 1fr) 64px; align-items: center; gap: 10px; }
     .srow > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

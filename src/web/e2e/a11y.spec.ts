@@ -21,7 +21,7 @@ test.describe('accessibility', () => {
     await page.request.post('/api/auth/signup', { headers: h, data: { name: 'Axe Owner', email, password: `axe-pass-${run}-ok`, orgName: `Axe ${run}`, acceptTerms: true } });
     const link = new URL(await lastLink(email));
     await page.goto(new URL(link.pathname + link.search, baseURL).toString());
-    await expect(page).toHaveURL(/dashboard/);
+    await expect(page).toHaveURL(/welcome/);
     const project = await page.request.post('/api/projects', { headers: h, data: { template: 'Scrum', name: 'Axe app', key: 'AXE', sprintLengthWeeks: 2, estimates: 'Points', visibility: 'Org', people: [] } });
     const { id } = await project.json();
     await page.request.post(`/api/projects/${id}/tickets`, { headers: h, data: { type: 'Task', title: 'Axe ticket' } });

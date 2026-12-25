@@ -19,7 +19,7 @@ export function bandColor(band: string | null | undefined): string {
   styles: `
     .top { display: flex; align-items: center; gap: 14px; }
     .score { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
-    .band { font-weight: 600; }
+    .band { font-weight: 600; white-space: nowrap; }
     ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     li { display: flex; gap: 8px; align-items: baseline; }
     .pts { font-weight: 600; min-width: 34px; color: var(--block); }

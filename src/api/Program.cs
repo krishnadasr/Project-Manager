@@ -30,7 +30,14 @@ var builder = WebApplication.CreateBuilder(args);
 var db = builder.Configuration.GetConnectionString("Db")
     ?? throw new InvalidOperationException("ConnectionStrings:Db is missing (user-secrets or Key Vault).");
 
-builder.Services.AddProblemDetails();
+// Someone deleted the row between reading and saving it: a 409 with a clear title, not a 500.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+{
+    if (c.Exception is DbUpdateConcurrencyException)
+    {
+        c.ProblemDetails.Title = "Someone else just changed or deleted this. Reload the page and try again.";
+    }
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddPlatform();
@@ -118,7 +125,7 @@ app.Use((ctx, next) =>
     return next(ctx);
 });
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = e => e is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError });
 app.UseStatusCodePages();
 
 // Week 7: the app moved under /app. Old app URLs answer 301 to their new place (beta links and emails keep working);

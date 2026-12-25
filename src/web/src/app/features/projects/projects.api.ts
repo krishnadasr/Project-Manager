@@ -54,6 +54,13 @@ export interface Status {
   wipLimit: number | null;
 }
 
+/** A project template with the statuses a new project gets (built-in, or the org's own). */
+export interface WorkflowTemplate {
+  template: Template;
+  custom: boolean;
+  statuses: { name: string; category: Category }[];
+}
+
 export interface Project {
   id: string;
   key: string;
@@ -144,6 +151,10 @@ export class ProjectsApi {
    */
   get(id: string): Promise<Project> {
     return firstValueFrom(this.http.get<Project>(`${this.base}/${id}`));
+  }
+  /** Every template with its starting statuses. */
+  templates(): Promise<WorkflowTemplate[]> {
+    return firstValueFrom(this.http.get<WorkflowTemplate[]>(`${this.base}/templates`));
   }
   /**
    * A free key suggested from the name.

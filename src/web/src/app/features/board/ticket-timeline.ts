@@ -50,7 +50,7 @@ function days(a: string, b: string): number {
     .bar.epic { background: var(--sand); }
     .bar.blocked { background: var(--block); }
     .bar.point { width: 12px !important; height: 12px; margin-top: 4px; border-radius: 50%; }
-    .diamond { position: absolute; top: 9px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--sand); }
+    .diamond { position: absolute; top: 17px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--sand); }
     svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
     .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
   `,
@@ -60,7 +60,7 @@ function days(a: string, b: string): number {
         <button type="button" role="tab" [attr.aria-selected]="scale() === 'weeks'" (click)="scale.set('weeks')">Weeks</button>
         <button type="button" role="tab" [attr.aria-selected]="scale() === 'months'" (click)="scale.set('months')">Months</button>
       </div>
-      @if (undated()) { <span class="mut small">{{ undated() }} tickets have no dates and are not shown.</span> }
+      @if (undated()) { <span class="mut small">{{ undated() === 1 ? '1 ticket has' : undated() + ' tickets have' }} no dates and {{ undated() === 1 ? 'is' : 'are' }} not shown.</span> }
     </div>
     @if (bars().length) {
       <section class="box tl" style="padding:10px">
@@ -169,7 +169,7 @@ export class TicketTimeline {
     for (let i = 0; i < this.span(); i++) {
       const d = new Date(Date.parse(o.start + 'T00:00:00') + i * DAY);
       const weekly = this.scale() === 'weeks' ? d.getDay() === 1 : d.getDate() === 1;
-      if (weekly) out.push({ x: i * this.dayW(), label: d.toLocaleDateString(undefined, this.scale() === 'weeks' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' }) });
+      if (weekly) out.push({ x: i * this.dayW(), label: d.toLocaleDateString('en-GB', this.scale() === 'weeks' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' }) });
     }
     return out;
   });

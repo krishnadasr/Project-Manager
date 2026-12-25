@@ -2,8 +2,10 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal } fro
 import { ActivatedRoute } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Badge } from '../../shared/ui/avatar-badge';
+import { ask } from '../../shared/ui/ask-dialog';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
+import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { AvailableRepo, GitApi, GitAutomation, GitStatus } from './git.api';
 
@@ -124,6 +126,7 @@ export class IntegrationsTab {
   /** The project. */
   readonly projectId = input.required<string>();
 
+  private readonly overlays = inject(Overlays);
   private readonly api = inject(GitApi);
   private readonly toasts = inject(Toasts);
   private readonly route = inject(ActivatedRoute);
@@ -182,7 +185,7 @@ export class IntegrationsTab {
    * @param name Its name, for the confirm.
    */
   protected async unlink(repoId: string, name: string): Promise<void> {
-    if (confirm(`Unlink ${name}? Its branches and pull requests stop showing on this project's tickets.`)) {
+    if (await ask(this.overlays, { title: `Unlink ${name}?`, body: 'Its branches and pull requests stop showing on this project’s tickets.', confirm: 'Unlink', danger: true })) {
       await this.run(async () => {
         await this.api.unlink(this.projectId(), repoId);
         this.available.set(null);

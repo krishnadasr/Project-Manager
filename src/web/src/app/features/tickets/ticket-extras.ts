@@ -72,7 +72,7 @@ export class TicketChecklist {
    * @param box The text box.
    */
   protected async add(box: HTMLInputElement): Promise<void> {
-    if (!box.value.trim()) return;
+    if (!box.value.trim()) return box.focus();
     await this.run(this.api.addItem(this.ticket().id, box.value.trim()));
     box.value = '';
   }
@@ -135,7 +135,7 @@ export class TicketChecklist {
       <h3>Links ({{ links().length }})</h3>
       @for (l of links(); track l.id) {
         <div class="link">
-          <span class="mut small">{{ label(l.type) }}</span>
+          <span class="mut small nowrap">{{ label(l.type) }}</span>
           <a class="num" [routerLink]="['/app/tickets', l.ticket.key]" (click)="navigated.emit()">{{ l.ticket.key }}</a>
           <span class="grow">{{ l.ticket.title }}</span>
           @if (canEdit()) {
@@ -218,7 +218,7 @@ export class TicketLinks {
    * @param box The key box.
    */
   protected async link(type: string, box: HTMLInputElement): Promise<void> {
-    if (!box.value.trim()) return;
+    if (!box.value.trim()) return box.focus();
     const close = type === 'Duplicates' && this.closeDuplicate();
     if (await this.run(this.api.addLink(this.ticket().id, type as LinkType, box.value.trim(), close))) {
       box.value = '';

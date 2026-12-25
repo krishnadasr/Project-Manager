@@ -16,6 +16,7 @@ import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
 import { GettingStarted } from '../onboarding/getting-started';
 import { PeopleApi, Team } from '../people/people.api';
 import { TicketPanel } from '../tickets/ticket-panel';
+import { TicketsApi } from '../tickets/tickets.api';
 import { LoadTable } from '../workload/load-table';
 import { Workload, WorkloadApi } from '../workload/workload.api';
 import { Burnup } from './burnup';
@@ -79,9 +80,9 @@ const RISK = {
     .num a { color: inherit; text-decoration: none; }
     .num a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
     .kpi:has(a:focus-visible) { outline: 2px solid var(--pri); } .num a:focus-visible { outline: none; }
-    select { height: 36px; }
+    select { height: 36px; max-width: min(260px, 100%); text-overflow: ellipsis; }
     @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: minmax(0, 1fr); } .w2, .w3 { grid-column: auto; } .desk { display: none; } .seg { overflow-x: auto; max-width: 100%; } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid, .projects { grid-template-columns: minmax(0, 1fr); } .w2, .w3 { grid-column: auto; } .desk { display: none; } }
   `,
   template: `
     @if (customizing()) {
@@ -394,13 +395,15 @@ export class Dashboard {
   /** Name of the picked project. */
   protected readonly projectName = computed(() => this.projectList().find((p) => p.id === this.projectId())?.name ?? '');
 
-  /** Loads now, and again on every live notification. */
+  /** Loads now, and again on every live notification and new ticket. */
   constructor() {
     // Live: a notification ping (block, assignment, mention) refreshes the numbers. The effect's first run is the initial load.
     const notes = inject(NotificationsService);
+    const tickets = inject(TicketsApi);
     inject(PeopleApi).teams().then((t) => this.teams.set(t.filter((x) => !x.archived)), () => undefined);
     effect(() => {
       notes.pings();
+      tickets.created();
       untracked(() => void this.load());
     });
   }

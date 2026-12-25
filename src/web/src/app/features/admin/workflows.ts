@@ -5,8 +5,8 @@ import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Toasts } from '../../shared/ui/toast';
 import { TEMPLATES } from '../projects/create-project';
-import { CATEGORIES, Category, Template } from '../projects/projects.api';
-import { AdminApi, WorkflowTemplate } from './admin.api';
+import { CATEGORIES, Category, Template, WorkflowTemplate } from '../projects/projects.api';
+import { AdminApi } from './admin.api';
 
 /** Admin console > Workflow templates: the statuses new projects start with (FR-3.5). */
 @Component({
@@ -16,7 +16,6 @@ import { AdminApi, WorkflowTemplate } from './admin.api';
   styles: `
     section { padding: 16px; margin-top: 12px; display: grid; gap: 8px; }
     .s { display: grid; grid-template-columns: minmax(0, 1fr) 150px 36px 36px 36px; gap: 8px; align-items: center; }
-    .seg { flex-wrap: wrap; width: max-content; max-width: 100%; }
     @media (max-width: 600px) { .s { grid-template-columns: minmax(0, 1fr) 36px 36px 36px; } .s select { grid-column: 1 / -1; grid-row: 2; } .s { padding-bottom: 8px; border-bottom: 1px solid var(--line); } }
   `,
   template: `

@@ -105,6 +105,13 @@ export class ProjectBoard {
   /** The filter, read from the URL (every view is a link). */
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
   protected readonly f = computed(() => readFilter(this.query()));
+  /** True while the "Filters" panel is open. */
+  protected readonly more = signal(false);
+  /** How many filters inside the panel are on; its button shows the number, so a hidden filter is never a surprise. */
+  protected readonly moreCount = computed(() => {
+    const f = this.f();
+    return [f.status.length, f.type.length, f.priority, f.label.length, f.field, f.milestone, f.dueFrom || f.dueTo, f.blocked, f.pr].filter(Boolean).length;
+  });
   /** Open (planned or active) sprints, for the filter. */
   protected readonly sprints = signal<SprintSummary[]>([]);
   /** The active sprint: the board's default sprint filter. */
@@ -195,6 +202,11 @@ export class ProjectBoard {
     void this.router.navigate([], { queryParams: filterParams(change), queryParamsHandling: 'merge', replaceUrl: true });
   }
 
+  /** Switches off every filter inside the "Filters" panel. */
+  protected clearMore(): void {
+    this.setFilter({ status: [], type: [], priority: '', label: [], field: '', milestone: '', dueFrom: '', dueTo: '', blocked: false, pr: false });
+  }
+
   /**
    * Sets a view option (view, lanes, cols) in the URL.
    * @param key The param.
@@ -276,14 +288,22 @@ export class ProjectBoard {
     }
   }
 
-  /** Loads the board when the project changes and tracks the phone layout. */
+  /** Loads the board when the project changes or a ticket was created, and tracks the phone layout. */
   constructor() {
-    effect(() => void this.load(this.id()));
+    effect(() => {
+      this.api.created();
+      void this.load(this.id());
+    });
+    // The top bar's New ticket button adds to the sprint on screen.
+    effect(() => this.api.board.set({ projectId: this.id(), sprintId: this.sprints().find((x) => x.id === (this.f().sprint || this.activeSprint()))?.id }));
     const mq = matchMedia('(max-width: 767px)');
     this.narrow.set(mq.matches);
     const onChange = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
     mq.addEventListener('change', onChange);
-    inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onChange));
+    inject(DestroyRef).onDestroy(() => {
+      mq.removeEventListener('change', onChange);
+      this.api.board.set(null);
+    });
   }
 
   /**
@@ -435,13 +455,11 @@ export class ProjectBoard {
   }
 
   /**
-   * Opens New ticket for this project; reloads after.
-   * @param statusId Column to create in (optional).
+   * Opens New ticket for this project; the board reloads by itself after a create.
+   * @param statusId Column to create in.
    */
-  protected newTicket(statusId?: string): void {
-    this.overlays
-      .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId }, 'New ticket')
-      .closed.subscribe(() => void this.load(this.id()));
+  protected newTicket(statusId: string): void {
+    this.overlays.openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId }, 'New ticket');
   }
 
   /**

@@ -35,7 +35,7 @@ interface PendingInvite {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkMenuModule, ReactiveFormsModule, Avatar, Badge, Button, Field, Icon],
   styles: `
-    .person { display: flex; align-items: center; gap: 10px; }
+    .person { display: flex; align-items: center; gap: 10px; min-width: 190px; }
     .invite { padding: 16px; margin-bottom: 16px; }
     .invite form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
     .invite .label { flex: 1 1 220px; }
@@ -84,9 +84,9 @@ interface PendingInvite {
               <td><span class="person"><app-avatar [name]="m.name" [size]="28" /><span>{{ m.name }}<br /><span class="mut small mail">{{ m.email }}</span></span></span></td>
               <td data-label="Org role">
                 @if (canManage()) {
-                  <select appField [attr.aria-label]="'Org role for ' + m.name" [value]="m.role" (change)="setRole(m, $any($event.target).value)">
+                  <select appField [attr.aria-label]="'Org role for ' + m.name" [value]="m.role" [disabled]="!inviteRoles().includes(m.role)" (change)="setRole(m, $any($event.target).value)">
                     @for (r of roles; track r) {
-                      <option [value]="r" [selected]="r === m.role">{{ label[r] }}</option>
+                      <option [value]="r" [selected]="r === m.role" [disabled]="!inviteRoles().includes(r)">{{ label[r] }}</option>
                     }
                   </select>
                 } @else {
@@ -144,7 +144,7 @@ interface PendingInvite {
       </table>
     </section>
 
-    <section class="box matrix" aria-label="Permission matrix">
+    <section class="box matrix" aria-label="Permission matrix" tabindex="0">
       <h2>Permission matrix</h2>
       <div class="mut small" style="margin-bottom:10px">Read-only: what each project role can do.</div>
       <table class="table keep">
@@ -203,7 +203,7 @@ export class Members implements OnInit {
   protected readonly canInvite = computed(() => this.auth.me() !== null && this.auth.can('org.members.invite'));
   /** True when the user may change roles and managers. */
   protected readonly canManage = computed(() => this.auth.me() !== null && this.auth.can('org.members.manage'));
-  /** Roles the user may invite as (only an Owner can invite an Owner). */
+  /** Roles the user may give or change (only an Owner can invite, make or change an Owner). */
   protected readonly inviteRoles = computed(() => this.roles.filter((r) => r !== 'Owner' || this.auth.me()?.orgRole === 'Owner'));
   /** Project role names (grid columns). */
   protected readonly projectRoles = computed(() => Object.keys(this.matrix()?.project ?? {}));

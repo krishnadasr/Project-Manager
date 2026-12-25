@@ -6,18 +6,16 @@
 <div class="frame">
   <nav class="side glass" aria-label="Main">
     <div class="brand"><span class="logo" aria-hidden="true"></span><b>{{ brand.name }}</b></div>
-    <button appButton type="button" class="org">
-      <span class="org-name">
-        @if (auth.me()?.orgLogo) {
-          <img src="/api/org/logo" alt="" width="20" height="20" />
-        } @else {
-          <span class="mut small">Org</span>
-        }
-        {{ auth.me()?.orgName }}</span>
-      <app-icon name="chevronDown" [size]="16" />
-    </button>
+    <div class="org">
+      @if (auth.me()?.orgLogo) {
+        <img src="/api/org/logo" alt="" width="20" height="20" />
+      } @else {
+        <span class="mut small">Org</span>
+      }
+      <span class="org-name" [title]="auth.me()?.orgName ?? ''">{{ auth.me()?.orgName }}</span>
+    </div>
     @for (n of nav; track n.path) {
-      <a class="nav-link" [routerLink]="n.path" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon [name]="n.icon" />{{ n.label }}</a>
+      <a class="nav-link" [routerLink]="n.path" [class.on]="isOn(n.path)" [attr.aria-current]="isOn(n.path) ? 'page' : null"><app-icon [name]="n.icon" />{{ n.label }}</a>
     }
     <div class="grow"></div>
     @if (auth.can('org.members.view')) {
@@ -31,7 +29,7 @@
   <div class="main-col">
     <div class="top">
       <header class="bar glass">
-        <button type="button" class="search" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" (click)="openSearch()">
+        <button type="button" class="search" aria-keyshortcuts="Control+K Meta+K" (click)="openSearch()">
           <app-icon name="search" />
           <span class="ph">Search tickets, projects, people</span>
           <kbd>{{ mac ? '⌘ K' : 'Ctrl K' }}</kbd>
@@ -79,7 +77,7 @@
   <a class="tab" routerLink="/app/my-day" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="myDay" [size]="23" /><span>My Day</span></a>
   <a class="tab" routerLink="/app/dashboard" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="dashboard" [size]="23" /><span>Dashboard</span></a>
   <a appButton="primary" class="fab" aria-label="New ticket" routerLink="/app/tickets/new"><app-icon name="plus" [size]="24" [stroke]="2.2" /></a>
-  <a class="tab" routerLink="/app/board" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon name="board" [size]="23" /><span>Board</span></a>
+  <a class="tab" routerLink="/app/board" [class.on]="isOn('/app/board')" [attr.aria-current]="isOn('/app/board') ? 'page' : null"><app-icon name="board" [size]="23" /><span>Board</span></a>
   <a class="tab" routerLink="/app/more" routerLinkActive="on" ariaCurrentWhenActive="page" aria-label="More pages"><app-icon name="more" [size]="23" /><span>More</span></a>
 </nav>
 

@@ -327,3 +327,15 @@ Built: `health-demo.spec.ts`. Checked by script in Chromium: 8 sizes, 2 themes, 
 - Print a legal page.
 - Windows high contrast (forced colours).
 - App clips (five feature pages, home tabs) in Safari, Firefox and on real phones: it plays, or the still image stays; low power mode shows Play.
+
+## Full app check (25 Dec 2026, branch `ui-audit`)
+Built: `shell.spec.ts`, `create-ticket.spec.ts`, and new cases in `my-day.spec.ts`, `projects.spec.ts`, `insights.spec.ts`, `RoleAccessTests`, `TicketCompletenessTests`, `Week12TwoFactorTests`, `Week9NotificationsTests`, `ProjectsTests`. Checked by script in Chromium: 80 screens, 7 widths, both themes, axe, 102 flows.
+- Safari, Firefox and real phones: filter bar wrapping, date boxes, side-scrolling tables, app dialogs with the on-screen keyboard.
+- Screen reader: capacity cells, lead-time columns, search button on phones.
+- New ticket on a sprint board: two sprints open, sprint completed by someone else while the dialog is open, "Create another".
+- Save on a deleted row (409): ticket, to-do, milestone, time entry.
+- Browser zoom 200 % and larger system text on the board and in tables.
+- Guest: every page opened by address, also with no project at all.
+- Compare the changed screens with the design canvas, board by board.
+- Tablet side menu on a real iPad and Android tablet, portrait and landscape, and with a mouse connected.
+- Filters panel: a saved view with hidden filters, and a project with many labels, fields and milestones.

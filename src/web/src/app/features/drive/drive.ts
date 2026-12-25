@@ -46,7 +46,7 @@ interface Group {
     .crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-weight: 600; }
     .crumbs button { border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; padding: 0; }
     .pick { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-align: left; min-width: 0; }
-    .pick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pick b { overflow-wrap: break-word; } @media (min-width: 768px) { td .pick { min-width: 190px; } }
     tr.sel { background: var(--pri-soft); }
     .ico { width: 28px; height: 28px; border-radius: 6px; flex: none; object-fit: cover; display: grid; place-items: center; background: var(--track); color: var(--mut); }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
@@ -65,7 +65,7 @@ interface Group {
   `,
   template: `
     @if (project(); as p) {
-      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ p.name }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ p.name }}</a></div>
       <div class="page-head">
         <h1 class="grow">Drive</h1>
         @if (canUpload()) {
@@ -220,7 +220,7 @@ interface Group {
                           </td>
                           <td class="mut" data-label="Type">{{ kindOf(f.name) }}</td>
                           <td class="mut num" data-label="Size">{{ size(f.size) }}</td>
-                          <td class="mut" data-label="Added">{{ f.createdAt | date: 'd MMM' }}</td>
+                          <td class="mut num" data-label="Added">{{ f.createdAt | date: 'd MMM' }}</td>
                           <td class="mut" data-label="By">{{ f.uploadedByName }}</td>
                         </tr>
                       }
@@ -459,7 +459,7 @@ export class Drive {
     if (p !== 'assets') return [{ label: '', files }];
     const groups = new Map<string, DriveFile[]>();
     for (const f of files) {
-      const labels = this.assetsBy() === 'date' ? [new Date(f.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })] : this.uniqueTickets(f.usedIn).map((u) => `${u.key} ${u.title}`);
+      const labels = this.assetsBy() === 'date' ? [new Date(f.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })] : this.uniqueTickets(f.usedIn).map((u) => `${u.key} ${u.title}`);
       for (const l of labels.length ? labels : ['Not used in a ticket']) groups.set(l, [...(groups.get(l) ?? []), f]);
     }
     return [...groups].map(([label, list]) => ({ label, files: list }));
@@ -647,7 +647,7 @@ export class Drive {
    * @param f The file.
    */
   protected async restore(f: DriveFile): Promise<void> {
-    await this.act(() => this.api.restore(this.id(), f.id), `${f.name} restored.`);
+    if (await this.act(() => this.api.restore(this.id(), f.id), `${f.name} restored.`)) this.selectedId.set(null);
   }
 
   /**

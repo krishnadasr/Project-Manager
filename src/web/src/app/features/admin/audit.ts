@@ -22,7 +22,7 @@ import { AdminApi, AuditFilter, AuditPage, saveFile } from './admin.api';
       <button appButton type="button" [disabled]="busy()" (click)="csv()"><app-icon name="download" [size]="16" />Export CSV</button>
     </div>
     <form class="filters" (submit)="$event.preventDefault()">
-      <label class="label">Search <input appField type="search" placeholder="Person, target or IP address" (change)="set({ q: $any($event.target).value })" /></label>
+      <label class="label">Search <input appField type="search" placeholder="Person, target or IP address" (input)="typed($any($event.target).value)" /></label>
       <label class="label"
         >Action
         <select appField (change)="set({ action: $any($event.target).value })">
@@ -39,7 +39,7 @@ import { AdminApi, AuditFilter, AuditPage, saveFile } from './admin.api';
       <div class="alert" role="alert">{{ error() }}</div>
     }
     @if (data(); as d) {
-      <section class="box" style="overflow:hidden">
+      <section class="box" style="overflow-x:auto">
         <table class="table">
           <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>From</th></tr></thead>
           <tbody>
@@ -47,7 +47,7 @@ import { AdminApi, AuditFilter, AuditPage, saveFile } from './admin.api';
               <tr>
                 <td class="num">{{ e.at | date: 'd MMM y, HH:mm' }}</td>
                 <td data-label="Who">{{ e.who }}</td>
-                <td data-label="Action">{{ e.action }}</td>
+                <td data-label="Action" class="nowrap">{{ e.action }}</td>
                 <td data-label="Target"><span>{{ e.target ?? '—' }}@if (e.detail) {<div class="mut small">{{ e.detail }}</div>}</span></td>
                 <td data-label="From" class="mut small num" [title]="e.userAgent ?? ''">{{ e.ip ?? '—' }}</td>
               </tr>
@@ -87,9 +87,21 @@ export class Audit {
   /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
 
+  /** Waits for a pause in typing. */
+  private timer?: ReturnType<typeof setTimeout>;
+
   /** Reads the newest entries. */
   constructor() {
     void this.go(0);
+  }
+
+  /**
+   * Searches 250 ms after the last key.
+   * @param q The search text.
+   */
+  protected typed(q: string): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.set({ q }), 250);
   }
 
   /**

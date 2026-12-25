@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Status } from '../projects/projects.api';
 import type { CustomField, FieldValues } from './custom-fields';
@@ -160,6 +160,10 @@ export interface Activity {
 export class TicketsApi {
   /** HTTP client for API calls. */
   private readonly http = inject(HttpClient);
+  /** Bumped after each new ticket, so open lists refresh wherever it was created from. */
+  readonly created = signal(0);
+  /** The open board and the sprint it shows; a new ticket for that project joins the sprint. Null when no board is open. */
+  readonly board = signal<{ projectId: string; sprintId?: string } | null>(null);
 
   /**
    * A project's tickets.

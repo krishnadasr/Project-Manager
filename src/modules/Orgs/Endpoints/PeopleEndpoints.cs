@@ -31,7 +31,8 @@ public static class PeopleEndpoints
     public static void MapPeopleEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/people", Directory).RequireOrgPermission(Permissions.OrgMembersView);
-        app.MapGet("/api/people/{userId:guid}", Profile).RequireOrgPermission(Permissions.OrgMembersView);
+        // Checks inside: a guest may read their own profile (their Profile page needs it), nobody else's.
+        app.MapGet("/api/people/{userId:guid}", Profile);
 
         app.MapGet("/api/org/teams", Teams).RequireOrgPermission(Permissions.OrgMembersView);
         app.MapPost("/api/org/teams", (TeamRequest req, OrgsDbContext db, CancellationToken ct) => SaveTeam(null, req, db, ct)).RequireOrgPermission(Permissions.OrgAdmin);
@@ -66,6 +67,16 @@ public static class PeopleEndpoints
     /// <summary>GET /api/people/{userId}: one profile, also of a deactivated person. Leave dates go to the person, their managers and admins; the reason to nobody else.</summary>
     private static async Task<IResult> Profile(Guid userId, OrgsDbContext db, ICurrentUser me, IUserClock clock, TimeProvider time, CancellationToken ct)
     {
+        if (await me.GetOrgRoleAsync(ct) is not { } role)
+        {
+            return Results.Problem(statusCode: 401, title: "Sign in first.");
+        }
+
+        if (userId != me.UserId && !Permissions.OrgHas(role, Permissions.OrgMembersView))
+        {
+            return PermissionFilters.Forbidden();
+        }
+
         var all = await db.Members.AsNoTracking().ToListAsync(ct);
         if (all.FirstOrDefault(x => x.UserId == userId) is not { } m)
         {
@@ -76,7 +87,7 @@ public static class PeopleEndpoints
         var today = await TodayAsync(db, time, ct);
         var leave = await db.TimeOff.Where(t => t.UserId == userId && t.EndDate >= today).OrderBy(t => t.StartDate)
             .Select(t => new { t.StartDate, t.EndDate, t.HalfDay }).ToListAsync(ct);
-        var seesDates = userId == me.UserId || Permissions.OrgHas(await me.GetOrgRoleAsync(ct), Permissions.OrgAdmin) || IsAbove(all, me.UserId, m);
+        var seesDates = userId == me.UserId || Permissions.OrgHas(role, Permissions.OrgAdmin) || IsAbove(all, me.UserId, m);
         return Results.Ok(new
         {
             m.UserId, Name = People.NameOf(m), m.Email, m.Role, m.Title, m.Skills, m.WeeklyHours, m.JoinedAt, Active = m.DeactivatedAt is null,

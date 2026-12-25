@@ -35,7 +35,6 @@ export function enabledKeys(p: NotificationPrefs): string[] {
     th, td { padding: 8px 6px; border-top: 1px solid var(--line); text-align: center; }
     th:first-child, td:first-child { text-align: left; }
     thead th { border-top: 0; font-weight: 600; font-size: 12px; color: var(--mut); }
-    input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--pri); }
     .days { display: flex; flex-wrap: wrap; gap: 6px; }
     .days label { display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); }
   `,

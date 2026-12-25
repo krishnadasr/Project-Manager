@@ -29,7 +29,7 @@ import { YourData } from './your-data';
         <h2 id="appearance">Appearance</h2>
         <div class="stack" style="gap:6px">
           <span class="mut small" id="theme-label">Theme</span>
-          <div class="seg glass" role="radiogroup" aria-labelledby="theme-label" style="align-self:start">
+          <div class="seg glass" role="radiogroup" aria-labelledby="theme-label">
             @for (t of themes; track t.id) {
               <button type="button" role="radio" [attr.aria-checked]="theme.theme() === t.id" (click)="theme.set(t.id)">{{ t.label }}</button>
             }
@@ -38,7 +38,7 @@ import { YourData } from './your-data';
 
         <div class="stack" style="gap:6px">
           <span class="mut small" id="preset-label">Glass</span>
-          <div class="seg glass" role="radiogroup" aria-labelledby="preset-label" style="align-self:start;flex-wrap:wrap">
+          <div class="seg glass" role="radiogroup" aria-labelledby="preset-label">
             @for (p of presets; track p.name) {
               <button type="button" role="radio" [attr.aria-checked]="preset() === p.name" (click)="glass.preset(p.cards, p.buttons)">{{ p.name }}</button>
             }

@@ -21,7 +21,9 @@ import { PeopleApi } from '../people/people.api';
   template: `
     <div class="row-wrap">
       <h2 id="me" class="grow">Profile</h2>
-      <a class="small" [routerLink]="['/app/people', auth.me()?.userId]">See how others see it</a>
+      @if (auth.can('org.members.view')) {
+        <a class="small" [routerLink]="['/app/people', auth.me()?.userId]">See how others see it</a>
+      }
     </div>
     <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
       <div class="two">

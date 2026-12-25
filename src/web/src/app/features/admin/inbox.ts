@@ -57,7 +57,7 @@ interface InboxView {
         <h2 id="cm">Contact messages ({{ d.contact.length }})</h2>
         @for (c of d.contact; track $index) {
           <article class="stack" style="gap:4px">
-            <div><b>{{ c.name }}</b> <span class="mut">&lt;{{ c.email }}&gt; · {{ c.createdAt | date: 'd MMM y, HH:mm' }}</span></div>
+            <div><b>{{ c.name }}</b>&ngsp;<span class="mut">&lt;{{ c.email }}&gt; · {{ c.createdAt | date: 'd MMM y, HH:mm' }}</span></div>
             <div class="msg">{{ c.message }}</div>
           </article>
         } @empty {

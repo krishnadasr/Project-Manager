@@ -1,10 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { Project } from '../projects/projects.api';
-import { TicketRow } from '../tickets/tickets.api';
+import { TicketRow, TicketsApi } from '../tickets/tickets.api';
 import { ProjectBoard, rankBetween } from './project-board';
 import { iso } from './ticket-calendar';
 import { matches, readFilter } from './ticket-filter';
@@ -91,10 +91,39 @@ describe('Board', () => {
   });
 
   it('opens as a board without swimlanes when the URL has no view or lanes', async () => {
-    const { el } = await render(['project.view']);
+    const { fixture, el } = await render(['project.view']);
     expect(el.querySelector('.views [aria-selected="true"]')?.textContent).toContain('Board');
     expect(el.querySelector('.lane-head')).toBeNull();
+    (el.querySelector('.more-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
     expect((el.querySelector('[aria-label="Swimlanes"]') as HTMLSelectElement | null)?.value).toBe('none');
+  });
+
+  it('keeps extra filters behind the Filters button, counts the ones that are on and clears them together', async () => {
+    const { fixture, el } = await render(['project.view']);
+    const settle = async () => { await flush(); fixture.detectChanges(); };
+    const button = el.querySelector('.more-btn') as HTMLButtonElement;
+    expect(el.querySelector('#more-filters')).toBeNull();
+    await TestBed.inject(Router).navigate([], { queryParams: { priority: 'High', blocked: '1', assignee: 'u1' } });
+    await settle();
+    expect(button.querySelector('.n')?.textContent).toBe('2'); // Assignee has its own box and is not counted
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect((el.querySelector('[aria-label="Priority"]') as HTMLSelectElement).value).toBe('High');
+    ([...el.querySelectorAll('#more-filters button')].find((b) => b.textContent!.includes('Clear')) as HTMLButtonElement).click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/?assignee=u1');
+    expect(button.querySelector('.n')).toBeNull();
+    expect((el.querySelector('[aria-label="Priority"]') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('tells the top bar which project and sprint are on screen, until the board closes', async () => {
+    const { fixture } = await render(['project.view']);
+    const api = TestBed.inject(TicketsApi);
+    expect(api.board()).toEqual({ projectId: 'p1', sprintId: undefined });
+    fixture.destroy();
+    expect(api.board()).toBeNull();
   });
 
   it.each([undefined, 'assignee'] as const)('phone: a column chip scrolls every lane to that column (lanes: %s)', async (lanes) => {

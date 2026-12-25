@@ -31,7 +31,7 @@ function monday(d: Date): Date {
   imports: [CdkDrag, CdkDropList, CdkDropListGroup, Button, Icon],
   styles: `
     .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    .head h2 { margin: 0; font-size: 16px; flex: 1; }
+    .head h2 { margin: 0; font-size: 16px; min-width: 130px; text-align: center; } .head .seg { margin-left: auto; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .dow { font-size: 12px; color: var(--mut); padding: 0 6px; }
     .day { min-height: 104px; padding: 6px; display: flex; flex-direction: column; gap: 4px; border-radius: var(--radius-field); }
@@ -41,8 +41,8 @@ function monday(d: Date): Date {
     .n { font-size: 12px; }
     .chip { display: block; width: 100%; text-align: left; font: 12px var(--font); padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 28px; }
     .chip.blocked { border-color: var(--block); }
-    .ms { font-size: 11px; font-weight: 600; color: var(--sand-ink); display: flex; align-items: center; gap: 4px; }
-    .ms::before { content: ''; width: 8px; height: 8px; transform: rotate(45deg); background: var(--sand); flex: none; }
+    .ms { font-size: 11px; font-weight: 600; color: var(--sand-ink); display: block; padding-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ms::before { content: ''; width: 8px; height: 8px; transform: rotate(45deg); background: var(--sand); display: inline-block; margin-right: 5px; }
     .agenda .dayrow { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   `,
   template: `
@@ -88,7 +88,7 @@ function monday(d: Date): Date {
           </section>
         }
       </div>
-      <div class="mut small" style="margin-top:8px">{{ canEdit() ? 'Drag a ticket to another day to change its due date.' : 'Tickets appear on their due date.' }}{{ undated() ? ' ' + undated() + ' shown tickets have no due date.' : '' }}</div>
+      <div class="mut small" style="margin-top:8px">{{ canEdit() ? 'Drag a ticket to another day to change its due date.' : 'Tickets appear on their due date.' }}{{ undated() ? ' ' + undated() + (undated() === 1 ? ' shown ticket has' : ' shown tickets have') + ' no due date.' : '' }}</div>
     }
   `,
 })
@@ -115,9 +115,9 @@ export class TicketCalendar {
 
   protected readonly title = computed(() => {
     const c = this.cursor();
-    if (this.mode() === 'month' || this.narrow()) return c.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    if (this.mode() === 'month' || this.narrow()) return c.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     const m = monday(c);
-    return `Week of ${m.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    return `Week of ${m.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
   });
 
   protected readonly days = computed(() => {
@@ -154,7 +154,7 @@ export class TicketCalendar {
     const key = iso(d);
     return {
       iso: key, day: d.getDate(), inMonth: d.getMonth() === month,
-      label: d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+      label: d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
       tickets: this.byDay().get(key) ?? [],
       milestones: this.milestones().filter((m) => m.targetDate === key),
     };

@@ -35,7 +35,7 @@ import { ProjectRow, ProjectsApi } from './projects.api';
       }
     </div>
 
-    <section class="box" style="overflow:hidden">
+    <section class="box" style="overflow-x:auto">
       @if (!loaded()) {
         <div class="mut" style="padding:16px">Loading projects…</div>
       } @else if (rows().length === 0) {

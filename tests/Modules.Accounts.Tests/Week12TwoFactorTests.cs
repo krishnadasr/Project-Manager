@@ -34,6 +34,23 @@ public sealed class Week12TwoFactorTests(TestApp app) : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task Opening_the_setup_page_keeps_other_devices_signed_in_and_the_newest_key_counts()
+    {
+        var user = await app.SignUpAsync("Sid Setup", "sid@w12.dev");
+        var stamp = await StampAsync();
+        await user.PostAsync("/api/me/two-factor/setup", null);
+        var (key, _) = await TurnOnAsync(user, () => StampAsync().ContinueWith(s => Assert.Equal(stamp, s.Result)));
+        Assert.NotEqual(stamp, await StampAsync()); // turning it on still ends the other sessions
+        Assert.NotEmpty(key);
+
+        async Task<string?> StampAsync()
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<AccountsDbContext>().Users.Where(u => u.Email == "sid@w12.dev").Select(u => u.SecurityStamp).SingleAsync();
+        }
+    }
+
+    [Fact]
     public async Task A_recovery_code_works_once_and_is_stored_hashed()
     {
         var user = await app.SignUpAsync("Rae Cover", "rae@w12.dev");
@@ -55,10 +72,15 @@ public sealed class Week12TwoFactorTests(TestApp app) : IClassFixture<TestApp>
         }
     }
 
-    private static async Task<(string Key, string[] Codes)> TurnOnAsync(HttpClient client)
+    private static async Task<(string Key, string[] Codes)> TurnOnAsync(HttpClient client, Func<Task>? beforeEnable = null)
     {
         var setup = await (await client.PostAsync("/api/me/two-factor/setup", null)).Content.ReadFromJsonAsync<JsonElement>();
         var key = setup.GetProperty("key").GetString()!;
+        if (beforeEnable is not null)
+        {
+            await beforeEnable();
+        }
+
         var on = await client.PostAsJsonAsync("/api/me/two-factor/enable", new { code = Totp.Code(key) });
         Assert.True(on.IsSuccessStatusCode, await on.Content.ReadAsStringAsync());
         return (key, (await on.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("recoveryCodes").Deserialize<string[]>()!);

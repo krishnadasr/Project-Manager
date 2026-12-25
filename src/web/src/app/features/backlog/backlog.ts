@@ -57,7 +57,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
   `,
   template: `
     @if (data(); as b) {
-      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ projectName() }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', id()]">{{ projectName() }}</a></div>
       <div class="page-head">
         <h1 class="grow">Backlog and sprint planning</h1>
         @if (b.canPlan) {
@@ -109,7 +109,7 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
               }
               @if (capacity(s); as c) {
                 <details class="cap" [open]="c.over.length > 0">
-                  <summary><span [style.color]="c.planned > c.available ? 'var(--block)' : null">{{ c.planned }} of {{ c.available }} h committed</span>@if (c.over.length) { <app-badge tone="block">{{ c.over.length }} over capacity</app-badge>}</summary>
+                  <summary><span [style.color]="c.planned > c.available ? 'var(--block)' : null">{{ c.planned }} of {{ c.available }} h committed</span>@if (c.over.length) {&ngsp;<app-badge tone="block">{{ c.over.length }} over capacity</app-badge>}</summary>
                   @for (p of s.load; track p.userId) {
                     <div class="cp">
                       <span class="t">{{ p.name }}{{ p.leaveDays ? ' · ' + p.leaveDays + ' days off' : '' }}</span>
@@ -168,11 +168,11 @@ import { ActiveSprint, Backlog as BacklogData, BacklogTicket, PlannedSprint, Spr
           <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="menu" [size]="16" /></span>
           <span class="key">{{ t.key }}</span>
           <span class="main">
-            <a class="t" [routerLink]="['/app/tickets', t.key]">{{ t.title }}@if (t.blocked) { <app-badge tone="late">Blocked</app-badge>}</a>
+            <a class="t" [routerLink]="['/app/tickets', t.key]">{{ t.title }}@if (t.blocked) {&ngsp;<app-badge tone="late">Blocked</app-badge>}</a>
             <span class="who">{{ t.assigneeName ?? 'Unassigned' }}@if (sprintId && t.statusName) { · {{ t.statusName }}}</span>
           </span>
           <span class="pts" [title]="t.offScale ? 'Not on the current point scale' : ''">
-            {{ estimate(b, t) }}@if (t.offScale) { <app-badge tone="watch">off scale</app-badge>}
+            {{ estimate(b, t) }}@if (t.offScale) {&ngsp;<app-badge tone="watch">off scale</app-badge>}
           </span>
           @if (b.canPlan) {
             <button appButton="icon" class="mv" type="button" [cdkMenuTriggerFor]="moveMenu" [attr.aria-label]="'Move ' + t.key + ' to'"><app-icon name="dots" [size]="16" /></button>
@@ -231,9 +231,12 @@ export class Backlog {
   /** True when a sprint is running (only one may be active). */
   protected readonly hasActive = computed(() => !!this.data()?.sprints.some((s) => s.status === 'Active'));
 
-  /** Loads on route change and follows the phone breakpoint. */
+  /** Loads on route change and after a new ticket, and follows the phone breakpoint. */
   constructor() {
-    effect(() => void this.load(this.id()));
+    effect(() => {
+      this.tickets.created();
+      void this.load(this.id());
+    });
     const mq = matchMedia('(max-width: 767px)');
     this.narrow.set(mq.matches);
     const onChange = (e: MediaQueryListEvent) => this.narrow.set(e.matches);

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Badge } from '../../shared/ui/avatar-badge';
+import { ask } from '../../shared/ui/ask-dialog';
 import { Button, Field } from '../../shared/ui/button';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
@@ -189,7 +190,7 @@ export class QaRun {
   /** Finish run: locks the results; cases still Not run stay so (they count against the pass rate). */
   protected async finish(): Promise<void> {
     const left = this.run()?.progress.notRun ?? 0;
-    if (left && !confirm(`${left} case${left === 1 ? '' : 's'} not run yet. Finish anyway? They stay Not run.`)) {
+    if (left && !(await ask(this.overlays, { title: 'Finish this run?', body: `${left} case${left === 1 ? ' is' : 's are'} not run yet and will stay Not run.`, confirm: 'Finish run' }))) {
       return;
     }
 

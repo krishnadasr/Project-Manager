@@ -112,6 +112,14 @@ export class WorkApi {
   }
 
   /**
+   * Deletes a to-do.
+   * @param id The to-do.
+   */
+  deleteTodo(id: string): Promise<unknown> {
+    return firstValueFrom(this.http.delete(`/api/todos/${id}`));
+  }
+
+  /**
    * Marks a mention notification read.
    * @param id The notification.
    */

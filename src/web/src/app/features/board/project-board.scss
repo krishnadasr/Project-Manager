@@ -11,6 +11,18 @@
 .filters select {
   width: auto;
   min-width: 140px;
+  max-width: 220px; /* a long sprint or milestone name must not push the row apart */
+}
+.more-btn .n {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--pri);
+  color: var(--pri-ink);
+  font: 600 11px/18px var(--font);
+}
+.panel {
+  padding: 12px;
 }
 .search-box {
   display: flex;
@@ -38,11 +50,6 @@
   min-width: 0;
   min-height: 120px;
 }
-.col-head {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
 .col-head h2 {
   margin: 0;
   font-size: 13px;
@@ -69,13 +76,13 @@
 .tcard.blocked {
   border-color: color-mix(in srgb, var(--block) 45%, transparent);
 }
-.row {
+.row,
+.col-head,
+.who,
+.due {
   display: flex;
   gap: 6px;
   align-items: center;
-}
-.grow {
-  flex-grow: 1;
 }
 .chip-blocked {
   font-size: 11px;
@@ -99,8 +106,10 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
-.title-btn:focus-visible {
+.title-btn:focus-visible,
+.sort:focus-visible {
   outline: 2px solid var(--pri);
   outline-offset: 2px;
   border-radius: 4px;
@@ -131,18 +140,9 @@
   align-items: center;
   gap: 4px;
 }
-.sort:focus-visible {
-  outline: 2px solid var(--pri);
-  border-radius: 4px;
-}
 .inline {
   width: auto;
   min-height: 32px;
-}
-.who {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .pill-tab {
   flex: none;
@@ -159,17 +159,39 @@
   color: var(--pri-ink);
   border-color: var(--pri);
 }
+@media (min-width: 768px) {
+  td .title-btn {
+    display: inline-block;
+    min-width: 170px; /* the other columns must not crush the title */
+  }
+}
 @media (max-width: 767px) {
-  .desk {
-    display: none;
+  div.due {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .due input {
+    width: 122px; /* both dates on one line at 390 px */
+    padding: 0 8px;
   }
   .filters select,
   .filters app-multi-select {
     min-width: 0;
     flex: 1 1 40%;
   }
+  /* Search on its own line, then Sprint, Assignee and Filters side by side. */
+  .filters:not(.panel) > :is(select, app-multi-select) {
+    flex: 1 1 100px;
+  }
   .search-box {
     flex: 1 1 100%;
+  }
+  /* Phones get Board, List and Calendar; Table and Timeline show an "open on a larger screen" note when linked. */
+  .wide-only:not([aria-selected='true']) {
+    display: none;
+  }
+  .title-btn {
+    padding: 4px 0; /* a finger-sized line */
   }
   /* One column per screen; swipe between them (canvas MobileBoard). */
   .board {
@@ -198,17 +220,17 @@
 .bulk select, .bulk input { width: auto; flex: 1 1 140px; min-width: 0; }
 .bulk b { flex: 0 0 auto; }
 .pick { width: 32px; }
-tr.on td { background: var(--pri-soft); }
+tr.on { background: var(--pri-soft); }
 .chip-epic { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; color: var(--sand-ink); background: color-mix(in srgb, var(--sand) 25%, transparent); }
 
 // FR-15.3 board hint: PR state, coloured by the open PRs' build.
 .chip-git { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--mut); }
 .chip-git.passed { color: var(--ok); }
-.chip-git.failed { color: var(--block); }
 .chip-git.running { color: var(--watch); }
 
 /* Week 11: WIP over limit turns the column header red (FR-5.1). */
-.over-limit .col-head h2 {
+.over-limit .col-head h2,
+.chip-git.failed {
   color: var(--block);
 }
 .over-limit {
@@ -232,18 +254,9 @@ tr.on td { background: var(--pri-soft); }
   border-bottom: 1px solid var(--line);
 }
 .due {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  white-space: nowrap;
 }
 .views {
+  flex-wrap: nowrap;
   overflow-x: auto;
-  max-width: 100%;
-}
-
-/* Phones get Board, List and Calendar; Table and Timeline show an "open on a larger screen" note when linked. */
-@media (max-width: 767px) {
-  .wide-only:not([aria-selected='true']) {
-    display: none;
-  }
 }

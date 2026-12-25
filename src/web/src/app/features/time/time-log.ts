@@ -20,7 +20,7 @@ import { RunningTimer, TicketTime, TimeApi, TimeEntry, formatMinutes, parseDurat
     .meter > div { height: 8px; background: var(--pri); }
     .meter.over > div { background: var(--late); }
     form { display: grid; grid-template-columns: 110px 150px minmax(0, 1fr) auto; gap: 8px; align-items: end; }
-    .entry { display: flex; gap: 8px; align-items: center; }
+    .entry { display: flex; gap: 8px; align-items: center; } .entry .grow { min-width: 0; overflow-wrap: anywhere; }
     @media (max-width: 640px) { form { grid-template-columns: 1fr 1fr; } form .note, form button { grid-column: span 2; } }
   `,
   template: `
@@ -54,8 +54,8 @@ import { RunningTimer, TicketTime, TimeApi, TimeEntry, formatMinutes, parseDurat
       }
       @for (e of t.entries; track e.id) {
         <div class="entry small">
-          <b class="num" style="width:64px">{{ fmt(e.minutes) }}</b>
-          <span class="mut num" style="width:64px">{{ e.day | date: 'd MMM' }}</span>
+          <b class="num nowrap" style="min-width:56px;flex:none">{{ fmt(e.minutes) }}</b>
+          <span class="mut num nowrap" style="width:56px;flex:none">{{ e.day | date: 'd MMM' }}</span>
           <span class="grow ellip">{{ e.userName }}{{ e.note ? ' · ' + e.note : '' }}</span>
           @if (e.canEdit) {
             <button appButton="icon" type="button" [attr.aria-label]="'Edit ' + fmt(e.minutes) + ' on ' + e.day" (click)="edit(e)"><app-icon name="edit" [size]="16" /></button>

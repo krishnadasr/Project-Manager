@@ -53,7 +53,7 @@ const blank = (): Omit<CustomField, 'id'> & { id?: string } => ({ name: '', type
         <tbody>
           @for (f of live(); track f.id) {
             <tr>
-              <td><b>{{ f.name }}</b>@if (f.required) { <app-badge tone="watch">Required</app-badge> }</td>
+              <td><b>{{ f.name }}</b>@if (f.required) {&ngsp;<app-badge tone="watch">Required</app-badge> }</td>
               <td>{{ typeLabel(f.type) }}</td>
               <td>{{ usedIn(f) }}</td>
               <td style="text-align:right;white-space:nowrap">

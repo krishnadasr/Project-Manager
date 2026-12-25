@@ -1,12 +1,29 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Platform;
 using TestSupport;
 
 namespace Modules.Projects.Tests;
 
 public sealed class ProjectsTests(TestApp app) : IClassFixture<TestApp>
 {
+    [Fact]
+    public async Task Anyone_who_can_create_a_project_reads_the_statuses_it_will_start_with()
+    {
+        var owner = await app.SignUpAsync("Tess Template", "tess@proj.dev", "Template Co");
+        var custom = new[] { new { name = "Ideas", category = "ToDo" }, new { name = "Shipped", category = "Done" } };
+        Assert.True((await owner.PutAsJsonAsync("/api/org/workflow-templates", new { template = "Generic", statuses = custom })).IsSuccessStatusCode);
+        var member = await app.InviteAndJoinAsync(owner, "Mo Member", "mo@proj.dev", OrgRole.Member);
+
+        var templates = await member.GetFromJsonAsync<JsonElement[]>("/api/projects/templates");
+        Assert.Equal(["Ideas", "Shipped"], Names("Generic"));
+        Assert.Equal(8, Names("Scrum").Length);
+
+        string[] Names(string template) => [.. templates!.Single(t => t.GetProperty("template").GetString() == template)
+            .GetProperty("statuses").EnumerateArray().Select(s => s.GetProperty("name").GetString()!)];
+    }
+
     [Fact]
     public async Task Create_project_with_template_statuses_and_creator_as_manager()
     {

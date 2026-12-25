@@ -13,6 +13,14 @@ namespace Modules.Notifications.Tests;
 public sealed class Week9NotificationsTests(TestApp app) : IClassFixture<TestApp>
 {
     [Fact]
+    public async Task First_settings_saved_from_several_tabs_at_once_all_succeed()
+    {
+        var user = await app.SignUpAsync("Tia Tabs", "tia@notify.dev");
+        var saves = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => user.PutAsJsonAsync("/api/me/time-zone", new { timeZone = "Asia/Kolkata", auto = true })));
+        Assert.All(saves, r => Assert.Equal(HttpStatusCode.NoContent, r.StatusCode));
+    }
+
+    [Fact]
     public async Task Digest_edge_Kolkata_user_gets_exactly_one_digest_after_08_IST_and_none_without_events()
     {
         var (pm, dev, devId, projectId) = await SetUpAsync("dg");

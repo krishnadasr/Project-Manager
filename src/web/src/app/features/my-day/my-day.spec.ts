@@ -53,6 +53,19 @@ describe('MyDay', () => {
     expect(put.request.body).toEqual({ bucket: 'Today' });
   });
 
+  it('deletes a private to-do from its menu; a ticket has no Delete', async () => {
+    const { el, http, fixture } = await render(day([item('PAY-3'), item('todo-1', { kind: 'Todo', key: null, ticketId: null, title: 'Call bank' })]));
+    const entries = (title: string) => {
+      (el.querySelector(`[aria-label="Actions for ${title}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+      return [...document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container .menu-item')];
+    };
+    expect(entries('Title PAY-3').map((b) => b.textContent!.trim())).not.toContain('Delete');
+    entries('Title PAY-3'); // closes it again
+    entries('Call bank').find((b) => b.textContent!.trim() === 'Delete')!.click();
+    expect(http.expectOne('/api/todos/todo-1').request.method).toBe('DELETE');
+  });
+
   it('shows the empty state when nothing is on the list', async () => {
     const { el } = await render(day([]));
     expect(el.textContent).toContain('Nothing on your plate.');

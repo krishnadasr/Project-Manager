@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TestSupport;
+using Tickets.Infrastructure;
 
 namespace Modules.Tickets.Tests;
 
@@ -113,6 +116,31 @@ public sealed class TicketCompletenessTests(TestApp app) : IClassFixture<TestApp
         await app.DrainOutboxAsync();
         var change = (await pm.GetFromJsonAsync<JsonElement[]>($"/api/tickets/{id}/activity"))![0].GetProperty("changes")[0];
         Assert.Equal(("Priority", "Medium", "Urgent"), (change.GetProperty("field").GetString(), change.GetProperty("from").GetString(), change.GetProperty("to").GetString()));
+    }
+
+    [Fact]
+    public async Task Ticking_an_item_someone_deletes_at_the_same_moment_says_so_instead_of_a_server_error()
+    {
+        var pm = await app.SignUpAsync("Ray Pm", "ray@race.dev", "Race Co");
+        var projectId = await TestApp.CreateProjectAsync(pm, "Race", "RAC");
+        var id = await CreateAsync(pm, projectId, new { type = "Task", title = "Ship" });
+        var item = (await (await pm.PostAsJsonAsync($"/api/tickets/{id}/checklist", new { text = "Gone soon" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketsDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        Assert.Equal(1, await db.Checklist.IgnoreQueryFilters().Where(c => c.Id == item).ExecuteDeleteAsync());
+        // The request still sees the item, then its save waits for this transaction's lock.
+        var tick = pm.PatchAsJsonAsync($"/api/tickets/{id}/checklist/{item}", new { done = true });
+        for (var i = 0; i < 100 && await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()").SingleAsync() == 0; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        await tx.CommitAsync();
+        var res = await tick;
+        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+        Assert.Contains("Someone else just changed or deleted this", await res.Content.ReadAsStringAsync());
     }
 
     [Fact]

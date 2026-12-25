@@ -8,6 +8,7 @@ body {
   font: 13px/1.4 var(--font);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent; /* no tap rectangle on phones */
+  accent-color: var(--pri); /* native checkboxes, radios and sliders */
 }
 * {
   box-sizing: border-box;
@@ -192,6 +193,7 @@ a {
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0; /* a full toolbar wraps or scrolls; it never squeezes its buttons */
   transition:
     transform 0.15s,
     box-shadow 0.15s;
@@ -295,11 +297,20 @@ a {
 /* Segmented control */
 .seg {
   display: inline-flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
   padding: 4px;
-  border-radius: var(--radius-pill);
+  border-radius: min(var(--radius-pill), 21px); /* half of one row: a pill, and still a clean box when it wraps */
   gap: 2px;
 }
 .seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
   height: 32px;
   padding: 0 15px;
   border-radius: var(--radius-pill);
@@ -352,6 +363,11 @@ a {
   padding: 0 12px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
   width: 100%;
+}
+select.field {
+  padding-left: 8px; /* browsers add 4px of their own: the text lines up with the other boxes */
+  max-width: 100%; /* a long option never widens the page */
+  text-overflow: ellipsis;
 }
 textarea.field {
   padding: 10px 12px;
@@ -535,6 +551,15 @@ textarea.field {
 .grow {
   flex-grow: 1;
 }
+/* Fields in a toolbar row share the line instead of taking a row each. */
+.row-wrap > select.field {
+  width: auto;
+}
+.row-wrap > .field.grow {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
 .small {
   font-size: 12px;
 }
@@ -564,10 +589,19 @@ textarea.field {
   gap: 8px;
   color: var(--ink);
 }
-.check input {
+input:is([type='checkbox'], [type='radio']) {
   width: 18px;
   height: 18px;
-  accent-color: var(--pri);
+  flex: none;
+}
+input[type='range'] {
+  min-height: 24px;
+}
+@media (max-width: 767px) {
+  input:is([type='checkbox'], [type='radio']) {
+    width: 22px;
+    height: 22px;
+  }
 }
 .page-head {
   display: flex;
@@ -596,6 +630,11 @@ textarea.field {
   padding: 10px 12px;
   border-top: 1px solid var(--line);
   vertical-align: middle;
+}
+/* Dates, sizes and ids stay on one line. */
+.table td.num,
+.nowrap {
+  white-space: nowrap;
 }
 @media (max-width: 767px) {
   /* .keep: stays a (scrollable) table on phones */

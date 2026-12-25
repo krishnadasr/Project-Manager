@@ -25,7 +25,7 @@ const KEY = 'pm.pulse.collapsed';
       <b class="title">Pulse</b>
       @if (!collapsed()) {
         @for (p of items(); track p.label) {
-          <a routerLink="/app/dashboard" class="pill" [class.hot]="p.hot"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
+          <a routerLink="/app/dashboard/deep-dive" [queryParams]="{ metric: p.metric, list: 1 }" class="pill" [class.hot]="p.hot"><span class="dot" [style.background]="'var(--' + p.tone + ')'"></span>{{ p.label }} <b class="num">{{ p.count }}</b></a>
         }
       }
       <div class="grow"></div>
@@ -51,10 +51,10 @@ export class PulseStrip {
     const p = this.pulse();
     return p
       ? [
-          { label: 'Blocked', count: p.blocked, tone: 'block', hot: false },
-          ...(p.escalated ? [{ label: 'Escalated', count: p.escalated, tone: 'block', hot: true }] : []),
-          { label: 'Overdue', count: p.overdue, tone: 'late', hot: false },
-          { label: 'Due today', count: p.dueToday, tone: 'pri', hot: false },
+          { label: 'Blocked', metric: 'Blocked', count: p.blocked, tone: 'block', hot: false },
+          ...(p.escalated ? [{ label: 'Escalated', metric: 'Blocked', count: p.escalated, tone: 'block', hot: true }] : []),
+          { label: 'Overdue', metric: 'Overdue', count: p.overdue, tone: 'late', hot: false },
+          { label: 'Due today', metric: 'DueSoon', count: p.dueToday, tone: 'pri', hot: false },
         ]
       : [];
   });

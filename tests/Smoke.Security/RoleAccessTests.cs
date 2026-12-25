@@ -50,6 +50,14 @@ public sealed class RoleAccessTests(TestApp app) : IClassFixture<TestApp>
         var list = await guest.GetFromJsonAsync<JsonElement[]>("/api/projects");
         Assert.Equal([invited], list!.Select(p => p.GetProperty("id").GetGuid()));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/projects/{other}")).StatusCode);
+
+        // People: a guest reads their own profile (the Profile page), nobody else's; signed out gets nothing.
+        async Task<Guid> Id(HttpClient c) => (await c.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("userId").GetGuid();
+        var (guestId, ownerId) = (await Id(guest), await Id(owner));
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync($"/api/people/{guestId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await guest.GetAsync($"/api/people/{ownerId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await guest.GetAsync("/api/people")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync($"/api/people/{guestId}")).StatusCode);
     }
 
     [Fact]
