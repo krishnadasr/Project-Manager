@@ -6,9 +6,6 @@
   display: flex;
   min-height: 100dvh;
 }
-.grow {
-  flex-grow: 1;
-}
 .small {
   font-size: 11px;
 }
@@ -62,7 +59,8 @@
   border-radius: var(--radius-field);
   font-weight: 500;
 }
-.org-name {
+.org-name,
+.search .ph {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -137,28 +135,8 @@
 }
 .search .ph {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .search:focus-visible {
-  outline: 2px solid var(--pri);
-  outline-offset: 4px;
-  border-radius: 8px;
-}
-.search .bare {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  font-size: 14px;
-  min-height: 36px;
-}
-.search .bare:focus-visible {
-  outline: none;
-}
-.search:focus-within {
   outline: 2px solid var(--pri);
   outline-offset: 4px;
   border-radius: 8px;
@@ -173,6 +151,47 @@ kbd {
 main {
   padding: 22px 24px 28px;
   outline: none;
+}
+
+/* Tablets: icons only, so the page keeps its width. The names slide out over the page on hover or keyboard focus. */
+@mixin names-out {
+  width: 236px;
+  margin-right: -168px;
+  background: var(--card);
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .side {
+    width: 68px;
+    z-index: 10; /* above the sticky top bar */
+    overflow-x: hidden;
+    scrollbar-width: none; /* it would cover the icons */
+    white-space: nowrap;
+    transition: width 160ms ease, margin-right 160ms ease;
+  }
+  .brand,
+  .org,
+  .nav-link {
+    flex-shrink: 0;
+    gap: 16px; /* pushes the name fully out of the narrow menu */
+    overflow: hidden;
+  }
+  .logo,
+  .org > :first-child {
+    flex: none;
+  }
+  .side:has(:focus-visible) {
+    @include names-out;
+  }
+  @media (hover: hover) {
+    .side:hover {
+      @include names-out;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .side {
+      transition: none;
+    }
+  }
 }
 
 /* Mobile tab bar */
