@@ -316,7 +316,7 @@ interface StatusDraft {
             <div>
               <section class="box">
                 <div cdkDropList (cdkDropListDropped)="drop($event)" [cdkDropListDisabled]="!canEdit()" aria-label="Statuses in order">
-                  @for (s of drafts(); track s; let i = $index) {
+                  @for (s of drafts(); track $index; let i = $index) {
                     <div class="status" cdkDrag>
                       <span class="handle" cdkDragHandle aria-hidden="true"><app-icon name="menu" [size]="16" /></span>
                       <input appField class="nm" [value]="s.name" [attr.aria-label]="'Status ' + (i + 1) + ' name'" [disabled]="!canEdit()" (input)="edit(i, { name: $any($event.target).value })" maxlength="40" />
@@ -351,7 +351,7 @@ interface StatusDraft {
               <section class="box">
                 <h2>Board preview</h2>
                 <div class="preview" tabindex="0" role="group" aria-label="Board preview">
-                  @for (s of drafts(); track s) {
+                  @for (s of drafts(); track $index) {
                     <div class="col">{{ s.name || '(unnamed)' }}@if (s.wipLimit) {&ngsp;<span class="mut">· WIP {{ s.wipLimit }}</span>}</div>
                   }
                 </div>
