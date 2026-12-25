@@ -14,6 +14,7 @@ import { Toasts } from '../../shared/ui/toast';
 import { SprintSummary, SprintsApi } from '../backlog/sprints.api';
 import { Project, ProjectsApi, Status } from '../projects/projects.api';
 import { CreateTicket, CreateTicketData } from '../tickets/create-ticket';
+import { LabelPicker } from '../tickets/labels';
 import { TicketPanel } from '../tickets/ticket-panel';
 import { Person, TicketRow, TicketsApi, TYPES, typeLabel } from '../tickets/tickets.api';
 import { CustomField, CustomFieldsApi, fieldFilters } from '../tickets/custom-fields';
@@ -60,7 +61,7 @@ type SortKey = 'key' | 'title' | 'type' | 'status' | 'assignee' | 'points' | 'du
 @Component({
   selector: 'app-project-board',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, MultiSelect, SampleBanner, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
+  imports: [LabelPicker, CdkDrag, CdkDropList, CdkDropListGroup, CdkMenu, CdkMenuItem, CdkMenuTrigger, RouterLink, Avatar, Badge, Button, Field, Icon, MultiSelect, SampleBanner, SavedViews, TicketCalendar, TicketTable, TicketTimeline],
   styleUrl: './project-board.scss',
   templateUrl: './project-board.html',
 })
@@ -144,6 +145,8 @@ export class ProjectBoard {
 
   /** List view: ids of the selected rows (bulk edit). */
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  /** Labels picked in the bulk bar; none = leave them. */
+  protected readonly bulkLabels = signal<string[]>([]);
   /** Priority options for bulk edit. */
   protected readonly priorities = PRIORITIES;
   /** List sort column and direction. */
@@ -171,7 +174,7 @@ export class ProjectBoard {
 
   /** Tickets that pass the search and filters. */
   protected readonly filtered = computed(() => {
-    const [f, c] = [this.f(), { me: this.auth.me()?.userId, activeSprint: this.activeSprint(), openPr: this.openPr() }];
+    const [f, c] = [this.f(), { me: this.auth.me()?.userId, activeSprint: this.activeSprint(), openPr: this.openPr(), categories: new Map(this.project()?.statuses.map((s) => [s.id, s.category])) }];
     return this.tickets().filter((t) => matches(t, f, c));
   });
 
@@ -508,7 +511,7 @@ export class ProjectBoard {
     pick('priority', 'priority');
     pick('sprintId', 'sprintId');
     pick('milestoneId', 'milestoneId');
-    if (v('labels').trim()) changes['labels'] = v('labels').split(',').map((l) => l.trim()).filter(Boolean);
+    if (this.bulkLabels().length) changes['labels'] = this.bulkLabels();
     if (!Object.keys(changes).length) {
       this.toasts.show('Pick at least one change.');
       return;
@@ -518,6 +521,7 @@ export class ProjectBoard {
       const skipped = r.skipped.map((s) => `${s.key ?? 'a ticket'}: ${s.reason}`).join('; ');
       this.toasts.show(`${r.changed} changed${r.skipped.length ? `, ${r.skipped.length} skipped (${skipped})` : ''}.`);
       this.selected.set(new Set());
+      this.bulkLabels.set([]);
       form.reset();
       await this.load(this.id());
     } catch (e) {

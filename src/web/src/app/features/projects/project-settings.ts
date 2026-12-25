@@ -16,6 +16,7 @@ import { ArchiveDialog } from './archive-dialog';
 import { CalendarFields, WEEKDAYS } from './calendar-fields';
 import { DataTab } from './data-tab';
 import { FieldsTab } from './fields-tab';
+import { LabelsTab } from './labels-tab';
 import { PeopleApi, Team } from '../people/people.api';
 import { IntegrationsTab } from './integrations-tab';
 import { ESTIMATES } from './create-project';
@@ -29,6 +30,7 @@ const TABS: { id: string; label: string; icon: IconName }[] = [
   { id: 'workflow', label: 'Workflow', icon: 'workflow' },
   { id: 'sprints', label: 'Sprints', icon: 'calendar' },
   { id: 'fields', label: 'Fields', icon: 'sliders' },
+  { id: 'labels', label: 'Labels', icon: 'tag' },
   { id: 'estimation', label: 'Estimation', icon: 'flag' },
   { id: 'integrations', label: 'Integrations', icon: 'git' },
   { id: 'data', label: 'Data', icon: 'download' },
@@ -74,7 +76,7 @@ interface StatusDraft {
 @Component({
   selector: 'app-project-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, InView, CalendarFields, DataTab, FieldsTab, IntegrationsTab],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, InView, CalendarFields, DataTab, FieldsTab, LabelsTab, IntegrationsTab],
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
     section.box { padding: 18px; margin-bottom: 16px; }
@@ -453,6 +455,10 @@ interface StatusDraft {
 
         @case ('fields') {
           <app-fields-tab [projectId]="p.id" [canEdit]="p.permissions.includes('project.settings.edit')" />
+        }
+
+        @case ('labels') {
+          <app-labels-tab [projectId]="p.id" [canEdit]="p.permissions.includes('project.settings.edit')" />
         }
 
         @case ('data') {

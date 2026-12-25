@@ -1,4 +1,4 @@
-import { ParamMap } from '@angular/router';
+import { ParamMap, convertToParamMap } from '@angular/router';
 import { matchesFilter } from '../tickets/custom-fields';
 import { TicketRow } from '../tickets/tickets.api';
 
@@ -8,14 +8,14 @@ import { TicketRow } from '../tickets/tickets.api';
  */
 export interface TicketFilter {
   q: string;
-  /** Status ids; empty = all. status, assignee, type and label match any of their values and repeat in the URL (label=a&label=b). */
+  /** Status ids or categories (a filter over several projects); empty = all. status, assignee, type and label match any of their values and repeat in the URL (label=a&label=b). */
   status: string[];
   /** User ids, "none" or "me". */
   assignee: string[];
   type: string[];
   priority: string;
   label: string[];
-  /** Sprint id, "none" (backlog), "all"; "" = the active sprint (board default). */
+  /** Sprint id, "none" (backlog), "all", "active"; "" = the active sprint (board default). */
   sprint: string;
   /** Milestone id or "none". */
   milestone: string;
@@ -51,6 +51,27 @@ export function filterParams(change: Partial<TicketFilter>): Record<string, stri
   return Object.fromEntries(Object.entries(change).map(([k, v]) => [k, Array.isArray(v) ? (v.length ? v : null) : v === true ? '1' : v ? String(v) : null]));
 }
 
+/**
+ * The filter of a saved URL query.
+ * @param query The query, without "?".
+ */
+export function parseFilter(query: string): TicketFilter {
+  const p = new URLSearchParams(query);
+  return readFilter(convertToParamMap(Object.fromEntries([...p.keys()].map((k) => [k, p.getAll(k)]))));
+}
+
+/**
+ * A filter as a URL query.
+ * @param f The filter.
+ * @param base Query whose other keys (view, columns, swimlanes) stay.
+ */
+export function filterQuery(f: TicketFilter, base = ''): string {
+  const p = new URLSearchParams(base);
+  for (const k of FILTER_KEYS) p.delete(k);
+  for (const [k, v] of Object.entries(filterParams(f))) for (const x of v === null ? [] : [v].flat()) p.append(k, x);
+  return p.toString();
+}
+
 /** Context the filter needs from the page. */
 export interface FilterContext {
   me: string | undefined;
@@ -58,6 +79,8 @@ export interface FilterContext {
   activeSprint: string | undefined;
   /** Tickets with an open pull request. */
   openPr: ReadonlySet<string>;
+  /** Status id → category. */
+  categories?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -68,9 +91,9 @@ export interface FilterContext {
  */
 export function matches(t: TicketRow, f: TicketFilter, c: FilterContext): boolean {
   const q = f.q.trim().toLowerCase();
-  const sprint = f.sprint || c.activeSprint || 'all';
+  const sprint = f.sprint === 'active' ? (c.activeSprint ?? '-') : f.sprint || c.activeSprint || 'all';
   return (
-    (!f.status.length || f.status.includes(t.statusId)) &&
+    (!f.status.length || f.status.includes(t.statusId) || f.status.includes(c.categories?.get(t.statusId) ?? '')) &&
     (!f.assignee.length || f.assignee.some((a) => (a === 'none' ? !t.assigneeUserId : t.assigneeUserId === (a === 'me' ? c.me : a)))) &&
     (!f.type.length || f.type.includes(t.type)) &&
     (!f.priority || t.priority === f.priority) &&

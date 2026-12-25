@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Primitives;
+using Projects.Domain;
 using Tickets.Domain;
 using Tickets.Infrastructure;
 
@@ -10,7 +11,7 @@ namespace Tickets.Application;
 /// <summary>
 /// The one filter model of board, list, table, calendar and timeline (FR-5.4, FR-11.2), read from the URL query the web app writes
 /// (<c>features/board/ticket-filter.ts</c>). The project scope is always applied first, in SQL, by the caller.
-/// status, assignee, type and label may repeat (status=a&amp;status=b): any of them matches. Keys: status, assignee (id | none | me), type, priority, label, sprint (id | none | all), milestone (id | none), field (fieldId|value),
+/// status, assignee, type and label may repeat (status=a&amp;status=b): any of them matches. Keys: status (id, or a category: ToDo | InProgress | Done), assignee (id | none | me), type, priority, label, sprint (id | none | all | active), milestone (id | none), field (fieldId|value),
 /// dueFrom, dueTo (yyyy-MM-dd), blocked=1, pr=1 (has an open pull request), q (title or key).
 /// </summary>
 public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Values)
@@ -28,13 +29,14 @@ public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Valu
     /// <param name="q">Tickets already limited to the projects the user can see.</param>
     /// <param name="db">Module database (open pull requests).</param>
     /// <param name="me">The current user (assignee=me).</param>
-    /// <param name="activeSprint">The project's active sprint, used when no sprint is given (the board's default).</param>
-    public IQueryable<Ticket> Apply(IQueryable<Ticket> q, TicketsDbContext db, Guid me, Guid? activeSprint)
+    /// <param name="active">Active sprint per project, used when no sprint is given (the board's default); a project without one shows everything.</param>
+    /// <param name="categories">Status id → category of those projects.</param>
+    public IQueryable<Ticket> Apply(IQueryable<Ticket> q, TicketsDbContext db, Guid me, IReadOnlyDictionary<Guid, Guid> active, IReadOnlyDictionary<Guid, StatusCategory> categories)
     {
         static Guid Id(string s) => Guid.TryParse(s, out var g) ? g : Guid.Empty;
         if (All("status") is { Count: > 0 } statuses)
         {
-            var ids = statuses.Select(Id).ToList();
+            var ids = statuses.Select(Id).Concat(categories.Where(c => statuses.Contains(c.Value.ToString())).Select(c => c.Key)).ToList();
             q = q.Where(t => ids.Contains(t.StatusId));
         }
 
@@ -61,8 +63,15 @@ public sealed record TicketFilter(IReadOnlyDictionary<string, StringValues> Valu
             q = q.Where(t => t.Labels.Any(l => labels.Contains(l)));
         }
 
-        var sprint = Get("sprint") ?? activeSprint?.ToString() ?? "all";
-        if (sprint != "all")
+        var sprint = Get("sprint");
+        if (sprint is null or "active")
+        {
+            var sprints = active.Values.ToList();
+            List<Guid> withSprint = sprint is null ? [.. active.Keys] : [];
+            var others = sprint is null;
+            q = q.Where(t => (t.SprintId != null && sprints.Contains(t.SprintId.Value)) || (others && !withSprint.Contains(t.ProjectId)));
+        }
+        else if (sprint != "all")
         {
             var id = Id(sprint);
             q = sprint == "none" ? q.Where(t => t.SprintId == null) : q.Where(t => t.SprintId == id);

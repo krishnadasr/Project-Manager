@@ -12,6 +12,7 @@ import { ProjectRow, ProjectsApi, Status } from '../projects/projects.api';
 import { CustomField, CustomFieldInputs, CustomFieldsApi, FieldValues, appliesTo, missingRequired } from './custom-fields';
 import { AssigneeSelect } from '../workload/assignee-select';
 import { TicketDraft } from '../workload/workload.api';
+import { LabelPicker } from './labels';
 import { RichText } from './rich-text';
 import { PRIORITIES, Person, Priority, SEVERITIES, Severity, TYPES, TicketType, TicketsApi } from './tickets.api';
 
@@ -27,7 +28,7 @@ export interface CreateTicketData {
 @Component({
   selector: 'app-create-ticket',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, RichText, AssigneeSelect, Button, Field, Icon, Attachments, CustomFieldInputs],
+  imports: [ReactiveFormsModule, RouterLink, RichText, AssigneeSelect, Button, Field, Icon, Attachments, CustomFieldInputs, LabelPicker],
   styles: `
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -114,7 +115,7 @@ export interface CreateTicketData {
       <div class="grid3">
         <label class="label">Estimate (hours) <input appField type="number" min="0" step="0.25" formControlName="hours" /></label>
         <label class="label">Due date <input appField type="date" formControlName="dueDate" /></label>
-        <label class="label">Labels <input appField formControlName="labels" placeholder="payments, ios" /></label>
+        <div class="label">Labels <app-label-picker [projectId]="v().projectId ?? ''" [value]="v().labels ?? []" (changed)="form.controls.labels.setValue($event)" /></div>
       </div>
       @if (shownFields().length) {
         <app-custom-field-inputs [fields]="shownFields()" [values]="fieldValues()" [people]="people()" (changed)="fieldValues.set({ ...fieldValues(), ...$event })" />
@@ -186,7 +187,7 @@ export class CreateTicket implements OnInit {
     points: [null as number | null],
     hours: [null as number | null],
     dueDate: [''],
-    labels: [''],
+    labels: [[] as string[]],
     steps: [''],
     expected: [''],
     actual: [''],
@@ -199,7 +200,7 @@ export class CreateTicket implements OnInit {
   protected readonly draft = computed<TicketDraft>(
     () => {
       const f = this.v();
-      return { title: f.title ?? '', labels: f.labels ?? '', hours: f.hours ?? null, dueDate: f.dueDate ?? '' };
+      return { title: f.title ?? '', labels: (f.labels ?? []).join(), hours: f.hours ?? null, dueDate: f.dueDate ?? '' };
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
@@ -278,7 +279,7 @@ export class CreateTicket implements OnInit {
         points: f.points ?? null,
         hours: f.hours ?? null,
         dueDate: f.dueDate || null,
-        labels: f.labels.split(',').map((l) => l.trim()).filter(Boolean),
+        labels: f.labels,
         parentId: this.parent?.id ?? null,
         fields: Object.fromEntries(Object.entries(this.fieldValues()).filter(([k]) => this.shownFields().some((x) => x.id === k))),
         ...(bug ? { steps: f.steps, expected: f.expected, actual: f.actual, environment: f.environment, severity: f.severity } : {}),

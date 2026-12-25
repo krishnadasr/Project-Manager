@@ -84,6 +84,11 @@ public interface IProjectsApi
     /// <param name="ct">Cancels the request.</param>
     Task<IReadOnlyList<VisibleProject>> GetVisibleProjectsAsync(CancellationToken ct = default);
 
+    /// <summary>Active people of the org who can open at least one of these projects (who a filter can be shared with).</summary>
+    /// <param name="projectIds">Projects.</param>
+    /// <param name="ct">Cancels the request.</param>
+    Task<IReadOnlyList<MemberInfo>> GetViewersAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct = default);
+
     /// <summary>Sprint and estimation settings (sprints, backlog, burndown).</summary>
     /// <param name="projectId">The project.</param>
     /// <param name="ct">Cancels the request.</param>
@@ -249,6 +254,16 @@ internal sealed partial class ProjectsService(ProjectsDbContext db, ICurrentUser
             .Select(x => new VisibleProject(x.p.Id, x.p.Key, x.p.Name, x.r, Permissions.ForProject(role, x.r, x.p.Visibility == Visibility.Org, false), statuses[x.p.Id].ToList(), x.p.IsSample))
             .Where(x => x.Permissions.Count > 0)
             .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MemberInfo>> GetViewersAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct = default)
+    {
+        var projects = await db.Projects.Where(p => projectIds.Contains(p.Id)).Select(p => new { p.Id, OrgVisible = p.Visibility == Visibility.Org }).ToListAsync(ct);
+        var ids = projects.Select(p => p.Id).ToList();
+        var seats = await db.Members.Where(m => ids.Contains(m.ProjectId) && m.UserId != null).ToDictionaryAsync(m => (m.ProjectId, m.UserId!.Value), m => m.Role, ct);
+        return [.. (await orgs.GetMembersAsync(ct)).Where(m => projects.Any(p =>
+            Permissions.ForProject(m.Role, seats.TryGetValue((p.Id, m.UserId), out var r) ? r : null, p.OrgVisible, false).Contains(Permissions.ProjectView)))];
     }
 
     /// <summary>Sprint and estimation settings of the project.</summary>

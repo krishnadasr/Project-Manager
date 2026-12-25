@@ -55,6 +55,8 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
     public DbSet<ImportJob> Imports => Set<ImportJob>();
     /// <summary>Saved views (FR-5.4).</summary>
     public DbSet<SavedView> SavedViews => Set<SavedView>();
+    /// <summary>Labels offered per project.</summary>
+    public DbSet<ProjectLabel> Labels => Set<ProjectLabel>();
     /// <summary>My Day pins, order and buckets per user.</summary>
     public DbSet<MyDayPlan> MyDayPlans => Set<MyDayPlan>();
     /// <summary>Test case folders (FR-14.1).</summary>
@@ -277,7 +279,16 @@ public sealed class TicketsDbContext(DbContextOptions<TicketsDbContext> options,
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Kind).HasMaxLength(20);
             e.Property(x => x.Query).HasMaxLength(2000);
+            // Defaults in the database too: during a deploy the old app version still inserts rows without these columns.
+            e.Property(x => x.AlsoProjectIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.SharedWith).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.ProjectId);
+        });
+        modelBuilder.Entity<ProjectLabel>(e =>
+        {
+            e.ToTable("labels");
+            e.HasKey(x => new { x.ProjectId, x.Name });
+            e.Property(x => x.Name).HasMaxLength(40);
         });
         modelBuilder.Entity<Todo>(e =>
         {

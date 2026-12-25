@@ -111,7 +111,7 @@ public sealed class EndpointWalkTests(TestApp app) : IClassFixture<TestApp>
         var a = await SeedAsync("walk-d");
         var dev = await app.InviteAndJoinAsync(a.Owner, "Dee Walker", "dee@walk-d.dev", OrgRole.Member);
         await a.Owner.PostAsJsonAsync($"/api/projects/{a.Ids["projectId"]}/members", new { email = "dee@walk-d.dev", role = "Developer" });
-        string[] managerOnly = ["/sprint-settings", "/estimation", "/workflow", "/members", "/archive", "/sprints", "/fields"];
+        string[] managerOnly = ["/sprint-settings", "/estimation", "/workflow", "/members", "/archive", "/sprints", "/fields", "/labels"];
 
         var failures = new List<string>();
         foreach (var (method, pattern) in Routes().Where(r => r.Method != "GET" && r.Pattern.StartsWith("/api/projects/{projectId")))

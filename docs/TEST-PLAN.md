@@ -339,3 +339,13 @@ Built: `shell.spec.ts`, `create-ticket.spec.ts`, and new cases in `my-day.spec.t
 - Compare the changed screens with the design canvas, board by board.
 - Tablet side menu on a real iPad and Android tablet, portrait and landscape, and with a mouse connected.
 - Filters panel: a saved view with hidden filters, and a project with many labels, fields and milestones.
+
+## Project labels and shared filters (25 Dec 2026, branch `labels-and-shared-filters`)
+Built: `LabelsAndFiltersTests`, `SharedFilterAccessTests` (always run), `labels.spec.ts`, `filters.spec.ts`, one more case in `ProjectDeleteCascadeTests`. Checked in Chromium with four users: desktop and 390 px, both themes, axe on the new screens.
+- Rename or replace a label on a project with thousands of tickets: time taken, and someone saving a ticket at the same moment.
+- A person leaves a project, or is deactivated, while a filter is shared with them; the owner of a shared filter is deleted.
+- Filter whose first project is archived or deleted; a filter whose sprint, milestone or field was deleted.
+- A shared link opened while signed out: sign in, then land on the filter.
+- Filter over 20 projects and more than 5000 matches: speed.
+- Label list and filter sentence with a screen reader and by keyboard only; Safari, Firefox and real phones (date boxes and lists inside the sentence).
+- Copying the link where the browser blocks the clipboard.

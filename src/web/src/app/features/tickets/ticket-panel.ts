@@ -20,6 +20,7 @@ import { CreateTicket, CreateTicketData } from './create-ticket';
 import { CustomFieldInputs } from './custom-fields';
 import { TimeLog } from '../time/time-log';
 import { AssigneeSelect } from '../workload/assignee-select';
+import { LabelPicker } from './labels';
 import { RichText } from './rich-text';
 import { TicketComments } from './ticket-comments';
 import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLabel } from './tickets.api';
@@ -32,6 +33,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
   selector: 'app-ticket-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    LabelPicker,
     AssigneeSelect,
     RouterLink, DatePipe, CdkMenu, CdkMenuItem, CdkMenuTrigger, RichText, Avatar, Badge, Button, Field, Icon, TicketComments, Attachments, CustomFieldInputs, TimeLog,
     TicketChecklist, TicketLinks, TicketDevelopment, TicketTimes,
@@ -175,10 +177,7 @@ import { Activity, PRIORITIES, SEVERITIES, Ticket, TicketRow, TicketsApi, typeLa
             </label>
           }
         </div>
-        <label class="label"
-          >Labels
-          <input appField [value]="t.labels.join(', ')" [disabled]="!canEdit()" placeholder="payments, ios" (change)="save({ labels: splitLabels($event) })" />
-        </label>
+        <div class="label">Labels <app-label-picker [projectId]="t.projectId" [value]="t.labels" [disabled]="!canEdit()" (changed)="save({ labels: $event })" /></div>
         @if (t.customFields.length) {
           <app-custom-field-inputs [fields]="t.customFields" [values]="t.fields ?? {}" [people]="t.people" [disabled]="!canEdit()" (changed)="save({ fields: $event })" />
         }
@@ -502,14 +501,6 @@ export class TicketPanel {
   protected num(e: Event): number | null {
     const v = (e.target as HTMLInputElement).value;
     return v === '' ? null : +v;
-  }
-
-  /**
-   * Comma-separated input to labels.
-   * @param e The input event.
-   */
-  protected splitLabels(e: Event): string[] {
-    return (e.target as HTMLInputElement).value.split(',').map((l) => l.trim()).filter(Boolean);
   }
 
   /**

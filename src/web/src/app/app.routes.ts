@@ -27,6 +27,8 @@ export const routes: Routes = [
           { path: 'tickets/new', title: 'New ticket', loadComponent: () => import('./features/tickets/create-ticket').then((m) => m.CreateTicket) },
           { path: 'tickets/:key', title: 'Ticket', loadComponent: () => import('./features/tickets/ticket-panel').then((m) => m.TicketPanel) },
           { path: 'board', title: 'Board', loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
+          { path: 'filters', title: 'Filters', loadComponent: () => import('./features/filters/filters').then((m) => m.Filters) },
+          { path: 'filters/:id', title: 'Filter', loadComponent: () => import('./features/filters/filter-page').then((m) => m.FilterPage) },
           { path: 'backlog', title: 'Backlog and sprints', data: { page: 'backlog' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'releases', title: 'Milestones and releases', data: { page: 'milestones' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },
           { path: 'qa', title: 'QA', data: { page: 'qa' }, loadComponent: () => import('./features/board/board-home').then((m) => m.BoardHome) },

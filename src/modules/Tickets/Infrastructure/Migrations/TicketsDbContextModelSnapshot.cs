@@ -792,6 +792,28 @@ namespace Tickets.Infrastructure.Migrations
                     b.ToTable("project_health", "tickets");
                 });
 
+            modelBuilder.Entity("Tickets.Domain.ProjectLabel", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.HasKey("ProjectId", "Name");
+
+                    b.HasIndex("OrgId");
+
+                    b.ToTable("labels", "tickets");
+                });
+
             modelBuilder.Entity("Tickets.Domain.RunningTimer", b =>
                 {
                     b.Property<Guid>("OrgId")
@@ -827,6 +849,13 @@ namespace Tickets.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<Guid>>("AlsoProjectIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("also_project_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -865,6 +894,13 @@ namespace Tickets.Infrastructure.Migrations
                     b.Property<bool>("Shared")
                         .HasColumnType("boolean")
                         .HasColumnName("shared");
+
+                    b.PrimitiveCollection<List<Guid>>("SharedWith")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("shared_with")
+                        .HasDefaultValueSql("'{}'::uuid[]");
 
                     b.HasKey("Id");
 

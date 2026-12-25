@@ -674,3 +674,34 @@ input[type='range'] {
   border-bottom: 1px solid var(--line);
   margin-bottom: 4px;
 }
+/* A choice inside a sentence (saved filters): reads as text, works as a button, list or box */
+.phrase {
+  max-width: 100%;
+  padding: 2px 8px 1px;
+  border: 0;
+  border-bottom: 2px dotted var(--sand);
+  border-radius: 8px 8px 3px 3px;
+  background: var(--pri-soft);
+  color: var(--pri);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.phrase:hover {
+  background: color-mix(in srgb, var(--pri) 15%, transparent);
+}
+select.phrase {
+  appearance: none;
+  field-sizing: content;
+}
+select.phrase option {
+  background: rgb(var(--card-rgb));
+  color: var(--ink);
+  font-size: 13px;
+}
+input.phrase {
+  cursor: text;
+}

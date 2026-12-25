@@ -27,6 +27,7 @@ const NAV: NavItem[] = [
   { path: '/app/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { path: '/app/projects', label: 'Projects', icon: 'projects' },
   { path: '/app/board', label: 'Board', icon: 'board' },
+  { path: '/app/filters', label: 'Filters', icon: 'filter' },
   { path: '/app/backlog', label: 'Backlog and sprints', icon: 'backlog' },
   { path: '/app/releases', label: 'Releases', icon: 'releases' },
   { path: '/app/qa', label: 'QA', icon: 'qa' },

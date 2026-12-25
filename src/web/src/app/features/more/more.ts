@@ -59,6 +59,7 @@ export class More {
   protected readonly links: { path: string; label: string; icon: IconName }[] = [
     { path: '/app/profile', label: 'Profile and appearance', icon: 'sliders' },
     { path: '/app/projects', label: 'Projects', icon: 'projects' },
+    { path: '/app/filters', label: 'Filters', icon: 'filter' },
     { path: '/app/backlog', label: 'Backlog and sprints', icon: 'backlog' },
     { path: '/app/releases', label: 'Milestones and releases', icon: 'releases' },
     { path: '/app/qa', label: 'QA: test cases and runs', icon: 'qa' },
