@@ -85,6 +85,12 @@ Kept from week 2: worker as its own container app (`src/worker/Dockerfile`, no i
    - Generate a private key (.pem). Put these in Container Apps secrets / Key Vault (never the repo): `GitHub__AppId`, `GitHub__AppSlug` (the app's URL name), `GitHub__PrivateKey` (PEM; one line with `\n` is fine), `GitHub__WebhookSecret`, `GitHub__ClientId`, `GitHub__ClientSecret`. Optional (tests/GHE only): `GitHub__ApiBase`, `GitHub__WebBase`.
    - Until these are set the Integrations tab says "Not set up on this server yet" and nothing calls GitHub.
 8. **Email queue limits (week 10).** `Email__Queue__PerMinute` / `Email__Queue__PerHour` default to 5 / 10. Set them to your provider's real limits.
+9. ~~**Allow `pg_trgm` (week 11, search).**~~ **Done 22 Dec 2026** (`azure.extensions = PG_TRGM` on `pmdb177`, no restart needed). Azure PostgreSQL → Server parameters → `azure.extensions` → add `PG_TRGM` → Save (no restart for this parameter; check the portal note). Do it **before** deploying week 11: the `Week11Trigram` migration then creates the extension. Without it the deploy still works, search falls back to prefix matching (no typo search) and the API logs a warning.
+10. **Migrations to apply on deploy** (weeks 10 and 11; the API applies them on start when `Database__MigrateOnStartup=true`, else run them by hand): Notifications `Week10EmailQueue`; Tickets `Week10QaAlignments`, `Week10Git`, `Week11SearchViews`; Projects `Week11Trigram`; Comments `Week11Search`; Files `Week11Search`. `Week11SearchViews` adds a generated search column to every ticket row: on a large table expect a short lock.
+11. **File size limit (week 11, FR-17.9).** 25 MB now (`Plans.MaxFileBytes`). Decide 25 MB or 100 MB; it is one constant.
+12. **Malware scanning (week 11, before the paid launch).** Not built. Decide whether to pay for Defender for Storage malware scanning or ship without it (blocked types, `nosniff` and download-only for non-image/PDF files stay in place).
+13. **CSP storage host (week 11).** PDF preview needs the storage host in `frame-src`; it is filled from the same config as `img-src` (`Program.SpaHeaders`). After deploy, open a PDF attachment on desktop and check it shows inline (no CSP error in the console).
+14. **Review user-facing text** marked `reviewed: false` in `docs/week-11/DECISIONS.md` and `REPORT.md`.
 
 ## 4. Storage
 
