@@ -5,19 +5,6 @@ import { homeRedirect } from './core/auth/home';
 import { ACCOUNT_ROUTES } from './features/accounts/accounts.routes';
 import { MARKETING_ROUTES } from './features/marketing/marketing.routes';
 
-/**
- * A route that shows the "coming soon" page.
- * @param path URL path.
- * @param title Page title.
- * @param when When it arrives, shown on the page.
- */
-const soon = (path: string, title: string, when = 'soon') => ({
-  path,
-  title,
-  data: { title, when },
-  loadComponent: () => import('./shared/coming-soon').then((m) => m.ComingSoon),
-});
-
 /** Top-level routes: the app under /app (public auth pages, then the signed-in shell), the public marketing site at the root. */
 export const routes: Routes = [
   {
@@ -60,7 +47,7 @@ export const routes: Routes = [
           ...(isDevMode()
             ? [{ path: 'dev/ui', title: 'UI kit', loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit) }]
             : []),
-          soon('**', 'Page not found', 'never: this page does not exist'),
+          { path: '**', title: 'Page not found', loadComponent: () => import('./shared/not-found').then((m) => m.NotFound) },
         ],
       },
     ],

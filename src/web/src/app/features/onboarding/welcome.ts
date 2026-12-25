@@ -61,7 +61,7 @@ export function emailsOf(text: string): string[] {
               <div class="label"><span id="wd">Working days</span>
                 <div class="chips" role="group" aria-labelledby="wd">
                   @for (d of weekdays; track d.value; let i = $index) {
-                    <button type="button" class="chip" [attr.aria-pressed]="o.workingDays.includes((i + 1) % 7)" [attr.aria-label]="d.value" (click)="toggleDay(o, (i + 1) % 7)">{{ d.short }}</button>
+                    <button type="button" class="chip" [attr.aria-pressed]="o.workingDays.includes((i + 1) % 7)" (click)="toggleDay(o, (i + 1) % 7)">{{ d.short }}</button>
                   }
                 </div>
               </div>

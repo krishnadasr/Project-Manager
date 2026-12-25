@@ -15,7 +15,7 @@ import { Icon } from '../../shared/ui/icon';
     .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
     .logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--pri), var(--sand)); }
     .theme { position: fixed; top: 16px; right: 16px; }
-    @media (max-width: 480px) { .box { padding: 22px 18px; } }
+    @media (max-width: 520px) { :host { padding-top: 66px; } .box { padding: 22px 18px; } } /* clear of the theme button */
   `,
   template: `
     <div class="blob" aria-hidden="true" style="width:620px;height:620px;background:var(--blob1);left:-160px;top:-220px;opacity:calc(.75*var(--bop))"></div>

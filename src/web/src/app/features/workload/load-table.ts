@@ -69,11 +69,11 @@ export class LoadCell {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink],
   styles: `
-    :host { display: block; overflow-x: auto; }
+    :host { display: block; position: relative; overflow-x: auto; } /* relative: keeps the screen-reader text inside the scroll box */
     table { border-collapse: separate; border-spacing: 4px; width: 100%; }
     th { font-size: 12px; font-weight: 600; color: var(--mut); text-align: center; white-space: nowrap; padding: 4px; }
-    tbody th { text-align: left; font-size: 13px; color: var(--ink); position: sticky; left: 0; background: var(--card); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
-    tbody th a { color: inherit; text-decoration: none; }
+    tbody th { text-align: left; font-size: 13px; color: var(--ink); position: sticky; left: 0; background: var(--card); max-width: 150px; }
+    tbody th a { display: block; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
     td { padding: 0; min-width: 76px; }
     button { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 100%; min-height: 46px; border-radius: 10px; cursor: pointer; text-align: center; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
     button:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
@@ -94,9 +94,11 @@ export class LoadCell {
             <th scope="row"><a [routerLink]="['/app/people', p.userId]">{{ p.name }}</a></th>
             @for (c of p.cells; track $index) {
               <td>
-                <button type="button" [class]="tone(c)" [attr.aria-label]="label(p.name, data().weeks[$index], c)" (click)="open(p.userId, p.name, data().weeks[$index], c)">
+                <button type="button" [class]="tone(c)" (click)="open(p.userId, p.name, data().weeks[$index], c)">
+                  <span class="sr-only">{{ p.name }}, week of {{ data().weeks[$index] | date: 'd MMMM' }}:</span>
                   <b>{{ c.planned }} / {{ c.available }}</b>
                   <small>{{ c.over ? (c.percent === null ? 'over' : pct(c) + ' over') : !c.available ? 'off' : pct(c) }}{{ c.noEstimate ? ' · ' + c.noEstimate + ' ?' : '' }}</small>
+                  <span class="sr-only">{{ spoken(c) }}</span>
                 </button>
               </td>
             }
@@ -124,13 +126,11 @@ export class LoadTable {
   }
 
   /**
-   * What a screen reader hears for a cell.
-   * @param name The person.
-   * @param week Monday.
+   * What a screen reader hears after the numbers of a cell.
    * @param c The load.
    */
-  protected label(name: string, week: string, c: Load): string {
-    return `${name}, week of ${week}: ${c.planned} of ${c.available} hours${c.over ? ', over capacity' : ''}${c.leaveDays ? `, ${c.leaveDays} days off` : ''}${c.noEstimate ? `, ${c.noEstimate} tickets without hours` : ''}`;
+  protected spoken(c: Load): string {
+    return `planned of available hours${c.over ? ', over capacity' : ''}${c.leaveDays ? `, ${c.leaveDays} ${c.leaveDays === 1 ? 'day' : 'days'} off` : ''}${c.noEstimate ? `, ${c.noEstimate} ${c.noEstimate === 1 ? 'ticket' : 'tickets'} without hours` : ''}`;
   }
 
   /** Opens the tickets of a cell. */

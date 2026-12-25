@@ -14,7 +14,7 @@ export interface Option {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, Icon],
   styles: `
-    .trigger { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; cursor: pointer; white-space: nowrap; }
+    .trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; max-width: 200px; cursor: pointer; white-space: nowrap; }
     .trigger span { overflow: hidden; text-overflow: ellipsis; }
     .panel { max-height: min(320px, 60vh); overflow: auto; margin: 0; }
     label { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }

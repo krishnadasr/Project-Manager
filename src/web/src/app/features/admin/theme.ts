@@ -32,7 +32,7 @@ interface Row {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Button, Field, Icon],
   styles: `
-    section { padding: 16px; margin-bottom: 16px; display: grid; gap: 14px; }
+    section { padding: 16px; margin-bottom: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     h2 { margin: 0; font-size: 15px; }
     .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
@@ -63,7 +63,7 @@ interface Row {
       <section class="box" aria-labelledby="mode">
         <h2 id="mode">Mode</h2>
         <div class="mut small">People switch light or dark for themselves in the top bar. This is what they see until they do.</div>
-        <div class="seg glass" role="radiogroup" aria-labelledby="mode" style="width:max-content">
+        <div class="seg glass" role="radiogroup" aria-labelledby="mode">
           @for (m of modeDefaults; track m.id) { <button type="button" role="radio" [attr.aria-checked]="t.mode === m.id" (click)="patch({ mode: m.id })">{{ m.label }}</button> }
         </div>
       </section>
@@ -71,7 +71,7 @@ interface Row {
       <section class="box" aria-labelledby="glass">
         <h2 id="glass">Glass strength</h2>
         <div class="mut small">0 is solid and fastest, 100 the strongest blur and sheen. Anyone can set their own level in Profile, Appearance; theirs wins.</div>
-        <div class="seg glass" role="radiogroup" aria-labelledby="glass" style="width:max-content;max-width:100%;flex-wrap:wrap">
+        <div class="seg glass" role="radiogroup" aria-labelledby="glass">
           @for (g of glassPresets; track g.name) {
             <button type="button" role="radio" [attr.aria-checked]="t.glassCards === g.cards && t.glassButtons === g.buttons" (click)="patch({ glassCards: g.cards, glassButtons: g.buttons })">{{ g.name }}</button>
           }

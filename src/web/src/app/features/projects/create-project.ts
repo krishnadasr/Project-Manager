@@ -7,7 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Avatar } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
-import { Estimates, OrgPerson, PROJECT_ROLES, ProjectRole, ProjectsApi, Template, Visibility, roleLabel } from './projects.api';
+import { Estimates, OrgPerson, PROJECT_ROLES, ProjectRole, ProjectsApi, Template, Visibility, WorkflowTemplate, roleLabel } from './projects.api';
 
 interface Seat {
   userId?: string;
@@ -16,13 +16,13 @@ interface Seat {
   role: ProjectRole;
 }
 
-/** Project templates with their starting statuses. */
-export const TEMPLATES: { value: Template; name: string; hint: string; statuses: string[] }[] = [
-  { value: 'Scrum', name: 'Scrum', hint: 'Sprints, backlog, burn-up', statuses: ['To do', 'In progress', 'In review', 'Ready for QA', 'Done'] },
-  { value: 'Kanban', name: 'Kanban', hint: 'Continuous flow, WIP limits', statuses: ['To do', 'In progress', 'In review', 'Ready for QA', 'Done'] },
-  { value: 'BugTracking', name: 'Bug tracking', hint: 'Triage, severity, QA columns', statuses: ['To do', 'In progress', 'In review', 'Ready for QA', 'Done'] },
-  { value: 'Generic', name: 'Generic', hint: 'Simple to do / doing / done', statuses: ['To do', 'In progress', 'Done'] },
-  { value: 'Blank', name: 'Blank', hint: 'Start empty', statuses: ['To do', 'Done'] },
+/** Project templates. Their starting statuses come from the server (an org can change them). */
+export const TEMPLATES: { value: Template; name: string; hint: string }[] = [
+  { value: 'Scrum', name: 'Scrum', hint: 'Sprints, backlog, burn-up' },
+  { value: 'Kanban', name: 'Kanban', hint: 'Continuous flow, WIP limits' },
+  { value: 'BugTracking', name: 'Bug tracking', hint: 'Triage, severity, QA columns' },
+  { value: 'Generic', name: 'Generic', hint: 'Simple to do / doing / done' },
+  { value: 'Blank', name: 'Blank', hint: 'Start empty' },
 ];
 /** Estimate options. */
 export const ESTIMATES: { value: Estimates; label: string }[] = [
@@ -64,7 +64,7 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
     }
   `,
   template: `
-    <div class="mut small"><a routerLink="/app/projects">Projects</a> /</div>
+    <div class="mut small"><a routerLink="/app/projects">Projects</a></div>
     <div class="page-head"><h1>Create project</h1></div>
     <form class="layout" [formGroup]="form" (ngSubmit)="create()" novalidate>
       <div>
@@ -180,7 +180,7 @@ export const ESTIMATES: { value: Estimates; label: string }[] = [
         <div class="row-wrap"><span class="avatar" style="--size:36px;border-radius:10px">{{ keyUpper() || '?' }}</span><div><b>{{ v().name || 'New project' }}</b><div class="mut small">Key {{ keyUpper() || '—' }} · {{ templateName() }}</div></div></div>
         <dl>
           <dt>Lead</dt><dd>{{ leadName() }}</dd>
-          <dt>Statuses</dt><dd>{{ statuses().length }}</dd>
+          <dt>Statuses</dt><dd>{{ statuses().length || '—' }}</dd>
           <dt>People</dt><dd>{{ seats().length + 1 }}@if (invites()) { ({{ invites() }} invite{{ invites() > 1 ? 's' : '' }})}</dd>
           <dt>Visibility</dt><dd>{{ v().visibility === 'Org' ? 'Org can view' : 'Members only' }}</dd>
           <dt>Estimates</dt><dd>{{ estimateLabel() }}</dd>
@@ -236,13 +236,15 @@ export class CreateProject implements OnInit {
   protected readonly busy = signal(false);
   /** Error text to show; null when none. */
   protected readonly error = signal<string | null>(null);
+  /** Starting statuses per template; empty until loaded. */
+  private readonly workflows = signal<WorkflowTemplate[]>([]);
   /** True once the user edits the key (stops auto-suggest). */
   protected keyTouched = false;
 
   /** Key as it will be saved (trimmed, upper case). */
   protected readonly keyUpper = computed(() => (this.v().key ?? '').trim().toUpperCase());
   /** Statuses of the picked template. */
-  protected readonly statuses = computed(() => TEMPLATES.find((t) => t.value === this.v().template)!.statuses);
+  protected readonly statuses = computed(() => this.workflows().find((w) => w.template === this.v().template)?.statuses.map((s) => s.name) ?? []);
   /** Name of the picked template. */
   protected readonly templateName = computed(() => TEMPLATES.find((t) => t.value === this.v().template)!.name);
   /** Label of the picked estimate option. */
@@ -254,6 +256,7 @@ export class CreateProject implements OnInit {
 
   /** Loads org people and makes the user the default lead. */
   async ngOnInit(): Promise<void> {
+    this.api.templates().then((t) => this.workflows.set(t), () => undefined); // only a preview: the form works without it
     this.people.set(await this.api.orgPeople());
     this.form.controls.leadUserId.setValue(this.auth.me()?.userId ?? '');
   }

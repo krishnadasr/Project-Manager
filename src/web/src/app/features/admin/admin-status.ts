@@ -67,7 +67,7 @@ export class StorageStatus {
         <app-badge [tone]="q.failed ? 'late' : 'ok'">{{ q.failed }} failed</app-badge>
         <span class="mut small">{{ q.sentToday }} sent in the last 24 hours. Sign-up and password emails are not listed here.</span>
       </div>
-      <section class="box" style="overflow:hidden">
+      <section class="box" style="overflow-x:auto">
         <table class="table">
           <thead><tr><th>Created</th><th>To</th><th>Subject</th><th>Status</th><th>Attempts</th></tr></thead>
           <tbody>
@@ -145,13 +145,13 @@ export class IntegrationsStatus {
   selector: 'app-data-status',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, Button],
-  styles: `.r { display: flex; align-items: center; gap: 12px; padding: 10px 16px; } .r + .r { border-top: 1px solid var(--line); }`,
+  styles: `.r { display: flex; align-items: center; gap: 12px; padding: 10px 16px; } .r + .r { border-top: 1px solid var(--line); } .grow { min-width: 0; overflow-wrap: anywhere; }`,
   template: `
     <div class="page-head"><h1>Import and export</h1></div>
     <p class="mut">Import tickets from a CSV file into a project, or export everything in it.</p>
     <section class="box" aria-label="Projects">
       @for (p of projects(); track p.id) {
-        <div class="r"><span class="grow"><b>{{ p.name }}</b> <span class="mut small">{{ p.key }}</span></span><a appButton [routerLink]="['/app/projects', p.id, 'settings', 'data']" [attr.aria-label]="'Import or export ' + p.name">Open</a></div>
+        <div class="r"><span class="grow"><b>{{ p.name }}</b>&ngsp;<span class="mut small">{{ p.key }}</span></span><a appButton [routerLink]="['/app/projects', p.id, 'settings', 'data']" [attr.aria-label]="'Open import and export of ' + p.name">Open</a></div>
       } @empty {
         <div class="r mut">{{ projects() ? 'No projects yet.' : 'Loading…' }}</div>
       }

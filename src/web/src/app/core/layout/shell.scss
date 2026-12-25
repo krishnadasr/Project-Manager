@@ -52,17 +52,23 @@
   background: linear-gradient(135deg, var(--pri), var(--sand));
 }
 .org {
-  justify-content: space-between;
-  margin: 0 0 12px;
-  width: 100%;
-}
-.org-name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-height: 38px;
+  margin: 0 0 12px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  font-weight: 500;
 }
-.org-name img {
+.org-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.org img {
   border-radius: 5px;
   object-fit: contain;
 }
@@ -115,6 +121,7 @@
 }
 .search {
   flex: 1 1 auto;
+  min-width: 0;
   max-width: 460px;
   display: flex;
   align-items: center;
@@ -130,6 +137,10 @@
 }
 .search .ph {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .search:focus-visible {
   outline: 2px solid var(--pri);
@@ -172,9 +183,13 @@ main {
 @media (max-width: 767px) {
   .side,
   .desk,
-  kbd,
-  .search .ph {
+  kbd {
     display: none;
+  }
+  .search .ph {
+    position: absolute; /* hidden, but still the button's name for screen readers */
+    width: 1px;
+    clip-path: inset(50%);
   }
   /* Phones: a search icon button (canvas MobileSearch). */
   .search {
@@ -234,6 +249,7 @@ main {
 }
 
 .me {
+  flex: none;
   padding: 0;
   border: 0;
   background: none;

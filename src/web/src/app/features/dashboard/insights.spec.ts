@@ -39,7 +39,7 @@ describe('Insights widgets', () => {
     f.componentRef.setInput('data', TREND);
     f.detectChanges();
     const links = [...(f.nativeElement as HTMLElement).querySelectorAll('a')];
-    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['0–1 days: 2 tickets', '> 21 days: 1 ticket']);
+    expect(links.map((a) => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['2 tickets in 0–1 days', '1 ticket in > 21 days']);
     expect(links[1].getAttribute('href')).toContain('over=21');
     expect(links[1].getAttribute('href')).not.toContain('upTo');
   });

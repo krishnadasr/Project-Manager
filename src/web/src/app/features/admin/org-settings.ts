@@ -66,7 +66,7 @@ const DAYS: Weekday[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
         <h2 id="sec">Security</h2>
         <div class="stack" style="gap:6px">
           <span id="tf">Require two-factor for everyone</span>
-          <div class="seg glass" role="radiogroup" aria-labelledby="tf" style="width:max-content">
+          <div class="seg glass" role="radiogroup" aria-labelledby="tf">
             <button type="button" role="radio" [attr.aria-checked]="!f.twoFactorRequiredAt" (click)="require(false)">Off</button>
             <button type="button" role="radio" [attr.aria-checked]="!!f.twoFactorRequiredAt" (click)="require(true)">On</button>
           </div>

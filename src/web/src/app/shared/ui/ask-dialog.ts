@@ -1,7 +1,9 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { Button, Field } from './button';
 import { Icon } from './icon';
+import { Overlays } from './overlays';
 
 /** What the dialog asks. With `value` it shows a text box (rename); without, it is a yes/no confirm. */
 export interface AskData {
@@ -37,7 +39,7 @@ export interface AskData {
       @if (data.value !== undefined) {
         <label class="label"
           >{{ data.label ?? 'Name' }}
-          <input appField [value]="text()" (input)="text.set($any($event.target).value)" maxlength="200" autocomplete="off" />
+          <input appField cdkFocusInitial [value]="text()" (input)="text.set($any($event.target).value)" maxlength="200" autocomplete="off" />
         </label>
       }
       <div class="row-wrap" style="justify-content:flex-end">
@@ -60,3 +62,11 @@ export class AskDialog {
     this.ref.close(this.data.value !== undefined ? this.text().trim() : true);
   }
 }
+
+/**
+ * Asks and waits: true or the text; undefined when cancelled.
+ * @param overlays The overlay service.
+ * @param data What to ask.
+ */
+export const ask = (overlays: Overlays, data: AskData): Promise<string | true | undefined> =>
+  firstValueFrom(overlays.openDialog<string | true, AskData, AskDialog>(AskDialog, data, data.title).closed);

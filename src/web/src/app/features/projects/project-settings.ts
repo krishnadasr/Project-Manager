@@ -8,6 +8,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Avatar, Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon, IconName } from '../../shared/ui/icon';
+import { ask } from '../../shared/ui/ask-dialog';
+import { InView } from '../../shared/ui/in-view';
 import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { ArchiveDialog } from './archive-dialog';
@@ -20,8 +22,8 @@ import { ESTIMATES } from './create-project';
 import { ActiveSprint, SprintsApi } from '../backlog/sprints.api';
 import { CATEGORIES, CarryOver, Category, Estimates, OrgPerson, PROJECT_ROLES, PointScale, Project, ProjectMember, ProjectRole, ProjectsApi, Visibility, Weekday, roleLabel } from './projects.api';
 
-/** Settings tabs (some are coming soon). */
-const TABS: { id: string; label: string; icon: IconName; soon?: boolean }[] = [
+/** Settings tabs. */
+const TABS: { id: string; label: string; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'settings' },
   { id: 'members', label: 'Members', icon: 'workload' },
   { id: 'workflow', label: 'Workflow', icon: 'workflow' },
@@ -73,7 +75,7 @@ interface StatusDraft {
 @Component({
   selector: 'app-project-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, CalendarFields, DataTab, FieldsTab, IntegrationsTab],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, CdkDropList, CdkDrag, CdkDragHandle, Avatar, Badge, Button, Field, Icon, InView, CalendarFields, DataTab, FieldsTab, IntegrationsTab],
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
     section.box { padding: 18px; margin-bottom: 16px; }
@@ -96,7 +98,6 @@ interface StatusDraft {
     .chip[aria-pressed='true'] { background: var(--pri-soft); border-color: var(--pri); color: var(--pri); font-weight: 600; }
     .chip:disabled { cursor: default; opacity: .7; }
     .radio { display: flex; gap: 8px; align-items: center; min-height: 32px; }
-    .seg { flex-wrap: wrap; }
     @media (max-width: 1200px) { .grid3 { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 900px) {
       .layout { grid-template-columns: minmax(0, 1fr); }
@@ -108,7 +109,7 @@ interface StatusDraft {
   `,
   template: `
     @if (project(); as p) {
-      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', p.id]">{{ p.name }}</a> /</div>
+      <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', p.id]">{{ p.name }}</a></div>
       <div class="page-head">
         <h1>Project settings</h1>
         @if (p.archivedAt) {
@@ -117,7 +118,7 @@ interface StatusDraft {
       </div>
       <nav class="tabs" aria-label="Project settings">
         @for (t of tabs; track t.id) {
-          <a appButton [appButton]="t.id === tab() ? 'primary' : ''" [routerLink]="['/app/projects', p.id, 'settings', t.id]" [attr.aria-current]="t.id === tab() ? 'page' : null">
+          <a appButton [appButton]="t.id === tab() ? 'primary' : ''" [routerLink]="['/app/projects', p.id, 'settings', t.id]" [attr.aria-current]="t.id === tab() ? 'page' : null" [appInView]="t.id === tab()">
             <app-icon [name]="t.icon" [size]="16" />{{ t.label }}
           </a>
         }
@@ -241,7 +242,7 @@ interface StatusDraft {
                   </div>
                 }
               }
-              <section class="box" style="padding:0;overflow:hidden">
+              <section class="box" style="padding:0;overflow-x:auto">
                 <table class="table">
                   <thead><tr><th>Person</th><th>Project role</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
                   <tbody>
@@ -250,7 +251,7 @@ interface StatusDraft {
                         <td><span class="person"><app-avatar [name]="m.pending ? '@' : m.name" [size]="28" /><span>{{ m.pending ? m.email : m.name }}<div class="mut small">{{ m.pending ? 'Invited' : m.email }}</div></span></span></td>
                         <td data-label="Role">
                           @if (canManage()) {
-                            <select appField [attr.aria-label]="'Project role for ' + m.name" (change)="setRole(m, $any($event.target).value)">
+                            <select appField style="min-width:140px" [attr.aria-label]="'Project role for ' + m.name" (change)="setRole(m, $any($event.target).value)">
                               @for (r of roles; track r.value) {
                                 <option [value]="r.value" [selected]="r.value === m.role">{{ r.label }}</option>
                               }
@@ -327,9 +328,9 @@ interface StatusDraft {
               </section>
               <section class="box">
                 <h2>Board preview</h2>
-                <div class="preview">
+                <div class="preview" tabindex="0" role="group" aria-label="Board preview">
                   @for (s of drafts(); track s) {
-                    <div class="col">{{ s.name || '(unnamed)' }}@if (s.wipLimit) { <span class="mut">· WIP {{ s.wipLimit }}</span>}</div>
+                    <div class="col">{{ s.name || '(unnamed)' }}@if (s.wipLimit) {&ngsp;<span class="mut">· WIP {{ s.wipLimit }}</span>}</div>
                   }
                 </div>
               </section>
@@ -518,10 +519,6 @@ interface StatusDraft {
             }
           </section>
         }
-
-        @default {
-          <div class="later" style="max-width:640px;padding:16px">{{ tabLabel() }} settings: Coming in January.</div>
-        }
       }
     } @else if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>
@@ -534,7 +531,7 @@ export class ProjectSettings {
   /** Project id (route param). */
   readonly id = input.required<string>();
   /** Selected tab (route param). */
-  readonly tab = input('general');
+  readonly tab = input('general', { transform: (t: string) => (TABS.some((x) => x.id === t) ? t : 'general') });
   /** Signed-in user and auth calls. */
   protected readonly auth = inject(AuthService);
   /** Projects API client. */
@@ -602,7 +599,6 @@ export class ProjectSettings {
   /** True when the user may manage members. */
   protected readonly canManage = computed(() => this.project()?.permissions.includes('project.members.manage') ?? false);
   /** Label of the selected tab. */
-  protected readonly tabLabel = computed(() => TABS.find((t) => t.id === this.tab())?.label ?? '');
   /** Saved statuses still in the list (targets for deleted ones). */
   protected readonly keptExisting = computed(() => this.drafts().filter((d): d is StatusDraft & { id: string } => d.id !== null));
   /** True once the 30 days after archiving have passed. */
@@ -699,6 +695,7 @@ export class ProjectSettings {
     const text = this.who().trim().toLowerCase();
     if (!text) return;
     const person = this.orgPeople().find((o) => o.email === text || o.name.toLowerCase() === text);
+    if (!person && !text.includes('@')) return this.toasts.show('Pick someone from your organization or enter an email.');
     const body = person ? { userId: person.userId, role: this.newRole() } : { email: text, role: this.newRole() };
     if (await this.run(() => this.api.addMember(this.id(), body), person ? `${person.name} added.` : `Invite sent to ${text}.`)) {
       this.who.set('');
@@ -887,7 +884,7 @@ export class ProjectSettings {
   /** Asks, deletes the project for good and goes to Projects. */
   protected async deleteForGood(): Promise<void> {
     const p = this.project()!;
-    if (!confirm(`Delete ${p.name} for good? This cannot be undone.`)) return;
+    if (!(await ask(this.overlays, { title: `Delete ${p.name} for good?`, body: 'This cannot be undone.', confirm: 'Delete for good', danger: true }))) return;
     if (await this.run(() => this.api.deleteForGood(p.id), `${p.name} deleted.`, false)) {
       await this.router.navigateByUrl('/app/projects');
     }

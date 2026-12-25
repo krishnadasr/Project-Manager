@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Icon, IconName } from '../../shared/ui/icon';
+import { InView } from '../../shared/ui/in-view';
 
 /** Admin console frame: section list beside the section (canvas OrgUsers side navigation). */
 @Component({
   selector: 'app-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, Icon, InView],
   styles: `
     .layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px; align-items: start; }
     nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
@@ -22,7 +23,7 @@ import { Icon, IconName } from '../../shared/ui/icon';
     <div class="layout">
       <nav class="box" aria-label="Admin console">
         @for (s of sections; track s.path) {
-          <a [routerLink]="s.path" routerLinkActive="on" ariaCurrentWhenActive="page"><app-icon [name]="s.icon" [size]="16" />{{ s.label }}</a>
+          <a [routerLink]="s.path" routerLinkActive="on" #link="routerLinkActive" ariaCurrentWhenActive="page" [appInView]="link.isActive"><app-icon [name]="s.icon" [size]="16" />{{ s.label }}</a>
         }
       </nav>
       <div><router-outlet /></div>

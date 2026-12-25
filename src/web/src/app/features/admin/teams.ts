@@ -54,13 +54,13 @@ type Draft = Omit<Team, 'id'> & { id: string | null };
     } @else if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>
     }
-    <section class="box" style="overflow:hidden">
+    <section class="box" style="overflow-x:auto">
       <table class="table">
         <thead><tr><th>Team</th><th>Lead</th><th>Members</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
           @for (t of teams(); track t.id) {
             <tr [class.mut]="t.archived">
-              <td><b>{{ t.name }}</b>@if (t.archived) { <app-badge>Archived</app-badge>}</td>
+              <td><b>{{ t.name }}</b>@if (t.archived) {&ngsp;<app-badge>Archived</app-badge>}</td>
               <td data-label="Lead">{{ nameOf(t.leadUserId) }}</td>
               <td data-label="Members">
                 <span class="faces">

@@ -34,6 +34,17 @@ describe('CreateProject', () => {
     expect(el.textContent).toContain('Tickets will be MA-1, MA-2');
   });
 
+  it('previews the statuses the server will really create', async () => {
+    const { fixture, el, http } = await render();
+    http.expectOne('/api/projects/templates').flush([
+      { template: 'Scrum', custom: true, statuses: ['Ideas', 'Building', 'Shipped'].map((name) => ({ name, category: 'ToDo' })) },
+      { template: 'Blank', custom: false, statuses: [{ name: 'To do', category: 'ToDo' }] },
+    ]);
+    await flush();
+    fixture.detectChanges();
+    expect([...el.querySelectorAll('.chips .pill')].map((p) => p.textContent)).toEqual(['Ideas', 'Building', 'Shipped']);
+  });
+
   it('shows the server message when the key is already used', async () => {
     const { fixture, el, http } = await render();
     el.querySelector('form')!.dispatchEvent(new Event('submit'));

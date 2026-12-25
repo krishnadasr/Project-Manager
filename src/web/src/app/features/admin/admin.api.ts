@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { OrgTheme } from '../../core/theme/org-theme';
-import { Category, ProjectRole, Template } from '../projects/projects.api';
+import { Category, ProjectRole, Template, WorkflowTemplate } from '../projects/projects.api';
 
 export interface OrgSettingsView {
   name: string;
@@ -54,12 +54,6 @@ export interface OrgIntegrations {
   configured: boolean;
   installations: { installationId: number; account: string; connectedAt: string }[];
   repos: { id: string; fullName: string; url: string; projects: number }[];
-}
-
-export interface WorkflowTemplate {
-  template: Template;
-  custom: boolean;
-  statuses: { name: string; category: Category }[];
 }
 
 /** Admin console calls (FR-12.1). */

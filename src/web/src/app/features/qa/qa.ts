@@ -3,8 +3,10 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { Router, RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Badge } from '../../shared/ui/avatar-badge';
+import { ask } from '../../shared/ui/ask-dialog';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
+import { Overlays } from '../../shared/ui/overlays';
 import { Toasts } from '../../shared/ui/toast';
 import { Milestone, MilestonesApi } from '../milestones/milestones.api';
 import { Project, ProjectMember, ProjectsApi } from '../projects/projects.api';
@@ -32,9 +34,9 @@ export const QA_STYLES = `
   .split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .split > .main { flex: 2 1 520px; min-width: 0; }
   .form.side { flex: 1 1 320px; min-width: 0; grid-template-columns: 1fr; }
-  .link { all: unset; cursor: pointer; color: var(--pri); }
+  .link { all: unset; cursor: pointer; color: var(--pri); min-height: 24px; display: inline-flex; align-items: center; }
   .link:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; border-radius: 4px; }
-  tr.on td { background: var(--pri-soft); }
+  tr.on { background: var(--pri-soft); }
   td .meta { margin-top: 2px; font-size: 12px; }
   @media (max-width: 640px) { .form { grid-template-columns: 1fr; } }
 `;
@@ -98,7 +100,7 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
               <tbody>
                 @for (c of shownCases(); track c.id) {
                   <tr [class.on]="caseForm()?.id === c.id">
-                    <td><button type="button" class="link num" (click)="editCase(c.id)" [attr.aria-label]="'Open TC-' + c.number + ' ' + c.title"><b>TC-{{ c.number }}</b></button></td>
+                    <td class="num"><button type="button" class="link num" (click)="editCase(c.id)" [attr.aria-label]="'Open TC-' + c.number + ' ' + c.title"><b>TC-{{ c.number }}</b></button></td>
                     <td data-label="Title">
                       {{ c.title }}
                       <span class="meta">
@@ -137,7 +139,7 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
             <label class="label full">Title <input appField [value]="e.form.title" (input)="patchCase({ title: $any($event.target).value })" maxlength="200" required /></label>
             <label class="label"
               >Suite
-              <select appField (change)="pickSuite($any($event.target).value)">
+              <select appField (change)="pickSuite($any($event.target))">
                 <option value="" [selected]="!e.form.suiteId">No suite</option>
                 @for (s of suites(); track s.id) {
                   <option [value]="s.id" [selected]="s.id === e.form.suiteId">{{ s.name }}</option>
@@ -222,7 +224,7 @@ export function parts(text: string, sep: string | RegExp = ','): string[] {
           @for (r of runs(); track r.id) {
             <a class="r" [routerLink]="['/app/projects', p.id, 'qa', 'runs', r.id]">
               <b>{{ r.name }}</b>
-              <span class="num"><b>{{ rate(r) }}</b> <span class="mut small">pass</span></span>
+              <span class="num"><b>{{ rate(r) }}</b>&ngsp;<span class="mut small">pass</span></span>
               <span class="meta">
                 <span>{{ r.createdAt | date: 'd MMM yyyy' }}</span>
                 @if (r.environment) {
@@ -257,6 +259,8 @@ export class Qa {
   private readonly projectsApi = inject(ProjectsApi);
   /** QA API client. */
   private readonly api = inject(QaApi);
+  /** Opens dialogs. */
+  private readonly overlays = inject(Overlays);
   /** Milestones API client. */
   private readonly milestonesApi = inject(MilestonesApi);
   /** Tickets API client (story keys → ids). */
@@ -363,15 +367,16 @@ export class Qa {
 
   /**
    * Picks a suite, or makes a new one ("+").
-   * @param value Suite id, '' or '+'.
+   * @param select The box; its value is a suite id, '' or '+'.
    */
-  protected async pickSuite(value: string): Promise<void> {
-    if (value !== '+') {
-      this.patchCase({ suiteId: value || null });
+  protected async pickSuite(select: HTMLSelectElement): Promise<void> {
+    if (select.value !== '+') {
+      this.patchCase({ suiteId: select.value || null });
       return;
     }
-    const name = prompt('Name the new suite')?.trim();
-    if (!name) return;
+    select.value = this.caseForm()?.form.suiteId ?? ''; // Cancel leaves the suite as it was
+    const name = await ask(this.overlays, { title: 'New suite', label: 'Name', value: '', confirm: 'Create suite' });
+    if (typeof name !== 'string') return;
     try {
       const s = await this.api.addSuite(this.id(), name);
       this.suites.update((l) => [...l, s].sort((a, b) => a.name.localeCompare(b.name)));
@@ -399,7 +404,7 @@ export class Qa {
    * @param id The case.
    */
   protected async archive(id: string): Promise<void> {
-    if (!confirm('Archive this case? Runs that used it keep their copy.')) return;
+    if (!(await ask(this.overlays, { title: 'Archive this case?', body: 'Runs that used it keep their copy.', confirm: 'Archive', danger: true }))) return;
     try {
       await this.api.archiveCase(this.id(), id);
       this.caseForm.set(null);

@@ -13,7 +13,7 @@ const PAD = { l: 34, r: 52, t: 10, b: 24 };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe],
   styles: `
-    :host { display: block; }
+    :host { display: block; max-width: 760px; } /* wider, the chart text outgrows the page text */
     svg { width: 100%; height: auto; display: block; overflow: visible; }
     .grid { stroke: var(--line); }
     .axis { fill: var(--mut); font-size: 11px; }

@@ -16,8 +16,9 @@ const KINDS = Object.keys(KIND_LABEL) as HitKind[];
   imports: [RouterLink, Button, Field, Icon],
   styles: `
     .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .filters .q { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; }
-    .tabs { display: flex; gap: 6px; overflow-x: auto; }
+    .filters select, .date input { width: auto; }
+    .filters .q { flex: 1 1 260px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--field); color: var(--mut); }
+    .filters .q input { border: 0; background: transparent; box-shadow: none; padding: 0; }
     .hit { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); min-height: 44px; }
     .hit:last-child { border-bottom: 0; }
     .tbl { overflow-x: auto; }
@@ -41,7 +42,7 @@ const KINDS = Object.keys(KIND_LABEL) as HitKind[];
     </form>
 
     @if (q()) {
-      <div class="seg glass tabs" role="tablist" aria-label="Result type" style="margin:14px 0">
+      <div class="seg glass" role="tablist" aria-label="Result type" style="margin:14px 0">
         <button type="button" role="tab" [attr.aria-selected]="!type()" (click)="go({ type: null })">All <b class="num">{{ total() }}</b></button>
         @for (k of kinds; track k) {
           <button type="button" role="tab" [attr.aria-selected]="type() === k" (click)="go({ type: k })">{{ label[k] }} <b class="num">{{ count(k) }}</b></button>
@@ -139,6 +140,6 @@ export class SearchPage {
    * @param at ISO instant.
    */
   protected day(at: string | null): string {
-    return at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+    return at ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
   }
 }

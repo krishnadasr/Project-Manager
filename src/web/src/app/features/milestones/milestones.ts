@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Badge } from '../../shared/ui/avatar-badge';
+import { ask } from '../../shared/ui/ask-dialog';
 import { Button, Field } from '../../shared/ui/button';
 import { Icon } from '../../shared/ui/icon';
 import { Overlays } from '../../shared/ui/overlays';
@@ -48,7 +49,7 @@ const STYLES = `
   selector: 'app-milestones',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink, Badge, Button, Field, Icon, Readiness],
-  styles: STYLES + `.prog { display: flex; gap: 8px; align-items: center; min-width: 120px; } .prog .bar { flex: 1; } tr.on td { background: var(--pri-soft); }`,
+  styles: STYLES + `.prog { display: flex; gap: 8px; align-items: center; min-width: 120px; } .prog .bar { flex: 1; } .acts { display: flex; gap: 4px; justify-content: flex-end; } tr.on { background: var(--pri-soft); } @media (min-width: 768px) { td:first-child { min-width: 170px; } }`,
   template: `
     @if (project(); as p) {
       <div class="mut small"><a routerLink="/app/projects">Projects</a> / <a [routerLink]="['/app/projects', p.id]">{{ p.name }}</a></div>
@@ -104,7 +105,7 @@ const STYLES = `
                   <td>
                     <a [routerLink]="['/app/projects', p.id, 'milestones', m.id]"><b>{{ m.name }}</b></a>
                     @if (m.type === 'Release') {
-                      <app-badge tone="pri">Release{{ m.versionTag ? ' ' + m.versionTag : '' }}</app-badge>
+                      &ngsp;<app-badge tone="pri">Release{{ m.versionTag ? ' ' + m.versionTag : '' }}</app-badge>
                     }
                   </td>
                   <td data-label="Target date" class="num">{{ m.targetDate ? (m.targetDate | date: 'd MMM yyyy') : '–' }}</td>
@@ -115,14 +116,14 @@ const STYLES = `
                     </div>
                     <span class="mut small">{{ m.progress.done }}/{{ m.progress.total }} tickets</span>
                     @if (m.progress.overdue) {
-                      <span class="late small">{{ m.progress.overdue }} overdue</span>
+                      &ngsp;<span class="late small">{{ m.progress.overdue }} overdue</span>
                     }
                   </td>
                   <td data-label="Open bugs" class="num">{{ m.progress.openBugs }}</td>
                   <td data-label="Tests passed" class="num">{{ m.testsPassed === null ? 'not run' : m.testsPassed.toFixed(1) + '%' }}</td>
                   <td data-label="Status"><app-badge [tone]="tone(m.status)">{{ m.status }}</app-badge></td>
                   <td>
-                    <div class="row-wrap" style="gap:4px;justify-content:flex-end">
+                    <div class="acts">
                       @if (m.type === 'Release') {
                         <button appButton="flat" type="button" (click)="readinessId.set(m.id)" [attr.aria-pressed]="m.id === readinessFor()?.id">Readiness</button>
                       }
@@ -163,6 +164,8 @@ export class Milestones {
   private readonly api = inject(MilestonesApi);
   /** Shows toast messages. */
   private readonly toasts = inject(Toasts);
+  /** Opens dialogs. */
+  private readonly overlays = inject(Overlays);
   /** The project; null while loading. */
   protected readonly project = signal<Project | null>(null);
   /** Its milestones. */
@@ -233,7 +236,7 @@ export class Milestones {
    * @param id The milestone.
    */
   protected async remove(id: string): Promise<void> {
-    if (!confirm('Delete this milestone? Its tickets stay, without a milestone.')) return;
+    if (!(await ask(this.overlays, { title: 'Delete this milestone?', body: 'Its tickets stay, without a milestone.', confirm: 'Delete', danger: true }))) return;
     try {
       await this.api.remove(this.id(), id);
       this.editing.set(null);
@@ -297,7 +300,7 @@ export class Milestones {
           <span>{{ d.milestone.progress.openBugs }} open bugs</span>
         </div>
       </section>
-      <section class="box" style="padding:6px 0" aria-label="Tickets">
+      <section class="box" style="padding:6px 0;margin-top:16px" aria-label="Tickets">
         <h2 style="font-size:15px;margin:8px 16px">Tickets · {{ d.tickets.length }}</h2>
         @for (t of d.tickets; track t.id) {
           <button type="button" class="t" [class.done]="t.done" (click)="open(t.key)">

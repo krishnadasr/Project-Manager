@@ -61,7 +61,7 @@ import { RecoveryCodes, TwoFactorSetup } from './two-factor-setup';
         <form class="stack" (submit)="$event.preventDefault(); change(cur.value, next.value)">
           <label class="label">Current password <input appField #cur type="password" autocomplete="current-password" required /></label>
           <label class="label">New password <input appField #next type="password" autocomplete="new-password" required /></label>
-          <div class="mut small">Your other devices are signed out.</div>
+          <div class="mut small">Your other devices are signed out within a minute.</div>
           <div class="row-wrap">
             <button appButton="primary" type="submit" [disabled]="busy()">Change password</button>
             <button appButton type="button" (click)="show(null)">Cancel</button>
@@ -162,7 +162,7 @@ export class Security {
   protected endOthers(): Promise<void> {
     return this.run(async () => {
       await this.api.endOthers();
-      this.toasts.show('Your other devices are signed out.');
+      this.toasts.show('Your other devices are signed out within a minute.');
     });
   }
 

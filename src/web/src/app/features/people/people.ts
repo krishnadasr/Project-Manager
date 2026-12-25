@@ -50,7 +50,7 @@ import { PeopleApi, PersonRow, Team } from './people.api';
         <a appButton routerLink="/app/admin/members"><app-icon name="settings" [size]="16" />Manage people</a>
       }
     </div>
-    <div class="seg glass" role="tablist" aria-label="View" style="align-self:start;width:max-content">
+    <div class="seg glass" role="tablist" aria-label="View">
       <button type="button" role="tab" [attr.aria-selected]="view() !== 'chart'" (click)="show(null)">Directory</button>
       <button type="button" role="tab" [attr.aria-selected]="view() === 'chart'" (click)="show('chart')">Org chart</button>
     </div>
@@ -78,7 +78,7 @@ import { PeopleApi, PersonRow, Team } from './people.api';
           @for (p of shown(); track p.userId) {
             <a class="box p" [routerLink]="['/app/people', p.userId]">
               <app-avatar [name]="p.name" [size]="44" />
-              <span><b>{{ p.name }}</b>@if (p.onLeave) { <app-badge tone="watch">On leave</app-badge>}</span>
+              <span><b>{{ p.name }}</b>@if (p.onLeave) {&ngsp;<app-badge tone="watch">On leave</app-badge>}</span>
               <span class="mut small">{{ p.title || label[p.role] }}</span>
               <span class="mut small">{{ teamNames(p) || 'No team' }}</span>
             </a>

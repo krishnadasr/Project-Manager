@@ -181,7 +181,7 @@ export class CycleTrendChart {
   imports: [RouterLink],
   styles: `
     .cols { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; height: 150px; }
-    a { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; color: inherit; text-decoration: none; border-radius: 6px; }
+    a { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; color: inherit; text-decoration: none; border-radius: 6px; }
     a:hover { background: var(--pri-soft); }
     .col { width: 70%; background: var(--chart-1); border-radius: 4px 4px 0 0; }
     .lab { border-top: 1px solid var(--line); width: 100%; text-align: center; padding-top: 4px; white-space: nowrap; }
@@ -193,10 +193,12 @@ export class CycleTrendChart {
       <div class="cols" role="list" aria-label="Tickets by lead time in days">
         @for (b of d.lead; track b.from) {
           <div role="listitem" style="display:contents">
-            <a routerLink="/app/dashboard/deep-dive" [queryParams]="link(b)" [attr.aria-label]="label(b) + ' days: ' + b.count + (b.count === 1 ? ' ticket' : ' tickets')" [title]="label(b) + ' days: ' + b.count + (b.count === 1 ? ' ticket' : ' tickets')">
+            <a routerLink="/app/dashboard/deep-dive" [queryParams]="link(b)" [title]="label(b) + ' days: ' + b.count + (b.count === 1 ? ' ticket' : ' tickets')">
               <span class="small num">{{ b.count || '' }}</span>
+              <span class="sr-only">{{ b.count ? '' : 'No' }} {{ b.count === 1 ? 'ticket' : 'tickets' }} in </span>
               <span class="col" [style.height.px]="(b.count / max()) * 100"></span>
               <span class="lab small mut num">{{ label(b) }}</span>
+              <span class="sr-only"> days</span>
             </a>
           </div>
         }

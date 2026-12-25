@@ -98,7 +98,7 @@ import { PeopleApi, PersonProfile, PersonWork } from './people.api';
                 <button type="button" class="row" (click)="open(t.key)">
                   <span class="key num">{{ t.key }}</span><span class="t">{{ t.title }}</span>
                   @if (t.blockedAt) { <app-badge tone="block">Blocked</app-badge> }
-                  @if (t.dueDate) { <span class="mut small num">{{ t.dueDate | date: 'd MMM' }}</span> }
+                  @if (t.dueDate) { <span class="mut small num nowrap">{{ t.dueDate | date: 'd MMM' }}</span> }
                 </button>
               } @empty {
                 <span class="mut small">{{ work() ? 'No open tickets in projects you can see.' : 'Loading…' }}</span>
