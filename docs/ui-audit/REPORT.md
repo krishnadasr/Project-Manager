@@ -7,9 +7,9 @@ reviewed: false · Branch `ui-audit` · Not pushed, not deployed
 |---|---|---|
 | Every screen | 80 screens at 320, 390, 768, 1024, 1280, 1440 and 1920 px, light and dark shared between them | No sideways page scroll, no cut-off controls, no missing spaces |
 | Every control | A script clicked every button, link, tab, menu and list on every signed-in screen, at 1280 and 390 px | 1 server error found and fixed |
-| Whole flows | 102 flows with real input, in fresh organizations: tickets 20, board, sprints and QA 23, admin and Drive 26, accounts 23, roles 10 | 102 pass |
+| Whole flows | 110 flows with real input, in fresh organizations: tickets 20, board, sprints and QA 23, admin and Drive 26, accounts 23, roles 10, new layout 8 | 110 pass, run again after the layout changes |
 | Roles | Every main page opened as Org Admin, Team Lead, Developer, Tester, Viewer and Guest | 1 error found and fixed |
-| Accessibility (WCAG 2.2 AA, axe) | Every screen, light and dark, 1280 and 390 px | 0 problems left |
+| Accessibility (WCAG 2.2 AA, axe) | Every screen, light and dark, 1280, 768 and 390 px, also with the Filters panel and the tablet menu open | 0 problems left |
 | `Smoke.Security` | | 52/52 |
 | .NET tests | Accounts 24, Notifications 9, Orgs 15, Projects 33, Tickets 91 | all pass |
 | Web unit tests, lint, build | | 94/94, pass, 119.2 kB gzip (limit 250) |
@@ -36,21 +36,23 @@ The board filter bar: icons no longer stick to their labels, view tabs are centr
 | 13 | An unknown page said "Coming never" | A real "Page not found" page. An unknown settings tab opens General |
 | 14 | On a project page the side menu marked "Projects" | It marks Board, Backlog, Releases, QA or Drive |
 | 15 | After a restore from the Drive trash, the file's panel stayed open | It closes, like after a delete |
+| 16 | Project settings showed an empty time zone in Chrome, because Chrome lists Asia/Kolkata under its old name | The saved zone is always shown. The setup page got the same fix |
 
 ## Display fixes
 - **Tables**: long tables scroll inside their box, they are no longer cut off (Projects, Admin, Settings, Workload). Title and name columns keep a readable width.
 - **Missing spaces** such as "Card formBlocked" on the board, backlog, milestones, people, QA and fields.
 - **Charts**: burn-down and burn-up no longer grow until their text is bigger than the page text.
 - **Calendar and timeline**: milestone names are cut neatly, the diamond sits on its line, dates look the same for everyone (25 Dec 2026), "1 ticket has", not "1 tickets have".
+- **Drop-down lists**: their text starts at the same place as in the other boxes (it was 4 px to the right).
 - **Phones**: larger checkboxes and links, and the selected settings tab scrolls into view.
 - **Browser pop-ups** (delete, rename, finish a run) are now the app's own dialogs, in light and dark.
 - **Screen readers**: search, capacity cells, weekday buttons, lead-time columns and scroll areas have correct names.
 
-## Layout ideas: your decision (nothing changed)
-1. **Board filters.** They take 3 rows on a laptop and about 7 on a phone before the first ticket. Idea: keep Search, Sprint and Assignee visible, and put the rest behind a "Filters" button with a count.
-2. **Side menu on tablets** (768 to 1023 px). It takes 236 px, almost a third of the screen. Idea: icons only, with names on hover.
-3. **Two "New ticket" buttons** on the board, top bar and page header. Idea: keep the one in the top bar.
-4. **Project settings tabs.** "Archive" stands alone on a second row at 1280 px. Idea: move Archive to the bottom of General.
+## Layout changes (approved by you on 25 Dec, done)
+1. **Board filters.** Search, Sprint and Assignee stay visible. The rest is behind a "Filters" button that shows how many are on, with "Clear these filters" inside. One row on a laptop instead of three. On a phone the board now starts on the first screen.
+2. **Side menu on tablets** (768 to 1023 px). Icons only, 68 px instead of 236. The names slide out over the page on hover or with the keyboard. A touch screen has no hover: there the menu stays icons only, and a tap opens the page.
+3. **One "New ticket" button** on the board, in the top bar. It adds to the sprint you are looking at. "+ Add" in each column stays.
+4. **Archive** is at the bottom of General in the project settings. Old links to the Archive tab open General. People who cannot archive do not see it, unless the project is archived.
 
 ## Seen, not changed
 - The board does not move by itself when a colleague moves a ticket. Only notifications and the dashboard are live. This was never planned, so it needs your decision.

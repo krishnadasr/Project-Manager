@@ -337,3 +337,5 @@ Built: `shell.spec.ts`, `create-ticket.spec.ts`, and new cases in `my-day.spec.t
 - Browser zoom 200 % and larger system text on the board and in tables.
 - Guest: every page opened by address, also with no project at all.
 - Compare the changed screens with the design canvas, board by board.
+- Tablet side menu on a real iPad and Android tablet, portrait and landscape, and with a mouse connected.
+- Filters panel: a saved view with hidden filters, and a project with many labels, fields and milestones.
