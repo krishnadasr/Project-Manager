@@ -27,7 +27,7 @@ test('sign up → project → ticket → move → mention → notification', asy
   await page.getByLabel('I agree').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.goto(local(await lastLink(o.email), baseURL!));
-  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page).toHaveURL(/\/welcome/); // a new owner starts in the setup steps (FR-13.2)
 
   // Create a project.
   await page.goto('/app/projects/new');

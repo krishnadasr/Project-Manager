@@ -117,7 +117,7 @@ test('health: a late sprint with a blocked ticket drops the score and shows the 
   await blocked.getByRole('button', { name: 'Mark blocked' }).click();
   await blocked.getByLabel('Why is it blocked?').fill('Waiting for the API keys');
   await blocked.getByRole('button', { name: 'Mark blocked' }).click();
-  await expect(page.getByText('Waiting for the API keys')).toBeVisible();
+  await expect(blocked.getByText('Waiting for the API keys')).toBeVisible();
 
   await page.goto('/app/dashboard');
   await page.getByRole('tab', { name: 'Project' }).click();
