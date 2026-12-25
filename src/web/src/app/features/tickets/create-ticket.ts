@@ -21,8 +21,6 @@ export interface CreateTicketData {
   parent?: { id: string; key: string; epic?: boolean };
   /** Board "+ Add" in a column: start in that status. */
   statusId?: string;
-  /** Sprint the board shows: the ticket joins it, else it would not appear there. */
-  sprintId?: string;
 }
 
 /** Canvas CreateTicket (dialog) and MobileCreateTicket (page at /tickets/new). FR-4.1, FR-4.2. */
@@ -286,7 +284,8 @@ export class CreateTicket implements OnInit {
         ...(bug ? { steps: f.steps, expected: f.expected, actual: f.actual, environment: f.environment, severity: f.severity } : {}),
       });
       await this.files()?.uploadStaged(id);
-      const sprintId = f.projectId === this.data?.projectId && f.type !== 'Epic' ? this.data.sprintId : undefined;
+      const board = this.api.board();
+      const sprintId = board?.projectId === f.projectId && f.type !== 'Epic' && !this.parent ? board.sprintId : undefined;
       // Only Team Leads and Project Managers plan sprints; for others the ticket stays in the backlog.
       const planned = !sprintId || (await this.api.update(id, { sprintId }).then(() => true, () => false));
       this.toasts.show(planned ? `${key} created.` : `${key} created in the backlog. A Team Lead or Project Manager can add it to the sprint.`);

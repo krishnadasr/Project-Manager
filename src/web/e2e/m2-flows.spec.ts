@@ -140,7 +140,7 @@ test('custom field: add one → required on create → filter the board by it', 
   await expect(page.getByRole('cell', { name: 'Environment Required' })).toBeVisible();
 
   await page.goto(`/app/projects/${projectId}`);
-  await page.getByRole('main').getByRole('button', { name: 'New ticket' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'New ticket' }).click();
   const create = page.getByRole('dialog', { name: 'New ticket' });
   await create.getByLabel('Title').fill('Needs env');
   await create.getByRole('button', { name: 'Create', exact: true }).click();
@@ -152,6 +152,7 @@ test('custom field: add one → required on create → filter the board by it', 
   await ticket(api, projectId, { title: 'On staging', fields: { [fieldId]: 'Staging' } });
 
   await page.reload();
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Custom field').selectOption({ label: 'Environment: Production' });
   await expect(page.getByText('Needs env')).toBeVisible();
   await expect(page.getByText('On staging')).toBeHidden();

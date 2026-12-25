@@ -14,8 +14,9 @@ import { TicketsApi } from './tickets.api';
 async function createOnBoard(mayPlan: boolean): Promise<string> {
   const closed: unknown[] = [];
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: DIALOG_DATA, useValue: { projectId: 'p', statusId: 'doing', sprintId: 's' } }, { provide: DialogRef, useValue: { close: (k: unknown) => closed.push(k) } }],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), { provide: DIALOG_DATA, useValue: { projectId: 'p', statusId: 'doing' } }, { provide: DialogRef, useValue: { close: (k: unknown) => closed.push(k) } }],
   });
+  TestBed.inject(TicketsApi).board.set({ projectId: 'p', sprintId: 's' });
   const http = TestBed.inject(HttpTestingController);
   const said: string[] = [];
   TestBed.inject(Toasts).show = (m: string) => void said.push(m);

@@ -53,7 +53,7 @@ test('sign up → project → ticket → move → mention → notification', asy
 
   // Create a ticket from the board.
   await page.reload();
-  await page.getByRole('main').getByRole('button', { name: 'New ticket' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'New ticket' }).click();
   const dialog = page.getByRole('dialog', { name: 'New ticket' });
   await expect(dialog.getByLabel('Status')).not.toHaveValue('');
   await dialog.getByLabel('Title').fill('Checkout button');

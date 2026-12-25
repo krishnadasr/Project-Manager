@@ -13,12 +13,11 @@
         <button type="button" role="tab" [class.wide-only]="v.wide" [attr.aria-selected]="view() === v.kind" (click)="setView(v.kind)"><app-icon [name]="$any(v.icon)" [size]="16" />{{ v.label }}</button>
       }
     </div>
-    <app-saved-views [projectId]="p.id" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
-    <a appButton="icon" [routerLink]="['/app/projects', p.id, 'activity']" aria-label="Activity" title="Activity"><app-icon name="timesheet" [size]="18" /></a>
-    <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
-    @if (can('ticket.create')) {
-      <button appButton="primary" type="button" class="desk" (click)="newTicket()"><app-icon name="plus" [size]="16" />New ticket</button>
-    }
+    <div class="row">
+      <app-saved-views [projectId]="p.id" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
+      <a appButton="icon" [routerLink]="['/app/projects', p.id, 'activity']" aria-label="Activity" title="Activity"><app-icon name="timesheet" [size]="18" /></a>
+      <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
+    </div>
   </div>
 
   @if (p.isSample) {
@@ -39,47 +38,60 @@
         <option value="none" [selected]="f().sprint === 'none'">Backlog (no sprint)</option>
       </select>
     }
-    <app-multi-select label="Status" [options]="statusOptions()" [value]="f().status" (valueChange)="setFilter({ status: $event })" />
     <app-multi-select label="Assignee" [options]="assigneeOptions()" [value]="f().assignee" (valueChange)="setFilter({ assignee: $event })" />
-    <app-multi-select label="Type" [options]="types" [value]="f().type" (valueChange)="setFilter({ type: $event })" />
-    <select appField aria-label="Priority" (change)="setFilter({ priority: $any($event.target).value })">
-      <option value="">Priority: all</option>
-      @for (pr of priorities; track pr) {
-        <option [value]="pr" [selected]="pr === f().priority">{{ pr }}</option>
+    <button appButton type="button" class="more-btn" aria-controls="more-filters" [attr.aria-expanded]="more()" (click)="more.set(!more())">
+      <app-icon name="sliders" [size]="16" />Filters
+      @if (moreCount(); as n) {
+        <span class="n num">{{ n }}</span><span class="sr-only">&ngsp;on</span>
       }
-    </select>
-    <app-multi-select label="Label" [options]="labelOptions()" [value]="f().label" (valueChange)="setFilter({ label: $event })" />
-    @if (fieldChoices().length) {
-      <select appField aria-label="Custom field" (change)="setFilter({ field: $any($event.target).value })">
-        <option value="">Field: all</option>
-        @for (c of fieldChoices(); track c.value) {
-          <option [value]="c.value" [selected]="c.value === f().field">{{ c.label }}</option>
-        }
-      </select>
-    }
-    @if (milestones().length) {
-      <select appField aria-label="Milestone" (change)="setFilter({ milestone: $any($event.target).value })">
-        <option value="">Milestone: all</option>
-        <option value="none" [selected]="f().milestone === 'none'">No milestone</option>
-        @for (m of milestones(); track m.id) {
-          <option [value]="m.id" [selected]="m.id === f().milestone">{{ m.name }}</option>
-        }
-      </select>
-    }
-    <div class="due">
-      <label class="due"><span class="mut small">Due from</span><input appField type="date" [value]="f().dueFrom" (change)="setFilter({ dueFrom: $any($event.target).value })" /></label>
-      <label class="due"><span class="mut small">to</span><input appField type="date" aria-label="Due to" [value]="f().dueTo" (change)="setFilter({ dueTo: $any($event.target).value })" /></label>
-    </div>
-    <label class="check"><input type="checkbox" [checked]="f().blocked" (change)="setFilter({ blocked: $any($event.target).checked })" />Blocked only</label>
-    <label class="check"><input type="checkbox" [checked]="f().pr" (change)="setFilter({ pr: $any($event.target).checked })" />Has open PR</label>
-    @if (view() === 'board') {
-      <select appField aria-label="Swimlanes" (change)="setParam('lanes', $any($event.target).value === 'none' ? null : $any($event.target).value)">
-        @for (l of [['none', 'No swimlanes'], ['assignee', 'Lanes: assignee'], ['priority', 'Lanes: priority'], ['epic', 'Lanes: epic']]; track l[0]) {
-          <option [value]="l[0]" [selected]="l[0] === lanes()">{{ l[1] }}</option>
-        }
-      </select>
-    }
+    </button>
   </div>
+  @if (more()) {
+    <div id="more-filters" class="box filters panel" role="group" aria-label="More filters">
+      <app-multi-select label="Status" [options]="statusOptions()" [value]="f().status" (valueChange)="setFilter({ status: $event })" />
+      <app-multi-select label="Type" [options]="types" [value]="f().type" (valueChange)="setFilter({ type: $event })" />
+      <select appField aria-label="Priority" (change)="setFilter({ priority: $any($event.target).value })">
+        <option value="">Priority: all</option>
+        @for (pr of priorities; track pr) {
+          <option [value]="pr" [selected]="pr === f().priority">{{ pr }}</option>
+        }
+      </select>
+      <app-multi-select label="Label" [options]="labelOptions()" [value]="f().label" (valueChange)="setFilter({ label: $event })" />
+      @if (fieldChoices().length) {
+        <select appField aria-label="Custom field" (change)="setFilter({ field: $any($event.target).value })">
+          <option value="">Field: all</option>
+          @for (c of fieldChoices(); track c.value) {
+            <option [value]="c.value" [selected]="c.value === f().field">{{ c.label }}</option>
+          }
+        </select>
+      }
+      @if (milestones().length) {
+        <select appField aria-label="Milestone" (change)="setFilter({ milestone: $any($event.target).value })">
+          <option value="">Milestone: all</option>
+          <option value="none" [selected]="f().milestone === 'none'">No milestone</option>
+          @for (m of milestones(); track m.id) {
+            <option [value]="m.id" [selected]="m.id === f().milestone">{{ m.name }}</option>
+          }
+        </select>
+      }
+      <div class="due">
+        <label class="due"><span class="mut small">Due from</span><input appField type="date" [value]="f().dueFrom" (change)="setFilter({ dueFrom: $any($event.target).value })" /></label>
+        <label class="due"><span class="mut small">to</span><input appField type="date" aria-label="Due to" [value]="f().dueTo" (change)="setFilter({ dueTo: $any($event.target).value })" /></label>
+      </div>
+      <label class="check"><input type="checkbox" [checked]="f().blocked" (change)="setFilter({ blocked: $any($event.target).checked })" />Blocked only</label>
+      <label class="check"><input type="checkbox" [checked]="f().pr" (change)="setFilter({ pr: $any($event.target).checked })" />Has open PR</label>
+      @if (view() === 'board') {
+        <select appField aria-label="Swimlanes" (change)="setParam('lanes', $any($event.target).value === 'none' ? null : $any($event.target).value)">
+          @for (l of [['none', 'No swimlanes'], ['assignee', 'Lanes: assignee'], ['priority', 'Lanes: priority'], ['epic', 'Lanes: epic']]; track l[0]) {
+            <option [value]="l[0]" [selected]="l[0] === lanes()">{{ l[1] }}</option>
+          }
+        </select>
+      }
+      @if (moreCount()) {
+        <button appButton="flat" type="button" (click)="clearMore()">Clear these filters</button>
+      }
+    </div>
+  }
 
   @if (narrow() && (view() === 'table' || view() === 'timeline')) {
     <section class="box stack" style="padding:20px">
