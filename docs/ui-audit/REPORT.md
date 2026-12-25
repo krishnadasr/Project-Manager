@@ -59,4 +59,4 @@ The board filter bar: icons no longer stick to their labels, view tabs are centr
 - "Sign out other devices" takes up to one minute (server setting). The text now says so.
 
 ## Not checked
-Safari, Firefox and real phones, a real screen reader, slow networks, and real Google, Microsoft and GitHub accounts. They are in `docs/TEST-PLAN.md`.
+The design canvas: screens were checked for alignment and use, not compared with it board by board. Also not checked: Safari, Firefox and real phones, a real screen reader, slow networks, and real Google, Microsoft and GitHub accounts. These are in `docs/TEST-PLAN.md`.

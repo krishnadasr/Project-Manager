@@ -336,3 +336,4 @@ Built: `shell.spec.ts`, `create-ticket.spec.ts`, and new cases in `my-day.spec.t
 - Save on a deleted row (409): ticket, to-do, milestone, time entry.
 - Browser zoom 200 % and larger system text on the board and in tables.
 - Guest: every page opened by address, also with no project at all.
+- Compare the changed screens with the design canvas, board by board.
