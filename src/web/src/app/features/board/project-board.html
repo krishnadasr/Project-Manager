@@ -66,8 +66,10 @@
         }
       </select>
     }
-    <label class="due"><span class="mut small">Due from</span><input appField type="date" [value]="f().dueFrom" (change)="setFilter({ dueFrom: $any($event.target).value })" /></label>
-    <label class="due"><span class="mut small">to</span><input appField type="date" [value]="f().dueTo" (change)="setFilter({ dueTo: $any($event.target).value })" /></label>
+    <div class="due">
+      <label class="due"><span class="mut small">Due from</span><input appField type="date" [value]="f().dueFrom" (change)="setFilter({ dueFrom: $any($event.target).value })" /></label>
+      <label class="due"><span class="mut small">to</span><input appField type="date" aria-label="Due to" [value]="f().dueTo" (change)="setFilter({ dueTo: $any($event.target).value })" /></label>
+    </div>
     <label class="check"><input type="checkbox" [checked]="f().blocked" (change)="setFilter({ blocked: $any($event.target).checked })" />Blocked only</label>
     <label class="check"><input type="checkbox" [checked]="f().pr" (change)="setFilter({ pr: $any($event.target).checked })" />Has open PR</label>
     @if (view() === 'board') {
@@ -161,7 +163,7 @@
               <td>
                 <button type="button" class="title-btn" (click)="open(t)">{{ t.title }}</button>
                 @if (t.blockedReason) {
-                  <app-badge tone="block">Blocked</app-badge>
+                  &ngsp;<app-badge tone="block">Blocked</app-badge>
                 }
               </td>
               <td class="mut" data-label="Type">{{ typeLabel(t.type) }}</td>
@@ -184,7 +186,7 @@
                 }
               </td>
               <td class="num" data-label="Points">{{ t.points ?? '—' }}</td>
-              <td class="mut" data-label="Due">{{ t.dueDate ?? '—' }}</td>
+              <td class="mut num" data-label="Due">{{ t.dueDate ?? '—' }}</td>
               <td class="mut" data-label="Milestone">{{ milestoneName(t.milestoneId) }}</td>
             </tr>
           } @empty {

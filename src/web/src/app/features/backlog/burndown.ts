@@ -16,7 +16,7 @@ const PAD = { l: 34, r: 56, t: 10, b: 24 };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe],
   styles: `
-    :host { display: block; position: relative; }
+    :host { display: block; position: relative; max-width: 760px; } /* wider, the chart text outgrows the page text */
     svg { width: 100%; height: auto; display: block; overflow: visible; }
     .grid { stroke: var(--line); stroke-width: 1; }
     .off { fill: var(--line); opacity: .35; }

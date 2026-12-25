@@ -1,12 +1,13 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { problem } from '../../core/api/api';
 import { Bucket, DayItem, DayKind, MyDay as Day, WorkApi, localToday } from '../../core/api/work';
 import { AuthService } from '../../core/auth/auth.service';
 import { NotificationsService } from '../../core/notifications/notifications.service';
+import { ask } from '../../shared/ui/ask-dialog';
 import { Badge } from '../../shared/ui/avatar-badge';
 import { Button, Field } from '../../shared/ui/button';
 import { Tone } from '../../shared/ui/card';
@@ -63,13 +64,13 @@ export function itemMeta(t: DayItem, today = localToday()): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkMenu, CdkMenuItem, CdkMenuTrigger, Badge, Button, Field, GettingStarted, Icon],
   styles: `
-    .buckets { display: grid; gap: 14px; }
+    .buckets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .sec { padding: 6px 0; }
     .sec h2 { font-size: 15px; margin: 8px 16px; }
     .list { min-height: 44px; }
     .swipe { display: flex; border-top: 1px solid var(--line); background: var(--card); }
-    .row { flex: 0 0 100%; display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px 10px 16px; box-sizing: border-box; }
-    .open { all: unset; cursor: pointer; min-width: 0; }
+    .row { flex: 0 0 100%; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 12px 10px 16px; box-sizing: border-box; }
+    .open { all: unset; cursor: pointer; min-width: 0; min-height: 24px; overflow-wrap: anywhere; }
     .open:focus-visible, .row:focus-within { outline: 2px solid var(--pri); outline-offset: -2px; }
     .title { font-weight: 600; }
     .tools { display: flex; gap: 2px; }
@@ -85,7 +86,7 @@ export function itemMeta(t: DayItem, today = localToday()): string {
     @media (max-width: 640px) {
       .swipe { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
       .swipe::-webkit-scrollbar { display: none; }
-      .row { scroll-snap-align: start; grid-template-columns: 64px 1fr auto; padding-left: 12px; }
+      .row { scroll-snap-align: start; grid-template-columns: 64px minmax(0, 1fr) auto; padding-left: 12px; }
       .acts { display: flex; flex: 0 0 auto; scroll-snap-align: end; }
       .acts button { all: unset; cursor: pointer; width: 76px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--on-block); }
       .acts .done { background: var(--ok); }
@@ -159,6 +160,10 @@ export function itemMeta(t: DayItem, today = localToday()): string {
                             }
                           }
                           <button cdkMenuItem class="menu-item" type="button" (click)="done(t)">{{ doneLabel(t) }}</button>
+                          @if (t.kind === 'Todo') {
+                            <button cdkMenuItem class="menu-item" type="button" (click)="open(t)">Edit</button>
+                            <button cdkMenuItem class="menu-item" type="button" (click)="remove(t)">Delete</button>
+                          }
                         </div>
                       </ng-template>
                     </div>
@@ -222,9 +227,12 @@ export class MyDay {
     return !this.posted() && !!at && now >= at.slice(0, 5);
   });
 
-  /** Loads My Day and the standup state. */
+  /** Loads My Day (again after a new ticket) and the standup state. */
   constructor() {
-    void this.load();
+    effect(() => {
+      this.tickets.created();
+      untracked(() => void this.load());
+    });
     const notes = inject(NotificationsService);
     void Promise.all([this.standup.draft(), notes.prefs()]).then(
       ([d, p]) => {
@@ -327,12 +335,42 @@ export class MyDay {
   }
 
   /**
+   * Edits the text of a private to-do.
+   * @param t The to-do.
+   */
+  private async rename(t: DayItem): Promise<void> {
+    const title = await ask(this.overlays, { title: 'Edit to-do', confirm: 'Save', label: 'To-do', value: t.title });
+    if (title) await this.change(this.api.updateTodo(t.id, { title: String(title) }));
+  }
+
+  /**
+   * Deletes a private to-do.
+   * @param t The to-do.
+   */
+  protected remove(t: DayItem): Promise<void> {
+    return this.change(this.api.deleteTodo(t.id));
+  }
+
+  /**
+   * Waits for a change and reloads; shows the problem if it failed.
+   * @param work The request.
+   */
+  private async change(work: Promise<unknown>): Promise<void> {
+    try {
+      await work;
+    } catch (e) {
+      this.toasts.show(problem(e).title);
+    }
+    await this.load();
+  }
+
+  /**
    * Adds a private to-do.
    * @param title The title box.
    * @param due The due date box.
    */
   protected async addTodo(title: HTMLInputElement, due: HTMLInputElement): Promise<void> {
-    if (!title.value.trim()) return;
+    if (!title.value.trim()) return title.focus();
     try {
       await this.api.addTodo(title.value.trim(), due.value || null);
       title.value = due.value = '';
@@ -343,10 +381,11 @@ export class MyDay {
   }
 
   /**
-   * Opens the ticket side panel (a mention is marked read); reloads when it closes.
+   * Opens the ticket side panel (a mention is marked read), or the text of a private to-do; reloads when it closes.
    * @param t The item.
    */
   protected open(t: DayItem): void {
+    if (t.kind === 'Todo') return void this.rename(t);
     if (!t.key) return;
     if (t.kind === 'Mention') void this.api.mentionRead(t.id);
     this.overlays.openSidePanel(TicketPanel, { key: t.key }, `Ticket ${t.key}`).closed.subscribe(() => void this.load());

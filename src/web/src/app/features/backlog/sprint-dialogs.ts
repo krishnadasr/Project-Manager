@@ -20,7 +20,6 @@ export interface EditSprintData {
   imports: [DatePipe, Badge, Button, Field, Icon],
   styles: `
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .seg { flex-wrap: wrap; align-self: start; }
     @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
   `,
   template: `

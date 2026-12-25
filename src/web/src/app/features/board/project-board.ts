@@ -276,9 +276,12 @@ export class ProjectBoard {
     }
   }
 
-  /** Loads the board when the project changes and tracks the phone layout. */
+  /** Loads the board when the project changes or a ticket was created, and tracks the phone layout. */
   constructor() {
-    effect(() => void this.load(this.id()));
+    effect(() => {
+      this.api.created();
+      void this.load(this.id());
+    });
     const mq = matchMedia('(max-width: 767px)');
     this.narrow.set(mq.matches);
     const onChange = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
@@ -435,13 +438,12 @@ export class ProjectBoard {
   }
 
   /**
-   * Opens New ticket for this project; reloads after.
+   * Opens New ticket for this project; the board reloads by itself after a create.
    * @param statusId Column to create in (optional).
    */
   protected newTicket(statusId?: string): void {
-    this.overlays
-      .openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId }, 'New ticket')
-      .closed.subscribe(() => void this.load(this.id()));
+    const sprintId = this.sprints().find((x) => x.id === (this.f().sprint || this.activeSprint()))?.id;
+    this.overlays.openDialog<string, CreateTicketData, CreateTicket>(CreateTicket, { projectId: this.id(), statusId, sprintId }, 'New ticket');
   }
 
   /**
