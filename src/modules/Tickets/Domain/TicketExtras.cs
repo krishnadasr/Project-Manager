@@ -222,18 +222,36 @@ public sealed class SavedView : IOrgScoped
     public Guid Id { get; init; } = Guid.CreateVersion7();
     /// <summary>Org (tenant) that owns this row.</summary>
     public Guid OrgId { get; set; }
-    /// <summary>The project.</summary>
-    public Guid ProjectId { get; init; }
+    /// <summary>The project (the first one, when the filter covers several).</summary>
+    public Guid ProjectId { get; set; }
+    /// <summary>More projects the filter covers.</summary>
+    public List<Guid> AlsoProjectIds { get; set; } = [];
     /// <summary>Who saved it.</summary>
     public Guid OwnerUserId { get; init; }
     /// <summary>Name.</summary>
     public required string Name { get; set; }
-    /// <summary>board, list, table, calendar or timeline.</summary>
+    /// <summary>board, list, table, calendar or timeline; "filter" opens on the Filters page.</summary>
     public required string Kind { get; set; }
     /// <summary>Filter, columns and swimlanes as a URL query ("assignee=me&amp;lanes=priority").</summary>
     public required string Query { get; set; }
-    /// <summary>Shared with the project (else private).</summary>
+    /// <summary>Shared with everyone who can open one of its projects.</summary>
     public bool Shared { get; set; }
+    /// <summary>Shared with these people. They still need access to one of its projects.</summary>
+    public List<Guid> SharedWith { get; set; } = [];
     /// <summary>When it was saved.</summary>
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// A label offered in the project's ticket forms. Tickets keep their labels as text, so a label typed on a ticket (or imported) needs no row here:
+/// the project's list is these rows plus every label in use.
+/// </summary>
+public sealed class ProjectLabel : IOrgScoped
+{
+    /// <summary>Org (tenant) that owns this row.</summary>
+    public Guid OrgId { get; set; }
+    /// <summary>The project.</summary>
+    public Guid ProjectId { get; init; }
+    /// <summary>The label, lower case like on tickets.</summary>
+    public required string Name { get; init; }
 }

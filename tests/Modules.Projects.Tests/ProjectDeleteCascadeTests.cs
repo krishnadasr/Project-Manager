@@ -26,6 +26,7 @@ public sealed class ProjectDeleteCascadeTests(TestApp app) : IClassFixture<TestA
         var sprint = await (await owner.PostAsJsonAsync($"/api/projects/{projectId}/sprints", new { })).Content.ReadFromJsonAsync<JsonElement>();
         await owner.PostAsync($"/api/projects/{projectId}/sprints/{sprint.GetProperty("id")}/start", null);
         await owner.PostAsJsonAsync($"/api/projects/{projectId}/fields", new { name = "Env", type = "Text", required = false });
+        await owner.PostAsJsonAsync($"/api/projects/{projectId}/labels", new { name = "payments" });
         await owner.PostAsJsonAsync($"/api/tickets/{ticketId}/comments", new { body = "Last words" });
         await owner.PostAsJsonAsync($"/api/tickets/{ticketId}/time", new { minutes = 30, day = DateOnly.FromDateTime(DateTime.UtcNow), note = "x" });
         await owner.PostAsync($"/api/tickets/{ticketId}/timer", null);
@@ -34,7 +35,7 @@ public sealed class ProjectDeleteCascadeTests(TestApp app) : IClassFixture<TestA
         app.Blobs.Put(new Uri(upload.GetProperty("uploadUrl").GetString()!), 10);
         await owner.PostAsync($"/api/projects/{projectId}/drive/files/{upload.GetProperty("fileId")}/confirm", null);
         await app.DrainOutboxAsync();
-        Assert.True(await CountAsync(projectId) > 8);
+        Assert.True(await CountAsync(projectId) > 9);
 
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsJsonAsync($"/api/projects/{projectId}/archive", new { confirmKey = "DMD" })).StatusCode);
         await using (var scope = app.Services.CreateAsyncScope())
@@ -67,6 +68,7 @@ public sealed class ProjectDeleteCascadeTests(TestApp app) : IClassFixture<TestA
             + await p.Stars.IgnoreQueryFilters().CountAsync(x => x.ProjectId == projectId)
             + await p.CustomFields.IgnoreQueryFilters().CountAsync(x => x.ProjectId == projectId)
             + await t.Tickets.IgnoreQueryFilters().CountAsync(x => x.ProjectId == projectId)
+            + await t.Labels.IgnoreQueryFilters().CountAsync(x => x.ProjectId == projectId)
             + await t.Counters.IgnoreQueryFilters().CountAsync(x => x.ProjectId == projectId)
             + await t.SprintDays.IgnoreQueryFilters().CountAsync(x => sprints.Contains(x.SprintId))
             + await sprints.CountAsync()

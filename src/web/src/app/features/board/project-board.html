@@ -14,7 +14,7 @@
       }
     </div>
     <div class="row">
-      <app-saved-views [projectId]="p.id" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
+      <app-saved-views [project]="p" [kind]="view()" [query]="queryString()" [canShare]="can('ticket.create')" />
       <a appButton="icon" [routerLink]="['/app/projects', p.id, 'activity']" aria-label="Activity" title="Activity"><app-icon name="timesheet" [size]="18" /></a>
       <a appButton="icon" [routerLink]="['/app/projects', p.id, 'settings', 'general']" aria-label="Project settings" title="Project settings"><app-icon name="settings" [size]="18" /></a>
     </div>
@@ -144,7 +144,7 @@
             <option [value]="m.id">{{ m.name }}</option>
           }
         </select>
-        <input appField name="labels" aria-label="Set labels" placeholder="Labels: a, b" style="width:140px" />
+        <app-label-picker empty="Set labels" [projectId]="p.id" [value]="bulkLabels()" (changed)="bulkLabels.set($event)" />
         <button appButton="primary" type="submit">Apply</button>
         <button appButton="flat" type="button" (click)="selectAll(false)">Clear</button>
       </form>

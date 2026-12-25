@@ -205,6 +205,7 @@ app.MapNotificationEndpoints();
 app.MapDriveEndpoints();
 app.MapGitEndpoints();
 app.MapViewEndpoints();
+app.MapLabelEndpoints();
 app.MapWorkloadEndpoints();
 app.MapImportEndpoints();
 app.MapExportEndpoints();

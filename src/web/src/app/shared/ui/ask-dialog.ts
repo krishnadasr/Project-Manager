@@ -17,6 +17,8 @@ export interface AskData {
   value?: string;
   /** Label of the text box. */
   label?: string;
+  /** Pick one of these in place of typing text (with `value` = the first pick). */
+  choices?: readonly { value: string; label: string }[];
 }
 
 /**
@@ -37,9 +39,17 @@ export interface AskData {
         <div class="mut">{{ data.body }}</div>
       }
       @if (data.value !== undefined) {
-        <label class="label"
+        <label class="label" for="ask-value"
           >{{ data.label ?? 'Name' }}
-          <input appField cdkFocusInitial [value]="text()" (input)="text.set($any($event.target).value)" maxlength="200" autocomplete="off" />
+          @if (data.choices) {
+            <select appField cdkFocusInitial id="ask-value" (change)="text.set($any($event.target).value)">
+              @for (c of data.choices; track c.value) {
+                <option [value]="c.value" [selected]="c.value === text()">{{ c.label }}</option>
+              }
+            </select>
+          } @else {
+            <input appField cdkFocusInitial id="ask-value" [value]="text()" (input)="text.set($any($event.target).value)" maxlength="200" autocomplete="off" />
+          }
         </label>
       }
       <div class="row-wrap" style="justify-content:flex-end">

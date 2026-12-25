@@ -141,7 +141,21 @@ internal sealed class DeleteProjectTickets(TicketsDbContext db) : IOutboxHandler
         await db.ProjectHealth.Where(h => h.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.FlowDays.Where(d => d.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.Imports.Where(i => i.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
-        await db.SavedViews.Where(v => v.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        await db.Labels.Where(l => l.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
+        // A filter over several projects goes on with the others.
+        foreach (var view in await db.SavedViews.Where(v => v.ProjectId == message.ProjectId || v.AlsoProjectIds.Contains(message.ProjectId)).ToListAsync(ct))
+        {
+            List<Guid> left = [.. view.AlsoProjectIds.Prepend(view.ProjectId).Where(id => id != message.ProjectId)];
+            if (left.Count == 0)
+            {
+                db.SavedViews.Remove(view);
+                continue;
+            }
+
+            (view.ProjectId, view.AlsoProjectIds) = (left[0], left[1..]);
+        }
+
+        await db.SaveChangesAsync(ct);
         await db.DeleteTicketsAsync(ids, ct);
         await db.Counters.Where(c => c.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
         await db.GitAutomations.Where(a => a.ProjectId == message.ProjectId).ExecuteDeleteAsync(ct);
