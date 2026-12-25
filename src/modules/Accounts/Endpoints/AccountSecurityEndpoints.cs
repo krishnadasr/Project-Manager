@@ -92,7 +92,7 @@ public static class AccountSecurityEndpoints
     }
 
     /// <summary>POST setup: a new key and its otpauth link (the page draws the QR code). Nothing changes until a code is confirmed.</summary>
-    private static async Task<IResult> Setup(HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    private static async Task<IResult> Setup(HttpContext http, UserManager<AppUser> users, IUserStore<AppUser> store, CancellationToken ct)
     {
         if (await users.GetUserAsync(http.User) is not { } user)
         {
@@ -104,9 +104,10 @@ public static class AccountSecurityEndpoints
             return Results.Problem(statusCode: 409, title: "Two-factor is already on.");
         }
 
-        await users.ResetAuthenticatorKeyAsync(user);
-        await signIn.RefreshSignInAsync(user); // a new key changes the security stamp
-        var key = await users.GetAuthenticatorKeyAsync(user);
+        // Straight to the store: ResetAuthenticatorKeyAsync also changes the security stamp, which signed out every other device just for looking at this page.
+        var key = users.GenerateNewAuthenticatorKey();
+        await ((IUserAuthenticatorKeyStore<AppUser>)store).SetAuthenticatorKeyAsync(user, key, ct);
+        await users.UpdateAsync(user);
         var (issuer, account) = (UrlEncoder.Default.Encode(Brand.Name), UrlEncoder.Default.Encode(user.Email!));
         return Results.Ok(new { Key = key, Uri = $"otpauth://totp/{issuer}:{account}?secret={key}&issuer={issuer}&digits=6" });
     }

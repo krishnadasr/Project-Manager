@@ -6,6 +6,7 @@ using Notifications.Domain;
 using Notifications.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Platform;
 
 namespace Notifications.Endpoints;
@@ -141,6 +142,15 @@ public static class NotificationEndpoints
         {
             s = new NotificationSettings { UserId = userId };
             db.Settings.Add(s);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                db.Entry(s).State = EntityState.Detached; // another request of the same user just made the row
+                s = await db.Settings.FirstAsync(x => x.UserId == userId, ct);
+            }
         }
 
         return s;

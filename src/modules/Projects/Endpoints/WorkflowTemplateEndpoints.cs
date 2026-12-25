@@ -25,16 +25,20 @@ public static class WorkflowTemplateEndpoints
     /// <param name="app">The route builder.</param>
     public static void MapWorkflowTemplateEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/org/workflow-templates", async (ProjectsDbContext db, CancellationToken ct) =>
-        {
-            var own = (await db.TemplateStatuses.OrderBy(s => s.Position).ToListAsync(ct)).ToLookup(s => s.Template);
-            return Results.Ok(Enum.GetValues<ProjectTemplate>().Select(t => new
-            {
-                Template = t, Custom = own[t].Any(),
-                Statuses = own[t].Any() ? own[t].Select(s => new TemplateStatus(s.Name, s.Category)) : WorkflowStatus.For(t).Select(s => new TemplateStatus(s.Name, s.Category)),
-            }));
-        }).RequireOrgPermission(Permissions.OrgAdmin);
+        app.MapGet("/api/org/workflow-templates", List).RequireOrgPermission(Permissions.OrgAdmin);
         app.MapPut("/api/org/workflow-templates", Save).RequireOrgPermission(Permissions.OrgAdmin);
+        app.MapGet("/api/projects/templates", List).RequireOrgPermission(Permissions.ProjectCreate); // the Create project preview
+    }
+
+    /// <summary>GET: every template with the statuses a new project gets.</summary>
+    private static async Task<IResult> List(ProjectsDbContext db, CancellationToken ct)
+    {
+        var own = (await db.TemplateStatuses.OrderBy(s => s.Position).ToListAsync(ct)).ToLookup(s => s.Template);
+        return Results.Ok(Enum.GetValues<ProjectTemplate>().Select(t => new
+        {
+            Template = t, Custom = own[t].Any(),
+            Statuses = own[t].Any() ? own[t].Select(s => new TemplateStatus(s.Name, s.Category)) : WorkflowStatus.For(t).Select(s => new TemplateStatus(s.Name, s.Category)),
+        }));
     }
 
     /// <summary>PUT: replaces a template's statuses.</summary>
