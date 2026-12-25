@@ -32,7 +32,6 @@ const TABS: { id: string; label: string; icon: IconName }[] = [
   { id: 'estimation', label: 'Estimation', icon: 'flag' },
   { id: 'integrations', label: 'Integrations', icon: 'git' },
   { id: 'data', label: 'Data', icon: 'download' },
-  { id: 'archive', label: 'Archive', icon: 'archive' },
 ];
 
 /** Point scales with their values (same as the server's PointScales). */
@@ -210,6 +209,29 @@ interface StatusDraft {
               <div class="mut small" style="margin-top:6px">{{ canEdit() ? 'Project Managers and Org Admins can edit these settings.' : 'You can view these settings. A Project Manager can change them.' }}</div>
             </aside>
           </form>
+          @if (p.archivedAt || p.permissions.includes('project.archive')) {
+            <div class="layout" style="margin-top:16px">
+              <section class="box stack" aria-labelledby="archive-h">
+                @if (!p.archivedAt) {
+                  <h2 id="archive-h" style="margin:0">Archive this project</h2>
+                  <div class="mut">The project becomes read-only and leaves boards and dashboards. Nothing is deleted, and it can be restored at any time.</div>
+                  <button appButton="danger" type="button" style="align-self:start" (click)="archive()"><app-icon name="archive" [size]="16" />Archive project</button>
+                } @else {
+                  <h2 id="archive-h" style="margin:0">Archived {{ p.archivedAt | date: 'd MMM y' }}</h2>
+                  <div class="mut">The project is read-only. Restore it to work on it again.</div>
+                  @if (p.permissions.includes('project.archive')) {
+                    <button appButton="primary" type="button" style="align-self:start" (click)="restore()">Restore project</button>
+                  }
+                  @if (p.orgRole === 'Owner') {
+                    <hr style="border:0;border-top:1px solid var(--line);width:100%" />
+                    <b>Delete for good</b>
+                    <div class="mut small">Org Owner only, 30 days after archiving. Available from {{ p.canDeleteAt | date: 'd MMM y' }}.</div>
+                    <button appButton="danger" type="button" style="align-self:start" [disabled]="!canDeleteNow()" (click)="deleteForGood()">Delete project for good</button>
+                  }
+                }
+              </section>
+            </div>
+          }
         }
 
         @case ('members') {
@@ -495,30 +517,6 @@ interface StatusDraft {
             </aside>
           </div>
         }
-
-        @case ('archive') {
-          <section class="box stack" style="max-width:640px">
-            @if (!p.archivedAt) {
-              <h2>Archive this project</h2>
-              <div class="mut">The project becomes read-only and leaves boards and dashboards. Nothing is deleted, and it can be restored at any time.</div>
-              @if (p.permissions.includes('project.archive')) {
-                <button appButton="danger" type="button" style="align-self:start" (click)="archive()"><app-icon name="archive" [size]="16" />Archive project</button>
-              }
-            } @else {
-              <h2>Archived {{ p.archivedAt | date: 'd MMM y' }}</h2>
-              <div class="mut">The project is read-only. Restore it to work on it again.</div>
-              @if (p.permissions.includes('project.archive')) {
-                <button appButton="primary" type="button" style="align-self:start" (click)="restore()">Restore project</button>
-              }
-              @if (p.orgRole === 'Owner') {
-                <hr style="border:0;border-top:1px solid var(--line);width:100%" />
-                <b>Delete for good</b>
-                <div class="mut small">Org Owner only, 30 days after archiving. Available from {{ p.canDeleteAt | date: 'd MMM y' }}.</div>
-                <button appButton="danger" type="button" style="align-self:start" [disabled]="!canDeleteNow()" (click)="deleteForGood()">Delete project for good</button>
-              }
-            }
-          </section>
-        }
       }
     } @else if (error()) {
       <div class="alert" role="alert">{{ error() }}</div>
@@ -638,6 +636,8 @@ export class ProjectSettings {
   protected resetGeneral(): void {
     const p = this.project();
     if (!p) return;
+    // A zone the browser lists under its old name (Asia/Kolkata is Asia/Calcutta in Chrome) stays selectable.
+    if (!this.timeZones.includes(p.timeZone)) this.timeZones.unshift(p.timeZone);
     this.general.reset({
       name: p.name,
       key: p.key,

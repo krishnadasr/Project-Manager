@@ -154,7 +154,10 @@ export class Welcome {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
     this.admin.settings().then(
       // A new workspace starts in the browser's time zone; after the setup is closed the saved one stays.
-      (o) => this.org.set({ ...o, timeZone: this.auth.me()?.setupOpen && this.zones.includes(here) ? here : o.timeZone }),
+      (o) => {
+        if (!this.zones.includes(o.timeZone)) this.zones.unshift(o.timeZone); // an old alias, as on the other time zone lists
+        this.org.set({ ...o, timeZone: this.auth.me()?.setupOpen && this.zones.includes(here) ? here : o.timeZone });
+      },
       (e: unknown) => this.error.set(problem(e).title),
     );
     this.projects.list().then((l) => this.projectId.update((id) => id ?? l.find((p) => !p.isSample)?.id ?? null), () => undefined);

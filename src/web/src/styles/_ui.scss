@@ -365,6 +365,7 @@ a {
   width: 100%;
 }
 select.field {
+  padding-left: 8px; /* browsers add 4px of their own: the text lines up with the other boxes */
   max-width: 100%; /* a long option never widens the page */
   text-overflow: ellipsis;
 }
